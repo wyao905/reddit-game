@@ -13,6 +13,7 @@ export interface EquipmentStatBonuses {
   defense?: number;
   magic?: number;
   resistance?: number;
+  speed?: number;
   maxHealth?: number;
   blockChance?: number;
 }

@@ -76,4 +76,24 @@ describe('equipment loadouts', () => {
       () => new EquipmentRegistry([invalid], prototypeSkillRegistry)
     ).toThrow('Unknown skill model "missing-skill".');
   });
+
+  it('supports equipment that increases speed', () => {
+    const swiftAccessory: EquipmentDefinition = {
+      id: 'swift-accessory',
+      name: 'Swift Accessory',
+      allowedSlots: ['accessory'],
+      bonuses: { speed: 2 },
+      skillIds: [],
+    };
+    const registry = new EquipmentRegistry(
+      [swiftAccessory],
+      prototypeSkillRegistry
+    );
+    const mara = prototypeSquad[0];
+    if (!mara) throw new Error('Missing Mara fixture.');
+
+    expect(
+      equipCombatant(mara, { accessory: swiftAccessory.id }, registry).speed
+    ).toBe(mara.speed + 2);
+  });
 });

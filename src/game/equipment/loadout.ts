@@ -44,6 +44,7 @@ export function equipCombatant(
     equipped.defense += definition.bonuses.defense ?? 0;
     equipped.magic += definition.bonuses.magic ?? 0;
     equipped.resistance += definition.bonuses.resistance ?? 0;
+    equipped.speed += definition.bonuses.speed ?? 0;
     equipped.blockChance += definition.bonuses.blockChance ?? 0;
     equipped.equipmentSkillIds.push(...definition.skillIds);
   }
