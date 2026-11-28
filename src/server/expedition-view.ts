@@ -1,10 +1,15 @@
-import { prototypeSquad } from '../game/combat/fixtures.js';
+import type { CombatantDefinition } from '../game/combat/types.js';
+import { resolveLoadout } from '../game/equipment/loadout.js';
+import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
+import type { EquipmentLoadout, EquipmentSlot } from '../game/equipment/types.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import {
+  getEquippedSquad,
   getActiveEventModel,
   getExpeditionRewards,
   type ExpeditionSession,
 } from '../game/expedition/session.js';
+import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type {
   CombatantView,
   ExpeditionStageView,
@@ -14,6 +19,7 @@ import type {
 export function createExpeditionView(
   session: ExpeditionSession
 ): ExpeditionView {
+  const equippedSquad = getEquippedSquad(session);
   const activeCombat =
     session.activeEncounter?.kind === 'combat'
       ? session.activeEncounter.state
@@ -25,11 +31,22 @@ export function createExpeditionView(
       session.plan.encounters.length
     ),
     encounterCount: session.plan.encounters.length,
-    squad: prototypeSquad.map((member) => ({
+    squad: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       health:
         activeCombat?.squad.find((candidate) => candidate.id === member.id)
           ?.health ?? session.squadHealth[member.id] ?? member.maxHealth,
+      blockChance: member.blockChance,
+      equipment: createEquipmentView(session.loadouts?.[member.id] ?? {}),
+      skills: member.equipmentSkillIds.map((skillId) => {
+        const skill = prototypeSkillRegistry.get(skillId);
+        return {
+          id: skill.id,
+          name: skill.name,
+          description: skill.description,
+          locked: true as const,
+        };
+      }),
     })),
     stage: createStage(session),
   };
@@ -96,7 +113,7 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
 }
 
 function toCombatantView(
-  combatant: (typeof prototypeSquad)[number]
+  combatant: CombatantDefinition
 ): CombatantView {
   return {
     id: combatant.id,
@@ -111,4 +128,31 @@ function toCombatantView(
     criticalChance: combatant.criticalChance,
     criticalDamage: combatant.criticalDamage,
   };
+}
+
+const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
+  { slot: 'mainHand', label: 'Main Hand' },
+  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'head', label: 'Head' },
+  { slot: 'chest', label: 'Chest' },
+  { slot: 'leggings', label: 'Leggings' },
+  { slot: 'accessory', label: 'Accessory' },
+];
+
+function createEquipmentView(loadout: EquipmentLoadout) {
+  const equipped = new Map(
+    resolveLoadout(loadout, prototypeEquipmentRegistry).map((item) => [
+      item.slot,
+      item.definition,
+    ])
+  );
+
+  return equipmentSlots.map(({ slot, label }) => {
+    const item = equipped.get(slot);
+    return {
+      slot,
+      label,
+      ...(item ? { item: { id: item.id, name: item.name } } : {}),
+    };
+  });
 }

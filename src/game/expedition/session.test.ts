@@ -3,6 +3,7 @@ import { prototypeEventRegistry } from './events/registry.js';
 import {
   advanceExpedition,
   createPrototypeExpeditionSession,
+  getEquippedSquad,
   getExpeditionRewards,
   resolveExpeditionEncounter,
   type ExpeditionAction,
@@ -21,6 +22,22 @@ describe('prototype expedition session', () => {
       session.plan.encounters.filter((encounter) => encounter.kind === 'event')
     ).toHaveLength(2);
     expect(session.squadHealth).toEqual({ mara: 56, oren: 38, tavi: 42 });
+    expect(session.loadouts).toEqual({
+      mara: {
+        mainHand: 'copper-short-sword',
+        offHand: 'wooden-shield',
+      },
+      tavi: {
+        mainHand: 'wooden-sceptre',
+        offHand: 'bone-talisman',
+      },
+      oren: { mainHand: 'copper-longsword' },
+    });
+    expect(getEquippedSquad(session).map((member) => member.attack)).toEqual([
+      12,
+      20,
+      6,
+    ]);
   });
 
   it('uses the second normal event as a camp that revives and heals the squad', () => {

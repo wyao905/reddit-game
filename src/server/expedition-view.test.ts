@@ -20,6 +20,24 @@ describe('createExpeditionView', () => {
       session.activeEncounter.state.currentActorId
     );
     expect(view.stage.combat.combatants).toHaveLength(6);
+    expect(
+      view.stage.combat.combatants.find((unit) => unit.id === 'mara')
+    ).toMatchObject({ attack: 12, defense: 11 });
+    expect(view.squad[0]).toMatchObject({
+      id: 'mara',
+      attack: 12,
+      defense: 11,
+      blockChance: 0.05,
+      skills: [
+        { id: 'stab', locked: true },
+        { id: 'taunt', locked: true },
+      ],
+    });
+    expect(view.squad[0]?.equipment).toHaveLength(6);
+    expect(
+      view.squad[0]?.equipment.find((slot) => slot.slot === 'mainHand')?.item
+        ?.id
+    ).toBe('copper-short-sword');
     expect(JSON.stringify(view)).not.toContain('secretSeed');
     expect(JSON.stringify(view)).not.toContain('"seed":');
   });

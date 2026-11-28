@@ -44,6 +44,29 @@ export type ExpeditionAction = string;
 
 export interface ExpeditionMemberView extends CombatantView {
   health: number;
+  blockChance: number;
+  equipment: EquipmentSlotView[];
+  skills: SkillActionView[];
+}
+
+export interface EquipmentSlotView {
+  slot: 'mainHand' | 'offHand' | 'head' | 'chest' | 'leggings' | 'accessory';
+  label: string;
+  item?: {
+    id: string;
+    name: string;
+  };
+}
+
+export interface SkillActionView {
+  id: string;
+  name: string;
+  description: string;
+  locked: true;
+}
+
+export interface TurnCombatantView extends CombatantView {
+  health: number;
 }
 
 export interface ExpeditionEventOptionView {
@@ -64,7 +87,7 @@ export interface TurnCombatView {
   round: number;
   version: number;
   currentActorId: string;
-  combatants: ExpeditionMemberView[];
+  combatants: TurnCombatantView[];
   recentActions: CombatActionView[];
 }
 

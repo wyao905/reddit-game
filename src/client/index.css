@@ -54,6 +54,15 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .squad-status { margin-bottom: 18px; }
 .squad-status > h2 { color: #cdd8c5; font-size: 0.9rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .squad-list, .enemy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.squad-member-panel { display: grid; align-content: start; gap: 8px; }
+.equipment-list { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 0; }
+.equipment-list div { font-size: 0.7rem; }
+.equipment-list dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equipment-bonus { margin: 0; color: #b6c6ad; font-size: 0.75rem; }
+.skill-list { display: grid; gap: 4px; }
+.skill-list button { padding: 7px; font-size: 0.72rem; }
+.skill-list button:disabled { cursor: not-allowed; }
+.skill-list span { color: #7f8c87; font-size: 0.72rem; }
 .combatant-card.downed { opacity: 0.55; }
 .combatant-card.downed .health-fill { width: 0 !important; }
 .combat-stage, .story-card { padding: 18px; border: 1px solid #3a4947; border-radius: 14px; background: rgba(23, 31, 31, 0.88); }

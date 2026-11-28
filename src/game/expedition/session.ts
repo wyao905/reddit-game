@@ -8,6 +8,10 @@ import {
   type TurnCombatState,
 } from '../combat/turn-engine.js';
 import type { CombatantState } from '../combat/types.js';
+import { equipSquad, type EquippedCombatant } from '../equipment/loadout.js';
+import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
+import { prototypeEquipmentRegistry } from '../equipment/registry.js';
+import type { EquipmentLoadout } from '../equipment/types.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -57,6 +61,7 @@ export interface ExpeditionSession {
   phase: ExpeditionPhase;
   status: ExpeditionStatus;
   squadHealth: Record<string, number>;
+  loadouts: Record<string, EquipmentLoadout>;
   bonusSupplies: number;
   rareRewards: string[];
   activeEncounter: ActiveEncounter | undefined;
@@ -72,6 +77,12 @@ export function createPrototypeExpeditionSession(
   seed: number,
   eventRegistry: EventRegistry
 ): ExpeditionSession {
+  const loadouts = cloneLoadouts(prototypeLoadouts);
+  const equippedSquad = equipSquad(
+    prototypeSquad,
+    loadouts,
+    prototypeEquipmentRegistry
+  );
   const session: ExpeditionSession = {
     seed,
     plan: generateExpeditionPlan(
@@ -83,8 +94,9 @@ export function createPrototypeExpeditionSession(
     phase: 'encounter',
     status: 'active',
     squadHealth: Object.fromEntries(
-      prototypeSquad.map((member) => [member.id, member.maxHealth])
+      equippedSquad.map((member) => [member.id, member.maxHealth])
     ),
+    loadouts,
     bonusSupplies: 0,
     rareRewards: [],
     activeEncounter: undefined,
@@ -97,6 +109,16 @@ export function getCurrentEncounter(
   session: ExpeditionSession
 ): PlannedEncounter | undefined {
   return session.plan.encounters[session.currentIndex];
+}
+
+export function getEquippedSquad(
+  session: ExpeditionSession
+): EquippedCombatant[] {
+  return equipSquad(
+    prototypeSquad,
+    session.loadouts ?? prototypeLoadouts,
+    prototypeEquipmentRegistry
+  );
 }
 
 export function getActiveEventModel(
@@ -211,7 +233,7 @@ function resolveEventEncounter(
   const random = createSeededRandom(active.seed);
   const resolution = model.resolve(action, random);
   const effectState: EventEffectState = {
-    squad: prototypeSquad,
+    squad: getEquippedSquad(session),
     squadHealth: session.squadHealth,
     bonusSupplies: session.bonusSupplies,
     rareRewards: session.rareRewards,
@@ -236,7 +258,7 @@ function enterCurrentEncounter(
   if (!planned) throw new Error('The expedition has no current encounter.');
 
   if (planned.kind === 'combat') {
-    session.activeEncounter = createActiveCombat(planned, session.squadHealth);
+    session.activeEncounter = createActiveCombat(planned, session);
     return session;
   }
 
@@ -268,22 +290,23 @@ function enterCurrentEncounter(
       level: planned.level,
       difficulty: planned.difficulty,
     },
-    session.squadHealth
+    session
   );
   return session;
 }
 
 function createActiveCombat(
   planned: PlannedCombatEncounter,
-  squadHealth: Record<string, number>
+  session: ExpeditionSession
 ): Extract<ActiveEncounter, { kind: 'combat' }> {
+  const equippedSquad = getEquippedSquad(session);
   const encounter = materializeCombatEncounter(
     planned,
-    prototypeSquad,
+    equippedSquad,
     prototypeCombatEncounterRegistry,
     prototypeEnemyRegistry
   );
-  encounter.startingHealth = { ...squadHealth };
+  encounter.startingHealth = { ...session.squadHealth };
   return {
     kind: 'combat',
     planned: { ...planned },
@@ -315,7 +338,7 @@ function healthDetails(squad: CombatantState[]): string[] {
 }
 
 function hasLivingSquad(session: ExpeditionSession): boolean {
-  return prototypeSquad.some(
+  return getEquippedSquad(session).some(
     (member) => (session.squadHealth[member.id] ?? member.maxHealth) > 0
   );
 }
@@ -341,6 +364,7 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     phase: session.phase,
     status: session.status,
     squadHealth: { ...session.squadHealth },
+    loadouts: cloneLoadouts(session.loadouts ?? prototypeLoadouts),
     bonusSupplies: session.bonusSupplies,
     rareRewards: [...session.rareRewards],
     activeEncounter:
@@ -377,4 +401,15 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
   }
 
   return clone;
+}
+
+function cloneLoadouts(
+  loadouts: Record<string, EquipmentLoadout>
+): Record<string, EquipmentLoadout> {
+  return Object.fromEntries(
+    Object.entries(loadouts).map(([memberId, loadout]) => [
+      memberId,
+      { ...loadout },
+    ])
+  );
 }
