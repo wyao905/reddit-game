@@ -105,9 +105,13 @@ function App() {
     expedition?.stage.kind === 'combat'
       ? expedition.stage.combat.currentActorId
       : undefined;
+  const currentCombatVersion =
+    expedition?.stage.kind === 'combat'
+      ? expedition.stage.combat.version
+      : undefined;
   useEffect(() => {
     setSelectedSkillId(undefined);
-  }, [currentActorId]);
+  }, [currentActorId, currentCombatVersion]);
 
   if (checking) return <Landing message="Checking for an active expedition…" />;
   if (!expedition) {
