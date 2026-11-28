@@ -1,6 +1,13 @@
-import { resolveCombat } from '../combat/engine.js';
+import { prototypeCombatEncounterRegistry } from '../combat/encounters/registry.js';
+import { prototypeEnemyRegistry } from '../combat/enemies/registry.js';
 import { prototypeSquad } from '../combat/fixtures.js';
-import type { CombatOutcome, EncounterDefinition } from '../combat/types.js';
+import {
+  applyBasicAttack,
+  createTurnCombat,
+  type BasicAttackAction,
+  type TurnCombatState,
+} from '../combat/turn-engine.js';
+import type { CombatantState } from '../combat/types.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -13,7 +20,6 @@ import {
   prototypeAreaLevels,
   prototypePlanConfig,
   prototypeExpeditionRewards,
-  prototypeWolf,
 } from './prototype-content.js';
 import { generateExpeditionPlan } from './planner.js';
 import type {
@@ -24,12 +30,13 @@ import type {
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
-export type ExpeditionAction = string;
+export type ExpeditionAction = string | BasicAttackAction;
 
 export type ActiveEncounter =
   | {
       kind: 'combat';
       planned: PlannedCombatEncounter;
+      state: TurnCombatState;
     }
   | {
       kind: 'event';
@@ -59,11 +66,6 @@ export interface ExpeditionSession {
 export interface ExpeditionRewards {
   supplies: number;
   rare: string[];
-}
-
-export interface ExpeditionCombat {
-  encounter: EncounterDefinition;
-  outcome: CombatOutcome;
 }
 
 export function createPrototypeExpeditionSession(
@@ -97,29 +99,6 @@ export function getCurrentEncounter(
   return session.plan.encounters[session.currentIndex];
 }
 
-export function createCurrentCombat(
-  session: ExpeditionSession
-): ExpeditionCombat {
-  assertEncounterPhase(session);
-  if (session.activeEncounter?.kind !== 'combat') {
-    throw new Error('The current expedition encounter is not combat.');
-  }
-  const planned = session.activeEncounter.planned;
-
-  const encounter = materializeCombatEncounter(
-    planned,
-    prototypeSquad,
-    [prototypeWolf]
-  );
-  encounter.startingHealth = { ...session.squadHealth };
-  encounter.maxRounds = 100;
-
-  return {
-    encounter,
-    outcome: resolveCombat(encounter, planned.seed),
-  };
-}
-
 export function getActiveEventModel(
   session: ExpeditionSession,
   eventRegistry: EventRegistry
@@ -141,14 +120,16 @@ export function resolveExpeditionEncounter(
   if (!active) throw new Error('The expedition has no active encounter.');
 
   if (active.kind === 'combat') {
-    if (action !== 'complete-combat') {
-      throw new Error('Combat must be completed before the expedition advances.');
+    if (typeof action === 'string' || action.kind !== 'basic-attack') {
+      throw new Error('Choose a basic attack and target.');
     }
-
-    resolveCombatEncounter(session);
+    resolveCombatEncounter(session, action);
     return session;
   }
 
+  if (typeof action !== 'string') {
+    throw new Error('Choose an event option.');
+  }
   resolveEventEncounter(session, active, action, eventRegistry);
   return session;
 }
@@ -196,25 +177,26 @@ export function getExpeditionRewards(
   };
 }
 
-function resolveCombatEncounter(session: ExpeditionSession): void {
-  const { encounter, outcome } = createCurrentCombat(session);
-
+function resolveCombatEncounter(
+  session: ExpeditionSession,
+  action: BasicAttackAction
+): void {
+  const active = session.activeEncounter;
+  if (active?.kind !== 'combat') throw new Error('Combat is not active.');
+  active.state = applyBasicAttack(active.state, action);
   session.squadHealth = Object.fromEntries(
-    outcome.squad.map((member) => [member.id, member.health])
+    active.state.squad.map((member) => [member.id, member.health])
   );
+  if (active.state.result === 'active') return;
 
-  if (outcome.result === 'stalemate') {
-    throw new Error('Prototype combat reached its safety round limit.');
-  }
-
-  const defeated = outcome.result === 'defeat';
+  const defeated = active.state.result === 'defeat';
   if (defeated) session.status = 'failure';
   session.summary = {
     title: defeated ? 'Expedition Defeated' : 'Encounter Cleared',
     description: defeated
-      ? `${encounter.name} overwhelmed the entire squad.`
-      : `The squad defeated ${encounter.name} in ${outcome.rounds} rounds.`,
-    details: healthDetails(outcome.squad),
+      ? `${active.state.encounterName} overwhelmed the entire squad.`
+      : `The squad defeated ${active.state.encounterName} in ${active.state.round} rounds.`,
+    details: healthDetails(active.state.squad),
   };
   finishEncounter(session);
 }
@@ -222,7 +204,7 @@ function resolveCombatEncounter(session: ExpeditionSession): void {
 function resolveEventEncounter(
   session: ExpeditionSession,
   active: Extract<ActiveEncounter, { kind: 'event' }>,
-  action: ExpeditionAction,
+  action: string,
   eventRegistry: EventRegistry
 ): void {
   const model = eventRegistry.get(active.modelId);
@@ -254,7 +236,7 @@ function enterCurrentEncounter(
   if (!planned) throw new Error('The expedition has no current encounter.');
 
   if (planned.kind === 'combat') {
-    session.activeEncounter = { kind: 'combat', planned: { ...planned } };
+    session.activeEncounter = createActiveCombat(planned, session.squadHealth);
     return session;
   }
 
@@ -277,9 +259,8 @@ function enterCurrentEncounter(
     return session;
   }
 
-  session.activeEncounter = {
-    kind: 'combat',
-    planned: {
+  session.activeEncounter = createActiveCombat(
+    {
       kind: 'combat',
       position: planned.position,
       seed: deriveSeed(planned.seed, 'combat'),
@@ -287,8 +268,30 @@ function enterCurrentEncounter(
       level: planned.level,
       difficulty: planned.difficulty,
     },
-  };
+    session.squadHealth
+  );
   return session;
+}
+
+function createActiveCombat(
+  planned: PlannedCombatEncounter,
+  squadHealth: Record<string, number>
+): Extract<ActiveEncounter, { kind: 'combat' }> {
+  const encounter = materializeCombatEncounter(
+    planned,
+    prototypeSquad,
+    prototypeCombatEncounterRegistry,
+    prototypeEnemyRegistry
+  );
+  encounter.startingHealth = { ...squadHealth };
+  return {
+    kind: 'combat',
+    planned: { ...planned },
+    state: createTurnCombat(
+      encounter,
+      deriveSeed(planned.seed, 'combat-resolution')
+    ),
+  };
 }
 
 function createActiveEvent(
@@ -305,7 +308,7 @@ function createActiveEvent(
   };
 }
 
-function healthDetails(squad: CombatOutcome['squad']): string[] {
+function healthDetails(squad: CombatantState[]): string[] {
   return squad.map(
     (member) => `${member.name}: ${member.health}/${member.maxHealth} HP`
   );
@@ -345,6 +348,21 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
         ? {
             kind: 'combat',
             planned: { ...session.activeEncounter.planned },
+            state: {
+              ...session.activeEncounter.state,
+              turnOrder: [...session.activeEncounter.state.turnOrder],
+              squad: session.activeEncounter.state.squad.map((member) => ({
+                ...member,
+              })),
+              enemies: session.activeEncounter.state.enemies.map((enemy) => ({
+                ...enemy,
+              })),
+              recentActions:
+                session.activeEncounter.state.recentActions.map((entry) => ({
+                  ...entry,
+                  targetIds: [...entry.targetIds],
+                })),
+            },
           }
         : session.activeEncounter
           ? { ...session.activeEncounter }

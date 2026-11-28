@@ -4,6 +4,7 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type {
   ApiErrorResponse,
+  BasicAttackRequest,
   CombatantView,
   ExpeditionMemberView,
   ExpeditionView,
@@ -11,7 +12,6 @@ import type {
 
 function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
-  const [visibleRounds, setVisibleRounds] = useState(0);
   const [checking, setChecking] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -44,7 +44,6 @@ function App() {
           : { method: 'POST' }
       );
       setExpedition(await readExpedition(response));
-      setVisibleRounds(0);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -66,14 +65,6 @@ function App() {
   }
 
   const stage = expedition.stage;
-  const visibleHealth =
-    stage.kind === 'combat'
-      ? stage.combat.rounds[visibleRounds - 1]?.health
-      : undefined;
-  const displayedSquad = expedition.squad.map((member) => ({
-    ...member,
-    health: visibleHealth?.[member.id] ?? member.health,
-  }));
   return (
     <main className="game-shell">
       <header>
@@ -82,17 +73,15 @@ function App() {
       </header>
 
       <Progress expedition={expedition} />
-      <Squad squad={displayedSquad} />
+      <Squad squad={expedition.squad} />
 
       {stage.kind === 'combat' && (
         <Combat
           expedition={expedition}
-          visibleRounds={visibleRounds}
-          setVisibleRounds={setVisibleRounds}
           loading={loading}
-          finish={() => update('/api/expeditions/action', {
+          act={(action) => update('/api/expeditions/action', {
             position: expedition.position,
-            action: 'complete-combat',
+            action,
           })}
         />
       )}
@@ -182,47 +171,56 @@ function Squad({ squad }: { squad: ExpeditionMemberView[] }) {
 
 function Combat(props: {
   expedition: ExpeditionView;
-  visibleRounds: number;
-  setVisibleRounds: React.Dispatch<React.SetStateAction<number>>;
   loading: boolean;
-  finish: () => void;
+  act: (action: BasicAttackRequest) => void;
 }) {
   if (props.expedition.stage.kind !== 'combat') return null;
   const combat = props.expedition.stage.combat;
-  const round = combat.rounds[props.visibleRounds - 1];
   const names = useMemo(
     () => Object.fromEntries(combat.combatants.map((unit) => [unit.id, unit.name])),
     [combat]
   );
-  const finished = props.visibleRounds === combat.rounds.length;
+  const actor = combat.combatants.find(
+    (unit) => unit.id === combat.currentActorId
+  );
+  const enemies = combat.combatants.filter((unit) => unit.side === 'enemy');
 
   return (
     <section className="combat-stage">
       <div className="combat-heading">
         <div><p className="eyebrow">Combat</p><h2>{combat.name}</h2></div>
-        <span>{props.visibleRounds === 0 ? 'Ready' : `Round ${props.visibleRounds} / ${combat.rounds.length}`}</span>
+        <span>Round {combat.round}</span>
       </div>
       <section className="enemy-grid">
-        {combat.combatants.filter((unit) => unit.side === 'enemy').map((enemy) => (
-          <Combatant key={enemy.id} combatant={enemy} health={round?.health[enemy.id] ?? enemy.maxHealth} />
+        {enemies.map((enemy) => (
+          <article className="target-card" key={enemy.id}>
+            <Combatant combatant={enemy} health={enemy.health} />
+            <button
+              disabled={props.loading || enemy.health === 0}
+              onClick={() => props.act({
+                kind: 'basic-attack',
+                actorId: combat.currentActorId,
+                targetId: enemy.id,
+                version: combat.version,
+              })}
+            >
+              {enemy.health === 0
+                ? 'Defeated'
+                : `Attack with ${actor?.name ?? 'squad member'}`}
+            </button>
+          </article>
         ))}
       </section>
       <section className="combat-log" aria-live="polite">
-        <h2>{props.visibleRounds === 0 ? 'Awaiting orders' : `Round ${props.visibleRounds}`}</h2>
-        {props.visibleRounds === 0 ? <p>Begin combat to reveal each round.</p> : (
-          <ol>{round?.actions.map((action, index) => (
+        <h2>{actor?.name ?? 'Squad member'} is awaiting orders</h2>
+        {combat.recentActions.length === 0 ? <p>Choose a living enemy to attack.</p> : (
+          <ol>{combat.recentActions.map((action, index) => (
             <li className={action.critical ? 'critical' : ''} key={`${action.actorId}-${index}`}>
               <span>{names[action.actorId]}</span> — {action.message}
             </li>
           ))}</ol>
         )}
       </section>
-      <button className="advance-button" disabled={props.loading} onClick={
-        finished ? props.finish : () => props.setVisibleRounds((value) => value + 1)
-      }>
-        {finished ? props.loading ? 'Recording outcome…' : 'Finish encounter' :
-          props.visibleRounds === 0 ? 'Begin combat' : 'Next round'}
-      </button>
     </section>
   );
 }

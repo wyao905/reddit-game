@@ -113,7 +113,18 @@ describe('prototype expedition session', () => {
 function actionFor(session: ExpeditionSession): ExpeditionAction {
   const active = session.activeEncounter;
   if (!active) throw new Error('Missing encounter.');
-  if (active.kind === 'combat') return 'complete-combat';
+  if (active.kind === 'combat') {
+    const target = active.state.enemies.find((enemy) => enemy.health > 0);
+    if (!target || !active.state.currentActorId) {
+      throw new Error('Missing active combat turn.');
+    }
+    return {
+      kind: 'basic-attack',
+      actorId: active.state.currentActorId,
+      targetId: target.id,
+      version: active.state.version,
+    };
+  }
   if (active.modelId === 'veiled-discovery') return 'claim-rare-event';
   return active.modelId === 'ruins' ? 'continue-onward' : 'rest';
 }

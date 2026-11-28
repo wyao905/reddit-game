@@ -1,4 +1,6 @@
 import { resolveCombat } from '../game/combat/engine.js';
+import { prototypeCombatEncounterRegistry } from '../game/combat/encounters/registry.js';
+import { prototypeEnemyRegistry } from '../game/combat/enemies/registry.js';
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import type {
   CombatantDefinition,
@@ -6,7 +8,6 @@ import type {
   EncounterDefinition,
 } from '../game/combat/types.js';
 import { materializeCombatEncounter } from '../game/expedition/combat-materializer.js';
-import { prototypeWolf } from '../game/expedition/prototype-content.js';
 import type { PlannedCombatEncounter } from '../game/expedition/types.js';
 import type {
   CombatRoundView,
@@ -28,7 +29,8 @@ export function createPrototypeEncounterPreview(
   const encounter = materializeCombatEncounter(
     plannedCombat,
     prototypeSquad,
-    [prototypeWolf]
+    prototypeCombatEncounterRegistry,
+    prototypeEnemyRegistry
   );
   const outcome = resolveCombat(encounter, seed);
 

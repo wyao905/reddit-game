@@ -1,7 +1,6 @@
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import {
-  createCurrentCombat,
   getActiveEventModel,
   getExpeditionRewards,
   type ExpeditionSession,
@@ -11,11 +10,14 @@ import type {
   ExpeditionStageView,
   ExpeditionView,
 } from '../shared/api.js';
-import { createEncounterPreview } from './encounter-preview.js';
 
 export function createExpeditionView(
   session: ExpeditionSession
 ): ExpeditionView {
+  const activeCombat =
+    session.activeEncounter?.kind === 'combat'
+      ? session.activeEncounter.state
+      : undefined;
   return {
     status: session.status,
     position: Math.min(
@@ -25,7 +27,9 @@ export function createExpeditionView(
     encounterCount: session.plan.encounters.length,
     squad: prototypeSquad.map((member) => ({
       ...toCombatantView(member),
-      health: session.squadHealth[member.id] ?? member.maxHealth,
+      health:
+        activeCombat?.squad.find((candidate) => candidate.id === member.id)
+          ?.health ?? session.squadHealth[member.id] ?? member.maxHealth,
     })),
     stage: createStage(session),
   };
@@ -47,10 +51,33 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
   }
 
   if (session.activeEncounter?.kind === 'combat') {
-    const combat = createCurrentCombat(session);
+    const combat = session.activeEncounter.state;
+    if (!combat.currentActorId) {
+      throw new Error('Active combat is missing its current squad turn.');
+    }
     return {
       kind: 'combat',
-      combat: createEncounterPreview(combat.encounter, combat.outcome),
+      combat: {
+        name: combat.encounterName,
+        round: combat.round,
+        version: combat.version,
+        currentActorId: combat.currentActorId,
+        combatants: [...combat.squad, ...combat.enemies].map((unit) => ({
+          ...toCombatantView(unit),
+          health: unit.health,
+        })),
+        recentActions: combat.recentActions.flatMap((entry) => {
+          const targetId = entry.targetIds[0];
+          return targetId
+            ? [{
+                actorId: entry.actorId,
+                targetId,
+                message: entry.message,
+                critical: entry.critical ?? false,
+              }]
+            : [];
+        }),
+      },
     };
   }
 

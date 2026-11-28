@@ -52,10 +52,26 @@ export interface ExpeditionEventOptionView {
   description: string;
 }
 
+export interface BasicAttackRequest {
+  kind: 'basic-attack';
+  actorId: string;
+  targetId: string;
+  version: number;
+}
+
+export interface TurnCombatView {
+  name: string;
+  round: number;
+  version: number;
+  currentActorId: string;
+  combatants: ExpeditionMemberView[];
+  recentActions: CombatActionView[];
+}
+
 export type ExpeditionStageView =
   | {
       kind: 'combat';
-      combat: EncounterPreviewResponse;
+      combat: TurnCombatView;
     }
   | {
       kind: 'event';
@@ -85,7 +101,7 @@ export interface ExpeditionView {
 
 export interface ExpeditionActionRequest {
   position: number;
-  action: ExpeditionAction;
+  action: ExpeditionAction | BasicAttackRequest;
 }
 
 export interface ExpeditionAdvanceRequest {
