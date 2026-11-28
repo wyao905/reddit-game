@@ -169,6 +169,27 @@ function App() {
         actions={stage.kind === 'combat' ? stage.combat.skills : []}
         activeActorId={activeActorId}
         loading={loading}
+        onConfirmSelf={() => {
+          if (stage.kind !== 'combat' || !selectedSkillId) return;
+          const skill = stage.combat.skills.find(
+            (candidate) => candidate.id === selectedSkillId
+          );
+          if (skill?.targeting.side !== 'self') return;
+          void update(
+            '/api/expeditions/action',
+            {
+              position: expedition.position,
+              action: {
+                kind: 'skill',
+                actorId: stage.combat.currentActorId,
+                skillId: skill.id,
+                targetId: stage.combat.currentActorId,
+                version: stage.combat.version,
+              },
+            },
+            true
+          );
+        }}
         onDetails={setDetails}
         onSelectSkill={setSelectedSkillId}
         selectedSkillId={selectedSkillId}
@@ -281,6 +302,7 @@ function Squad(props: {
   actions: CombatSkillView[];
   activeActorId?: string | undefined;
   loading: boolean;
+  onConfirmSelf: () => void;
   onDetails: (details: CombatantDetails) => void;
   onSelectSkill: (skillId: string | undefined) => void;
   selectedSkillId?: string | undefined;
@@ -294,6 +316,7 @@ function Squad(props: {
             ? (
                 <ActionButtons
                   loading={props.loading}
+                  onConfirmSelf={props.onConfirmSelf}
                   onSelect={props.onSelectSkill}
                   selectedSkillId={props.selectedSkillId}
                   skills={props.actions}
@@ -347,9 +370,7 @@ function Combat(props: {
           (!selectedSkill.targeting.livingOnly || member.health > 0) &&
           (selectedSkill.targeting.canTargetSelf || member.id !== actor?.id)
       )
-    : selectedSkill?.targeting.side === 'self'
-      ? squad.filter((member) => member.id === actor?.id)
-      : [];
+    : [];
 
   function useAction(targetId: string): void {
     if (selectedSkill) {
@@ -471,8 +492,12 @@ function ActionButtons(props: {
   skills: CombatSkillView[];
   selectedSkillId?: string | undefined;
   loading: boolean;
+  onConfirmSelf: () => void;
   onSelect: (skillId: string | undefined) => void;
 }) {
+  const selectedSkill = props.skills.find(
+    (skill) => skill.id === props.selectedSkillId
+  );
   return (
     <div className="card-actions" aria-label="Combat actions">
       <button
@@ -503,13 +528,29 @@ function ActionButtons(props: {
           )}
         </button>
       ))}
+      {selectedSkill?.targeting.side === 'self' && (
+        <button
+          aria-label={`Confirm ${selectedSkill.name}`}
+          className="action-icon-button confirm-action"
+          data-tooltip={`Confirm ${selectedSkill.name}`}
+          disabled={props.loading}
+          onClick={props.onConfirmSelf}
+          title={`Confirm ${selectedSkill.name}`}
+          type="button"
+        >
+          <ActionIcon iconKey="confirm" />
+        </button>
+      )}
     </div>
   );
 }
 
 function ActionIcon(props: {
-  iconKey: 'attack' | CombatSkillView['iconKey'];
+  iconKey: 'attack' | 'confirm' | CombatSkillView['iconKey'];
 }) {
+  if (props.iconKey === 'confirm') {
+    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9.2 17.4-5-5 2.1-2.1 2.9 2.9 8.5-8.5 2.1 2.1z" /></svg>;
+  }
   if (props.iconKey === 'heal') {
     return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg>;
   }
@@ -541,6 +582,7 @@ function Combatant(props: {
     <article className={`combatant-card ${health === 0 ? 'downed' : ''} ${props.active ? 'active-turn' : ''}`}>
       <div className="combatant-heading">
         <strong>{combatant.name}</strong>
+        <span>{health}/{combatant.maxHealth} HP</span>
         <button
           aria-label={`View ${combatant.name} details`}
           className="details-button"
@@ -549,7 +591,6 @@ function Combatant(props: {
         >
           !
         </button>
-        <span>{health}/{combatant.maxHealth} HP</span>
       </div>
       <div className="health-track"><div className="health-fill" style={{ width: `${percent}%` }} /></div>
       {props.equipment && (
