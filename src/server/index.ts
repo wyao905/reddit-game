@@ -67,17 +67,18 @@ app.post('/api/expeditions/start', async (_request, response) => {
 app.post('/api/expeditions/action', async (request, response) => {
   try {
     const body = request.body as Partial<ExpeditionActionRequest>;
-    const session = await requireExpeditionAtPosition(body.position);
-    if (typeof body.action !== 'string') {
+    if (body.action === undefined) {
       throw new Error('An expedition action is required.');
     }
-
-    const updated = resolveExpeditionEncounter(
-      session,
-      body.action,
-      prototypeEventRegistry
+    const updated = await updateExpedition(
+      body.position,
+      (session) =>
+        resolveExpeditionEncounter(
+          session,
+          body.action!,
+          prototypeEventRegistry
+        )
     );
-    await saveExpedition(updated);
     response.json(createExpeditionView(updated));
   } catch (error) {
     handleExpeditionError(response, error);
@@ -87,9 +88,9 @@ app.post('/api/expeditions/action', async (request, response) => {
 app.post('/api/expeditions/advance', async (request, response) => {
   try {
     const body = request.body as Partial<ExpeditionAdvanceRequest>;
-    const session = await requireExpeditionAtPosition(body.position);
-    const updated = advanceExpedition(session, prototypeEventRegistry);
-    await saveExpedition(updated);
+    const updated = await updateExpedition(body.position, (session) =>
+      advanceExpedition(session, prototypeEventRegistry)
+    );
     response.json(createExpeditionView(updated));
   } catch (error) {
     handleExpeditionError(response, error);
@@ -123,15 +124,39 @@ async function saveExpedition(session: ExpeditionSession): Promise<void> {
   await redis.set(expeditionKey(), JSON.stringify(session));
 }
 
-async function requireExpeditionAtPosition(
-  position: number | undefined
+async function updateExpedition(
+  position: number | undefined,
+  update: (session: ExpeditionSession) => ExpeditionSession
 ): Promise<ExpeditionSession> {
-  const session = await loadExpedition();
-  if (!session) throw new Error('Start an expedition first.');
-  if (position !== session.currentIndex + 1) {
-    throw new Error('The expedition has already advanced. Refresh and try again.');
+  const key = expeditionKey();
+  const transaction = await redis.watch(key);
+
+  try {
+    const stored = await redis.get(key);
+    if (!stored) throw new Error('Start an expedition first.');
+    const session = JSON.parse(stored) as ExpeditionSession;
+    if (position !== session.currentIndex + 1) {
+      throw new Error(
+        'The expedition has already advanced. Refresh and try again.'
+      );
+    }
+
+    const updated = update(session);
+    await transaction.multi();
+    await transaction.set(key, JSON.stringify(updated));
+    const results = await transaction.exec();
+    if (results.length === 0) {
+      throw new Error('The expedition changed. Refresh and try again.');
+    }
+    return updated;
+  } catch (error) {
+    try {
+      await transaction.unwatch();
+    } catch {
+      // The transaction was already closed by exec or a Redis failure.
+    }
+    throw error;
   }
-  return session;
 }
 
 function expeditionKey(): string {

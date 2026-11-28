@@ -1,46 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { EnemyTemplate } from '../combat/enemy-template.js';
-import { resolveCombat } from '../combat/engine.js';
-import { golemEncounter } from '../combat/fixtures.js';
-import type { CombatantDefinition } from '../combat/types.js';
+import { prototypeCombatEncounterRegistry } from '../combat/encounters/registry.js';
+import { BeastModel } from '../combat/enemies/beast-model.js';
+import { EnemyModel } from '../combat/enemies/enemy-model.js';
+import { GreyWolfModel } from '../combat/enemies/grey-wolf-model.js';
+import { prototypeEnemyRegistry } from '../combat/enemies/registry.js';
+import { WolfModel } from '../combat/enemies/wolf-model.js';
+import { prototypeSquad } from '../combat/fixtures.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import type { PlannedCombatEncounter } from './types.js';
-
-const squad: CombatantDefinition[] = golemEncounter.squad;
-
-const enemyCatalog: EnemyTemplate[] = [
-  {
-    ...createEnemyTemplate(
-      'stone-golem',
-      'Stone Golem',
-      {
-        maxHealth: 90,
-        attack: 15,
-        defense: 7,
-        magic: 0,
-        resistance: 8,
-        speed: 4,
-        criticalChance: 0.05,
-        criticalDamage: 1.5,
-      },
-      {
-        maxHealth: 12,
-        attack: 3,
-        defense: 1,
-        magic: 0,
-        resistance: 1,
-        speed: 0,
-        criticalChance: 0,
-        criticalDamage: 0,
-      }
-    ),
-    minimumSpawnCount: 1,
-    maximumSpawnCount: 1,
-  },
-  createEnemyTemplate('grey-wolf', 'Grey Wolf'),
-  createEnemyTemplate('lean-wolf', 'Lean Wolf'),
-  createEnemyTemplate('scarred-wolf', 'Scarred Wolf'),
-];
 
 const plannedCombat: PlannedCombatEncounter = {
   kind: 'combat',
@@ -53,144 +20,59 @@ const plannedCombat: PlannedCombatEncounter = {
 
 describe('materializeCombatEncounter', () => {
   it('reproduces the same encounter from the same plan and catalog', () => {
-    const first = materializeCombatEncounter(plannedCombat, squad, enemyCatalog);
-    const second = materializeCombatEncounter(plannedCombat, squad, enemyCatalog);
+    const first = createEncounter(plannedCombat);
+    const second = createEncounter(plannedCombat);
 
     expect(second).toEqual(first);
   });
 
-  it('selects only templates that support the planned level', () => {
-    const lowLevelEnemy = createEnemyTemplate('young-wolf', 'Young Wolf');
-    lowLevelEnemy.minimumLevel = 1;
-    lowLevelEnemy.baseLevel = 2;
-    lowLevelEnemy.maximumLevel = 3;
-    const golem = enemyCatalog[0];
+  it('uses a reusable combat model to create individual enemies', () => {
+    const encounter = createEncounter(plannedCombat);
 
-    if (golem === undefined) {
-      throw new Error('Missing golem test template.');
-    }
-
-    const encounter = materializeCombatEncounter(
-      plannedCombat,
-      squad,
-      [lowLevelEnemy, golem]
-    );
-
-    expect(encounter.enemyTemplateId).toBe('stone-golem');
+    expect(encounter.combatModelId).toBe('wolf-ambush');
+    expect(encounter.enemies.map((enemy) => enemy.id)).toEqual([
+      'grey-wolf-1',
+      'grey-wolf-2',
+      'grey-wolf-3',
+    ]);
   });
 
   it('scales enemy stats from the template base level', () => {
-    const golem = enemyCatalog[0];
-
-    if (golem === undefined) {
-      throw new Error('Missing golem test template.');
-    }
-
-    const encounter = materializeCombatEncounter(
-      { ...plannedCombat, level: 5 },
-      squad,
-      [golem]
-    );
+    const encounter = createEncounter({ ...plannedCombat, level: 5 });
 
     expect(encounter.enemies[0]).toMatchObject({
-      maxHealth: 102,
-      attack: 18,
-      defense: 8,
-      resistance: 9,
+      maxHealth: 28,
+      attack: 11,
+      defense: 3,
+      resistance: 3,
     });
   });
 
-  it('supports single enemies and enemy groups in the combat engine', () => {
-    const golemTemplate = enemyCatalog[0];
-    const wolfTemplate = enemyCatalog[1];
+  it('uses the approved shallow enemy inheritance chain', () => {
+    const wolf = new GreyWolfModel();
 
-    if (golemTemplate === undefined || wolfTemplate === undefined) {
-      throw new Error('Missing enemy test templates.');
-    }
-
-    const golem = materializeCombatEncounter(plannedCombat, squad, [
-      golemTemplate,
-    ]);
-    const wolves = materializeCombatEncounter(plannedCombat, squad, [
-      { ...wolfTemplate, minimumSpawnCount: 3, maximumSpawnCount: 3 },
-    ]);
-
-    expect(golem.enemies).toHaveLength(1);
-    expect(wolves.enemies).toHaveLength(3);
-    expect(resolveCombat(golem, plannedCombat.seed).encounterId).toBe(golem.id);
-    expect(resolveCombat(wolves, plannedCombat.seed).encounterId).toBe(wolves.id);
-  });
-
-  it('uses an individual enemy spawn range for solo and group encounters', () => {
-    const wolfTemplate = enemyCatalog[1];
-
-    if (wolfTemplate === undefined) {
-      throw new Error('Missing wolf test template.');
-    }
-
-    const observedCounts = new Set<number>();
-
-    for (let seed = 0; seed < 100; seed += 1) {
-      const encounter = materializeCombatEncounter(
-        { ...plannedCombat, seed },
-        squad,
-        [wolfTemplate]
-      );
-
-      observedCounts.add(encounter.enemies.length);
-      expect(encounter.enemies.every((enemy) => enemy.name === 'Grey Wolf')).toBe(
-        true
-      );
-    }
-
-    expect([...observedCounts].sort()).toEqual([1, 2, 3]);
+    expect(wolf).toBeInstanceOf(WolfModel);
+    expect(wolf).toBeInstanceOf(BeastModel);
+    expect(wolf).toBeInstanceOf(EnemyModel);
   });
 
   it('reports when no template supports the planned level', () => {
     expect(() =>
       materializeCombatEncounter(
         { ...plannedCombat, level: 8 },
-        squad,
-        enemyCatalog
+        prototypeSquad,
+        prototypeCombatEncounterRegistry,
+        prototypeEnemyRegistry
       )
-    ).toThrow('No enemy templates support level 8.');
+    ).toThrow('No combat encounter models support level 8.');
   });
 });
 
-function createEnemyTemplate(
-  id: string,
-  name: string,
-  baseStats = {
-    maxHealth: 24,
-    attack: 9,
-    defense: 2,
-    magic: 0,
-    resistance: 2,
-    speed: 11,
-    criticalChance: 0.1,
-    criticalDamage: 1.5,
-  },
-  growthPerLevel = {
-    maxHealth: 4,
-    attack: 2,
-    defense: 1,
-    magic: 0,
-    resistance: 1,
-    speed: 0,
-    criticalChance: 0,
-    criticalDamage: 0,
-  }
-): EnemyTemplate {
-  return {
-    id,
-    name,
-    baseLevel: 4,
-    minimumLevel: 4,
-    maximumLevel: 5,
-    minimumSpawnCount: 1,
-    maximumSpawnCount: 3,
-    basicAttackType: 'physical',
-    baseStats,
-    growthPerLevel,
-  };
+function createEncounter(planned: PlannedCombatEncounter) {
+  return materializeCombatEncounter(
+    planned,
+    prototypeSquad,
+    prototypeCombatEncounterRegistry,
+    prototypeEnemyRegistry
+  );
 }

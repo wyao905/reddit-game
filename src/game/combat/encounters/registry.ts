@@ -1,0 +1,24 @@
+import type { RandomSource } from '../../random.js';
+import type { CombatEncounterModel } from './combat-encounter-model.js';
+import { WolfAmbushModel } from './wolf-ambush-model.js';
+
+export class CombatEncounterRegistry {
+  constructor(private readonly models: readonly CombatEncounterModel[]) {
+    if (new Set(models.map((model) => model.id)).size !== models.length) {
+      throw new Error('Combat encounter model IDs must be unique.');
+    }
+  }
+
+  select(level: number, random: RandomSource): CombatEncounterModel {
+    const eligible = this.models.filter((model) => model.supportsLevel(level));
+    const selected = eligible[Math.floor(random.next() * eligible.length)];
+    if (!selected) {
+      throw new Error(`No combat encounter models support level ${level}.`);
+    }
+    return selected;
+  }
+}
+
+export const prototypeCombatEncounterRegistry = new CombatEncounterRegistry([
+  new WolfAmbushModel(),
+]);

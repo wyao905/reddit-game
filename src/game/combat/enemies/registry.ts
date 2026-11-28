@@ -1,0 +1,23 @@
+import { GreyWolfModel } from './grey-wolf-model.js';
+import type { EnemyModel } from './enemy-model.js';
+
+export class EnemyRegistry {
+  private readonly models: Map<string, EnemyModel>;
+
+  constructor(models: readonly EnemyModel[]) {
+    this.models = new Map(models.map((model) => [model.id, model]));
+    if (this.models.size !== models.length) {
+      throw new Error('Enemy model IDs must be unique.');
+    }
+  }
+
+  get(id: string): EnemyModel {
+    const model = this.models.get(id);
+    if (!model) throw new Error(`Unknown enemy model "${id}".`);
+    return model;
+  }
+}
+
+export const prototypeEnemyRegistry = new EnemyRegistry([
+  new GreyWolfModel(),
+]);
