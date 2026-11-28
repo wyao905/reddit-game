@@ -95,6 +95,7 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
             id: skill.id,
             name: skill.name,
             description: skill.description,
+            iconKey: skill.iconKey,
             cooldownRemaining: Math.max(0, availableRound - combat.round),
             targeting: { ...skill.targeting },
           };

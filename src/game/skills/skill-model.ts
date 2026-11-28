@@ -2,6 +2,7 @@ import type { DamageType } from '../combat/types.js';
 
 export type SkillTargetSide = 'enemy' | 'ally' | 'self';
 export type SkillTargetSelection = 'single' | 'all';
+export type SkillIconKey = 'dagger' | 'slash' | 'heal' | 'shield';
 
 export interface SkillTargeting {
   side: SkillTargetSide;
@@ -28,6 +29,7 @@ export abstract class SkillModel {
   abstract readonly id: string;
   abstract readonly name: string;
   abstract readonly description: string;
+  abstract readonly iconKey: SkillIconKey;
   abstract readonly cooldownRounds: number;
   abstract readonly targeting: SkillTargeting;
   abstract readonly effect: SkillEffect;

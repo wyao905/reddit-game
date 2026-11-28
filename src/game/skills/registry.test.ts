@@ -4,6 +4,7 @@ import { prototypeSkillRegistry } from './registry.js';
 describe('prototype skill registry', () => {
   it('defines the approved damage skills and cooldowns', () => {
     expect(prototypeSkillRegistry.get('stab')).toMatchObject({
+      iconKey: 'dagger',
       cooldownRounds: 2,
       effect: {
         kind: 'damage',
@@ -13,6 +14,7 @@ describe('prototype skill registry', () => {
       targeting: { side: 'enemy', selection: 'single' },
     });
     expect(prototypeSkillRegistry.get('slice')).toMatchObject({
+      iconKey: 'slash',
       cooldownRounds: 3,
       effect: {
         kind: 'damage',
@@ -24,6 +26,7 @@ describe('prototype skill registry', () => {
 
   it('defines reusable ally targeting and approved healing', () => {
     expect(prototypeSkillRegistry.get('heal')).toMatchObject({
+      iconKey: 'heal',
       cooldownRounds: 3,
       effect: { kind: 'heal', magicMultiplier: 1.25 },
       targeting: {
@@ -37,6 +40,7 @@ describe('prototype skill registry', () => {
 
   it('defines taunt as a self-targeted status skill', () => {
     expect(prototypeSkillRegistry.get('taunt')).toMatchObject({
+      iconKey: 'shield',
       cooldownRounds: 3,
       effect: { kind: 'taunt' },
       targeting: {

@@ -96,6 +96,7 @@ export interface SkillRequest {
 export type CombatActionRequest = BasicAttackRequest | SkillRequest;
 
 export interface CombatSkillView extends EquipmentSkillView {
+  iconKey: 'dagger' | 'slash' | 'heal' | 'shield';
   cooldownRemaining: number;
   targeting: {
     side: 'enemy' | 'ally' | 'self';

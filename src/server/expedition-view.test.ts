@@ -23,6 +23,7 @@ describe('createExpeditionView', () => {
     expect(view.stage.combat.skills).toEqual([
       expect.objectContaining({
         id: 'slice',
+        iconKey: 'slash',
         cooldownRemaining: 0,
         targeting: expect.objectContaining({ side: 'enemy' }),
       }),

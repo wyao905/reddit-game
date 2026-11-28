@@ -1,7 +1,7 @@
 import './index.css';
 
 import { requestExpandedMode } from '@devvit/web/client';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
 import type {
@@ -9,6 +9,7 @@ import type {
   CombatActionView,
   CombatActionRequest,
   CombatantView,
+  CombatSkillView,
   EquipmentSlotView,
   ExpeditionMemberView,
   ExpeditionView,
@@ -34,6 +35,7 @@ function App() {
   const [error, setError] = useState<string>();
   const [details, setDetails] = useState<CombatantDetails>();
   const [playback, setPlayback] = useState<PlaybackState>();
+  const [selectedSkillId, setSelectedSkillId] = useState<string>();
   const [skipAnimations, setSkipAnimations] = useState(loadSkipAnimations);
 
   useEffect(() => { void loadCurrent(); }, []);
@@ -99,6 +101,14 @@ function App() {
     }
   }
 
+  const currentActorId =
+    expedition?.stage.kind === 'combat'
+      ? expedition.stage.combat.currentActorId
+      : undefined;
+  useEffect(() => {
+    setSelectedSkillId(undefined);
+  }, [currentActorId]);
+
   if (checking) return <Landing message="Checking for an active expedition…" />;
   if (!expedition) {
     return (
@@ -156,8 +166,12 @@ function App() {
 
       <Progress expedition={expedition} />
       <Squad
+        actions={stage.kind === 'combat' ? stage.combat.skills : []}
         activeActorId={activeActorId}
+        loading={loading}
         onDetails={setDetails}
+        onSelectSkill={setSelectedSkillId}
+        selectedSkillId={selectedSkillId}
         squad={displayedSquad}
       />
 
@@ -169,6 +183,7 @@ function App() {
           loading={loading}
           playbackActions={playback?.actions}
           onDetails={setDetails}
+          selectedSkillId={selectedSkillId}
           act={(action) => update(
             '/api/expeditions/action',
             {
@@ -263,14 +278,28 @@ function Progress({ expedition }: { expedition: ExpeditionView }) {
 
 function Squad(props: {
   squad: ExpeditionMemberView[];
+  actions: CombatSkillView[];
   activeActorId?: string | undefined;
+  loading: boolean;
   onDetails: (details: CombatantDetails) => void;
+  onSelectSkill: (skillId: string | undefined) => void;
+  selectedSkillId?: string | undefined;
 }) {
   return (
     <section className="squad-status"><h2>Expedition squad</h2><div className="combatant-list squad-list">
       {props.squad.map((member) => (
         <Combatant
           active={props.activeActorId === member.id}
+          actionControls={props.activeActorId === member.id
+            ? (
+                <ActionButtons
+                  loading={props.loading}
+                  onSelect={props.onSelectSkill}
+                  selectedSkillId={props.selectedSkillId}
+                  skills={props.actions}
+                />
+              )
+            : undefined}
           combatant={member}
           equipment={member.equipment}
           health={member.health}
@@ -294,11 +323,11 @@ function Combat(props: {
   loading: boolean;
   playbackActions?: CombatActionView[] | undefined;
   onDetails: (details: CombatantDetails) => void;
+  selectedSkillId?: string | undefined;
   act: (action: CombatActionRequest) => void;
 }) {
   if (props.expedition.stage.kind !== 'combat') return null;
   const combat = props.expedition.stage.combat;
-  const [selectedSkillId, setSelectedSkillId] = useState<string>();
   const actor = combat.combatants.find(
     (unit) => unit.id === combat.currentActorId
   );
@@ -308,7 +337,7 @@ function Combat(props: {
   const enemies = combat.combatants.filter((unit) => unit.side === 'enemy');
   const squad = combat.combatants.filter((unit) => unit.side === 'squad');
   const selectedSkill = combat.skills.find(
-    (skill) => skill.id === selectedSkillId
+    (skill) => skill.id === props.selectedSkillId
   );
   const targetsEnemies =
     !selectedSkill || selectedSkill.targeting.side === 'enemy';
@@ -321,10 +350,6 @@ function Combat(props: {
     : selectedSkill?.targeting.side === 'self'
       ? squad.filter((member) => member.id === actor?.id)
       : [];
-
-  useEffect(() => {
-    setSelectedSkillId(undefined);
-  }, [combat.currentActorId]);
 
   function useAction(targetId: string): void {
     if (selectedSkill) {
@@ -350,29 +375,6 @@ function Combat(props: {
       <div className="combat-heading">
         <div><p className="eyebrow">Combat</p><h2>{combat.name}</h2></div>
         <span>Round {combat.round}</span>
-      </div>
-      <div className="combat-actions">
-        <button
-          className={selectedSkillId === undefined ? 'selected' : ''}
-          disabled={props.loading}
-          onClick={() => setSelectedSkillId(undefined)}
-        >
-          Basic Attack
-        </button>
-        {combat.skills.map((skill) => (
-          <button
-            className={selectedSkillId === skill.id ? 'selected' : ''}
-            disabled={props.loading || skill.cooldownRemaining > 0}
-            key={skill.id}
-            onClick={() => setSelectedSkillId(skill.id)}
-            title={skill.description}
-          >
-            {skill.name}
-            {skill.cooldownRemaining > 0
-              ? ` (${skill.cooldownRemaining} rounds)`
-              : ''}
-          </button>
-        ))}
       </div>
       <section className="enemy-grid">
         {enemies.map((target) => (
@@ -465,10 +467,69 @@ function Combat(props: {
   );
 }
 
+function ActionButtons(props: {
+  skills: CombatSkillView[];
+  selectedSkillId?: string | undefined;
+  loading: boolean;
+  onSelect: (skillId: string | undefined) => void;
+}) {
+  return (
+    <div className="card-actions" aria-label="Combat actions">
+      <button
+        aria-label="Basic Attack"
+        className={`action-icon-button ${props.selectedSkillId === undefined ? 'selected' : ''}`}
+        data-tooltip="Basic Attack"
+        disabled={props.loading}
+        onClick={() => props.onSelect(undefined)}
+        title="Basic Attack"
+        type="button"
+      >
+        <ActionIcon iconKey="attack" />
+      </button>
+      {props.skills.map((skill) => (
+        <button
+          aria-label={skill.name}
+          className={`action-icon-button ${props.selectedSkillId === skill.id ? 'selected' : ''}`}
+          data-tooltip={skill.name}
+          disabled={props.loading || skill.cooldownRemaining > 0}
+          key={skill.id}
+          onClick={() => props.onSelect(skill.id)}
+          title={skill.name}
+          type="button"
+        >
+          <ActionIcon iconKey={skill.iconKey} />
+          {skill.cooldownRemaining > 0 && (
+            <span className="cooldown-badge">{skill.cooldownRemaining}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ActionIcon(props: {
+  iconKey: 'attack' | CombatSkillView['iconKey'];
+}) {
+  if (props.iconKey === 'heal') {
+    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg>;
+  }
+  if (props.iconKey === 'shield') {
+    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 20 5v6c0 5.2-3.4 9.2-8 11-4.6-1.8-8-5.8-8-11V5zm0 3.2L7 7v4c0 3.5 2 6.4 5 7.9 3-1.5 5-4.4 5-7.9V7z" /></svg>;
+  }
+  if (props.iconKey === 'dagger') {
+    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m18.5 2-8.2 8.2 3.5 3.5L22 5.5V2zM8.9 11.6 6.5 14l-2-2L3 13.5l2 2L2 18.5 5.5 22l3-3 2 2 1.5-1.5-2-2 2.4-2.4z" /></svg>;
+  }
+  if (props.iconKey === 'slash') {
+    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 2 22 3.5 5 20.5 2 22l1.5-3z" /><path d="m4 4 16 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
+  }
+  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 3 2-1 3 7 3-7 2 1-3 8 5 5-1.5 1.5-5-4.5-5 4.5L6 16l5-5z" /></svg>;
+}
+
 function Combatant(props: {
   combatant: CombatantView;
   health: number;
   active?: boolean;
+  actionControls?: ReactNode | undefined;
   equipment?: EquipmentSlotView[] | undefined;
   onDetails: () => void;
 }) {
@@ -497,6 +558,7 @@ function Combatant(props: {
           <span>Off: {offHand?.item?.name ?? 'Empty'}</span>
         </div>
       )}
+      {props.actionControls}
     </article>
   );
 }
