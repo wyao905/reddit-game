@@ -38,13 +38,12 @@ export function createExpeditionView(
           ?.health ?? session.squadHealth[member.id] ?? member.maxHealth,
       blockChance: member.blockChance,
       equipment: createEquipmentView(session.loadouts?.[member.id] ?? {}),
-      skills: member.equipmentSkillIds.map((skillId) => {
+      skills: member.availableSkillIds.map((skillId) => {
         const skill = prototypeSkillRegistry.get(skillId);
         return {
           id: skill.id,
           name: skill.name,
           description: skill.description,
-          locked: true as const,
         };
       }),
     })),
@@ -72,6 +71,10 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
     if (!combat.currentActorId) {
       throw new Error('Active combat is missing its current squad turn.');
     }
+    const currentActor = combat.squad.find(
+      (member) => member.id === combat.currentActorId
+    );
+    if (!currentActor) throw new Error('Current squad actor is missing.');
     return {
       kind: 'combat',
       combat: {
@@ -83,6 +86,18 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
           ...toCombatantView(unit),
           health: unit.health,
         })),
+        skills: (currentActor.availableSkillIds ?? []).map((skillId) => {
+          const skill = prototypeSkillRegistry.get(skillId);
+          const availableRound =
+            combat.skillAvailableRounds?.[currentActor.id]?.[skillId] ?? 0;
+          return {
+            id: skill.id,
+            name: skill.name,
+            description: skill.description,
+            cooldownRemaining: Math.max(0, availableRound - combat.round),
+            targeting: { ...skill.targeting },
+          };
+        }),
         recentActions: combat.recentActions.flatMap((entry) => {
           const targetId = entry.targetIds[0];
           return targetId
@@ -91,6 +106,7 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
                 targetId,
                 message: entry.message,
                 critical: entry.critical ?? false,
+                blocked: entry.blocked ?? false,
               }]
             : [];
         }),

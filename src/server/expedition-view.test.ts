@@ -20,6 +20,13 @@ describe('createExpeditionView', () => {
       session.activeEncounter.state.currentActorId
     );
     expect(view.stage.combat.combatants).toHaveLength(6);
+    expect(view.stage.combat.skills).toEqual([
+      expect.objectContaining({
+        id: 'slice',
+        cooldownRemaining: 0,
+        targeting: expect.objectContaining({ side: 'enemy' }),
+      }),
+    ]);
     expect(
       view.stage.combat.combatants.find((unit) => unit.id === 'mara')
     ).toMatchObject({ attack: 12, defense: 11 });
@@ -29,8 +36,8 @@ describe('createExpeditionView', () => {
       defense: 11,
       blockChance: 0.05,
       skills: [
-        { id: 'stab', locked: true },
-        { id: 'taunt', locked: true },
+        { id: 'stab' },
+        { id: 'taunt' },
       ],
     });
     expect(view.squad[0]?.equipment).toHaveLength(6);

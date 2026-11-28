@@ -33,6 +33,8 @@ export interface CombatantDefinition {
   criticalChance: number;
   criticalDamage: number;
   basicAttackType: DamageType;
+  blockChance?: number;
+  availableSkillIds?: string[];
   skill?: CombatSkill;
 }
 
@@ -57,10 +59,11 @@ export interface CombatLogEntry {
   actorId: string;
   action: string;
   targetIds: string[];
-  effect: 'damage' | 'heal';
+  effect: 'damage' | 'heal' | 'status';
   amount?: number;
   damageType?: DamageType;
   critical?: boolean;
+  blocked?: boolean;
   targetHealthAfter: number;
   message: string;
 }
