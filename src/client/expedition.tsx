@@ -347,7 +347,7 @@ function Squad(props: {
             ? (
                 <TargetActionButton
                   disabled={props.loading}
-                  label={`${selectedSkill?.name}: ${member.name}`}
+                  label={selectedSkill?.name ?? 'Skill'}
                   onClick={() => props.onTarget(member.id)}
                 />
               )
@@ -449,7 +449,7 @@ function Combat(props: {
                 ? (
                     <TargetActionButton
                       disabled={props.loading}
-                      label={`${selectedSkill?.name ?? 'Attack'}: ${target.name}`}
+                      label={selectedSkill?.name ?? 'Attack'}
                       onClick={() => useAction(target.id)}
                     />
                   )
