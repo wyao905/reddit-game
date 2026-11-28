@@ -21,6 +21,9 @@ export interface CombatActionView {
   message: string;
   critical: boolean;
   blocked: boolean;
+  effect: 'damage' | 'heal' | 'status';
+  amount?: number;
+  targetHealthAfter: number;
 }
 
 export interface CombatRoundView {
@@ -141,6 +144,7 @@ export interface ExpeditionView {
   encounterCount: number;
   squad: ExpeditionMemberView[];
   stage: ExpeditionStageView;
+  playback: CombatActionView[];
 }
 
 export interface ExpeditionActionRequest {
