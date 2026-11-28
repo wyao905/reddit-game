@@ -4,6 +4,7 @@ export class StabSkill extends SkillModel {
   readonly id = 'stab';
   readonly name = 'Stab';
   readonly description = 'Deal 120% physical damage to one enemy.';
+  readonly iconKey = 'dagger' as const;
   readonly cooldownRounds = 2;
   readonly targeting = {
     side: 'enemy',

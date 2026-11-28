@@ -48,6 +48,7 @@ export function createExpeditionView(
       }),
     })),
     stage: createStage(session),
+    playback: createPlayback(activeCombat?.recentActions ?? []),
   };
 }
 
@@ -94,22 +95,12 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
             id: skill.id,
             name: skill.name,
             description: skill.description,
+            iconKey: skill.iconKey,
             cooldownRemaining: Math.max(0, availableRound - combat.round),
             targeting: { ...skill.targeting },
           };
         }),
-        recentActions: combat.recentActions.flatMap((entry) => {
-          const targetId = entry.targetIds[0];
-          return targetId
-            ? [{
-                actorId: entry.actorId,
-                targetId,
-                message: entry.message,
-                critical: entry.critical ?? false,
-                blocked: entry.blocked ?? false,
-              }]
-            : [];
-        }),
+        recentActions: createPlayback(combat.recentActions),
       },
     };
   }
@@ -126,6 +117,28 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
       description: choice.description,
     })),
   };
+}
+
+function createPlayback(
+  entries: NonNullable<
+    Extract<ExpeditionSession['activeEncounter'], { kind: 'combat' }>
+  >['state']['recentActions']
+) {
+  return entries.flatMap((entry) => {
+    const targetId = entry.targetIds[0];
+    return targetId
+      ? [{
+          actorId: entry.actorId,
+          targetId,
+          message: entry.message,
+          critical: entry.critical ?? false,
+          blocked: entry.blocked ?? false,
+          effect: entry.effect,
+          ...(entry.amount === undefined ? {} : { amount: entry.amount }),
+          targetHealthAfter: entry.targetHealthAfter,
+        }]
+      : [];
+  });
 }
 
 function toCombatantView(

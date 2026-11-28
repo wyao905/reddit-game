@@ -23,6 +23,7 @@ describe('createExpeditionView', () => {
     expect(view.stage.combat.skills).toEqual([
       expect.objectContaining({
         id: 'slice',
+        iconKey: 'slash',
         cooldownRemaining: 0,
         targeting: expect.objectContaining({ side: 'enemy' }),
       }),
@@ -47,5 +48,51 @@ describe('createExpeditionView', () => {
     ).toBe('copper-short-sword');
     expect(JSON.stringify(view)).not.toContain('secretSeed');
     expect(JSON.stringify(view)).not.toContain('"seed":');
+  });
+
+  it('keeps safe playback data when combat transitions to a summary', () => {
+    let session = createPrototypeExpeditionSession(0, prototypeEventRegistry);
+    for (let seed = 1; session.activeEncounter?.kind !== 'combat'; seed += 1) {
+      session = createPrototypeExpeditionSession(seed, prototypeEventRegistry);
+    }
+    if (session.activeEncounter?.kind !== 'combat') {
+      throw new Error('Expected a combat encounter.');
+    }
+    session.activeEncounter.state.recentActions = [
+      {
+        round: 2,
+        actorId: 'oren',
+        action: 'Slice',
+        targetIds: ['grey-wolf-1'],
+        effect: 'damage',
+        amount: 18,
+        damageType: 'physical',
+        critical: true,
+        targetHealthAfter: 0,
+        message: 'Oren defeats Grey Wolf with Slice.',
+      },
+    ];
+    session.phase = 'summary';
+    session.summary = {
+      title: 'Encounter Cleared',
+      description: 'The squad won.',
+      details: [],
+    };
+
+    const view = createExpeditionView(session);
+    expect(view.stage.kind).toBe('summary');
+    expect(view.playback).toEqual([
+      {
+        actorId: 'oren',
+        targetId: 'grey-wolf-1',
+        message: 'Oren defeats Grey Wolf with Slice.',
+        critical: true,
+        blocked: false,
+        effect: 'damage',
+        amount: 18,
+        targetHealthAfter: 0,
+      },
+    ]);
+    expect(JSON.stringify(view.playback)).not.toContain('seed');
   });
 });

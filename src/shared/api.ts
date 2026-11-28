@@ -21,6 +21,9 @@ export interface CombatActionView {
   message: string;
   critical: boolean;
   blocked: boolean;
+  effect: 'damage' | 'heal' | 'status';
+  amount?: number;
+  targetHealthAfter: number;
 }
 
 export interface CombatRoundView {
@@ -93,6 +96,7 @@ export interface SkillRequest {
 export type CombatActionRequest = BasicAttackRequest | SkillRequest;
 
 export interface CombatSkillView extends EquipmentSkillView {
+  iconKey: 'dagger' | 'slash' | 'heal' | 'shield';
   cooldownRemaining: number;
   targeting: {
     side: 'enemy' | 'ally' | 'self';
@@ -141,6 +145,7 @@ export interface ExpeditionView {
   encounterCount: number;
   squad: ExpeditionMemberView[];
   stage: ExpeditionStageView;
+  playback: CombatActionView[];
 }
 
 export interface ExpeditionActionRequest {

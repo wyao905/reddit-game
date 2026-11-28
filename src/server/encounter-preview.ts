@@ -107,6 +107,9 @@ function buildRoundViews(
                 message: entry.message,
                 critical: entry.critical ?? false,
                 blocked: entry.blocked ?? false,
+                effect: entry.effect,
+                ...(entry.amount === undefined ? {} : { amount: entry.amount }),
+                targetHealthAfter: entry.targetHealthAfter,
               },
             ];
       }),
