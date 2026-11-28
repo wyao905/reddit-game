@@ -169,12 +169,12 @@ function App() {
         actions={stage.kind === 'combat' ? stage.combat.skills : []}
         activeActorId={activeActorId}
         loading={loading}
-        onConfirmSelf={() => {
+        onTarget={(targetId) => {
           if (stage.kind !== 'combat' || !selectedSkillId) return;
           const skill = stage.combat.skills.find(
             (candidate) => candidate.id === selectedSkillId
           );
-          if (skill?.targeting.side !== 'self') return;
+          if (!skill || skill.targeting.side === 'enemy') return;
           void update(
             '/api/expeditions/action',
             {
@@ -183,7 +183,7 @@ function App() {
                 kind: 'skill',
                 actorId: stage.combat.currentActorId,
                 skillId: skill.id,
-                targetId: stage.combat.currentActorId,
+                targetId,
                 version: stage.combat.version,
               },
             },
@@ -302,11 +302,14 @@ function Squad(props: {
   actions: CombatSkillView[];
   activeActorId?: string | undefined;
   loading: boolean;
-  onConfirmSelf: () => void;
   onDetails: (details: CombatantDetails) => void;
   onSelectSkill: (skillId: string | undefined) => void;
+  onTarget: (targetId: string) => void;
   selectedSkillId?: string | undefined;
 }) {
+  const selectedSkill = props.actions.find(
+    (skill) => skill.id === props.selectedSkillId
+  );
   return (
     <section className="squad-status"><h2>Expedition squad</h2><div className="combatant-list squad-list">
       {props.squad.map((member) => (
@@ -316,7 +319,6 @@ function Squad(props: {
             ? (
                 <ActionButtons
                   loading={props.loading}
-                  onConfirmSelf={props.onConfirmSelf}
                   onSelect={props.onSelectSkill}
                   selectedSkillId={props.selectedSkillId}
                   skills={props.actions}
@@ -333,10 +335,34 @@ function Squad(props: {
             blockChance: member.blockChance,
             equipment: member.equipment,
           })}
+          targetAction={isFriendlyTarget(
+            member,
+            props.activeActorId,
+            selectedSkill
+          )
+            ? (
+                <TargetActionButton
+                  disabled={props.loading}
+                  label={`${selectedSkill?.name}: ${member.name}`}
+                  onClick={() => props.onTarget(member.id)}
+                />
+              )
+            : undefined}
         />
       ))}
     </div></section>
   );
+}
+
+function isFriendlyTarget(
+  member: ExpeditionMemberView,
+  activeActorId: string | undefined,
+  skill: CombatSkillView | undefined
+): boolean {
+  if (!skill || skill.targeting.side === 'enemy') return false;
+  if (skill.targeting.livingOnly && member.health <= 0) return false;
+  if (skill.targeting.side === 'self') return member.id === activeActorId;
+  return skill.targeting.canTargetSelf || member.id !== activeActorId;
 }
 
 function Combat(props: {
@@ -358,19 +384,11 @@ function Combat(props: {
     (unit) => unit.id === props.activeActorId
   );
   const enemies = combat.combatants.filter((unit) => unit.side === 'enemy');
-  const squad = combat.combatants.filter((unit) => unit.side === 'squad');
   const selectedSkill = combat.skills.find(
     (skill) => skill.id === props.selectedSkillId
   );
   const targetsEnemies =
     !selectedSkill || selectedSkill.targeting.side === 'enemy';
-  const friendlyTargets = selectedSkill?.targeting.side === 'ally'
-    ? squad.filter(
-        (member) =>
-          (!selectedSkill.targeting.livingOnly || member.health > 0) &&
-          (selectedSkill.targeting.canTargetSelf || member.id !== actor?.id)
-      )
-    : [];
 
   function useAction(targetId: string): void {
     if (selectedSkill) {
@@ -422,56 +440,20 @@ function Combat(props: {
                     : {}),
                 });
               }}
+              targetAction={targetsEnemies &&
+                (props.health?.[target.id] ?? target.health) > 0
+                ? (
+                    <TargetActionButton
+                      disabled={props.loading}
+                      label={`${selectedSkill?.name ?? 'Attack'}: ${target.name}`}
+                      onClick={() => useAction(target.id)}
+                    />
+                  )
+                : undefined}
             />
-            {targetsEnemies &&
-              (props.health?.[target.id] ?? target.health) > 0 && (
-              <button
-                disabled={props.loading}
-                onClick={() => useAction(target.id)}
-              >
-                {selectedSkill
-                  ? `${selectedSkill.name}: ${target.name}`
-                  : `Attack with ${actor?.name ?? 'squad member'}`}
-              </button>
-            )}
           </article>
         ))}
       </section>
-      {friendlyTargets.length > 0 && (
-        <section className="friendly-targets">
-          <p className="eyebrow">Choose an ally</p>
-          <div className="enemy-grid">
-            {friendlyTargets.map((target) => {
-              const member = props.expedition.squad.find(
-                (candidate) => candidate.id === target.id
-              );
-              return (
-                <article className="target-card" key={target.id}>
-                  <Combatant
-                    active={props.activeActorId === target.id}
-                    combatant={target}
-                    equipment={member?.equipment}
-                    health={props.health?.[target.id] ?? target.health}
-                    onDetails={() => props.onDetails({
-                      combatant: target,
-                      health: props.health?.[target.id] ?? target.health,
-                      ...(member
-                        ? {
-                            blockChance: member.blockChance,
-                            equipment: member.equipment,
-                          }
-                        : {}),
-                    })}
-                  />
-                  <button disabled={props.loading} onClick={() => useAction(target.id)}>
-                    {selectedSkill?.name}: {target.name}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
       <section className="combat-log" aria-live="polite">
         <h2>
           {props.playbackActions
@@ -492,12 +474,8 @@ function ActionButtons(props: {
   skills: CombatSkillView[];
   selectedSkillId?: string | undefined;
   loading: boolean;
-  onConfirmSelf: () => void;
   onSelect: (skillId: string | undefined) => void;
 }) {
-  const selectedSkill = props.skills.find(
-    (skill) => skill.id === props.selectedSkillId
-  );
   return (
     <div className="card-actions" aria-label="Combat actions">
       <button
@@ -528,29 +506,13 @@ function ActionButtons(props: {
           )}
         </button>
       ))}
-      {selectedSkill?.targeting.side === 'self' && (
-        <button
-          aria-label={`Confirm ${selectedSkill.name}`}
-          className="action-icon-button confirm-action"
-          data-tooltip={`Confirm ${selectedSkill.name}`}
-          disabled={props.loading}
-          onClick={props.onConfirmSelf}
-          title={`Confirm ${selectedSkill.name}`}
-          type="button"
-        >
-          <ActionIcon iconKey="confirm" />
-        </button>
-      )}
     </div>
   );
 }
 
 function ActionIcon(props: {
-  iconKey: 'attack' | 'confirm' | CombatSkillView['iconKey'];
+  iconKey: 'attack' | CombatSkillView['iconKey'];
 }) {
-  if (props.iconKey === 'confirm') {
-    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9.2 17.4-5-5 2.1-2.1 2.9 2.9 8.5-8.5 2.1 2.1z" /></svg>;
-  }
   if (props.iconKey === 'heal') {
     return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg>;
   }
@@ -573,6 +535,7 @@ function Combatant(props: {
   actionControls?: ReactNode | undefined;
   equipment?: EquipmentSlotView[] | undefined;
   onDetails: () => void;
+  targetAction?: ReactNode | undefined;
 }) {
   const { combatant, health } = props;
   const percent = Math.max(0, Math.round((health / combatant.maxHealth) * 100));
@@ -600,7 +563,25 @@ function Combatant(props: {
         </div>
       )}
       {props.actionControls}
+      {props.targetAction}
     </article>
+  );
+}
+
+function TargetActionButton(props: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="target-action-button"
+      disabled={props.disabled}
+      onClick={props.onClick}
+      type="button"
+    >
+      {props.label}
+    </button>
   );
 }
 
