@@ -15,12 +15,26 @@ import {
   type ExpeditionSession,
 } from '../game/expedition/session.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
+import { prototypeSquad } from '../game/combat/fixtures.js';
+import {
+  assertProfile,
+  createDefinitionLoadoutSnapshot,
+  createStarterEquipmentProfile,
+  equipItem,
+  unequipItem,
+  type EquipmentProfile,
+} from '../game/equipment/profile.js';
+import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
+import type { EquipmentSlot } from '../game/equipment/types.js';
 import type {
   ApiErrorResponse,
+  EquipEquipmentRequest,
   ExpeditionActionRequest,
   ExpeditionAdvanceRequest,
+  UnequipEquipmentRequest,
 } from '../shared/api.js';
 import { createPrototypeEncounterPreview } from './encounter-preview.js';
+import { createPreparationView } from './equipment-view.js';
 import { createExpeditionView } from './expedition-view.js';
 
 const app = express();
@@ -53,12 +67,68 @@ app.post('/api/expeditions/current', async (_request, response) => {
 
 app.post('/api/expeditions/start', async (_request, response) => {
   try {
+    const profile = await loadOrCreateEquipmentProfile();
+    const existing = await loadExpedition();
+    if (existing && existing.phase !== 'complete') {
+      throw new Error('Finish the active expedition first.');
+    }
     const session = createPrototypeExpeditionSession(
       randomInt(0, 2 ** 31),
-      prototypeEventRegistry
+      prototypeEventRegistry,
+      createDefinitionLoadoutSnapshot(profile)
     );
     await saveExpedition(session);
     response.json(createExpeditionView(session));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.post('/api/equipment/current', async (_request, response) => {
+  try {
+    response.json(createPreparationView(await loadOrCreateEquipmentProfile()));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.post('/api/equipment/equip', async (request, response) => {
+  try {
+    const body = request.body as Partial<EquipEquipmentRequest>;
+    const slot = requireEquipmentSlot(body.slot);
+    if (!body.memberId || !body.instanceId) {
+      throw new Error('A squad member and equipment item are required.');
+    }
+    const profile = await updateEquipmentProfile(body.revision, (current) =>
+      equipItem(
+        current,
+        body.memberId!,
+        slot,
+        body.instanceId!,
+        prototypeSquad.map((member) => member.id),
+        prototypeEquipmentRegistry
+      )
+    );
+    response.json(createPreparationView(profile));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.post('/api/equipment/unequip', async (request, response) => {
+  try {
+    const body = request.body as Partial<UnequipEquipmentRequest>;
+    const slot = requireEquipmentSlot(body.slot);
+    if (!body.memberId) throw new Error('A squad member is required.');
+    const profile = await updateEquipmentProfile(body.revision, (current) =>
+      unequipItem(
+        current,
+        body.memberId!,
+        slot,
+        prototypeSquad.map((member) => member.id)
+      )
+    );
+    response.json(createPreparationView(profile));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -124,6 +194,71 @@ async function saveExpedition(session: ExpeditionSession): Promise<void> {
   await redis.set(expeditionKey(), JSON.stringify(session));
 }
 
+async function loadOrCreateEquipmentProfile(): Promise<EquipmentProfile> {
+  const key = equipmentProfileKey();
+  const existing = await redis.get(key);
+  if (existing) return parseEquipmentProfile(existing);
+
+  const starter = createStarterEquipmentProfile();
+  await redis.set(key, JSON.stringify(starter), { nx: true });
+  const stored = await redis.get(key);
+  if (!stored) throw new Error('Unable to create the equipment profile.');
+  return parseEquipmentProfile(stored);
+}
+
+async function updateEquipmentProfile(
+  revision: number | undefined,
+  update: (profile: EquipmentProfile) => EquipmentProfile
+): Promise<EquipmentProfile> {
+  if (!Number.isInteger(revision)) {
+    throw new Error('Refresh the equipment screen and try again.');
+  }
+  await loadOrCreateEquipmentProfile();
+  const profileKey = equipmentProfileKey();
+  const activeKey = expeditionKey();
+  const transaction = await redis.watch(profileKey, activeKey);
+  try {
+    const [storedProfile, storedExpedition] = await Promise.all([
+      redis.get(profileKey),
+      redis.get(activeKey),
+    ]);
+    if (!storedProfile) throw new Error('Equipment profile is missing.');
+    const profile = parseEquipmentProfile(storedProfile);
+    if (profile.revision !== revision) {
+      throw new Error('Equipment changed. Refresh and try again.');
+    }
+    if (storedExpedition) {
+      const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+      if (expedition.phase !== 'complete') {
+        throw new Error('Equipment cannot change during an expedition.');
+      }
+    }
+
+    const updated = update(profile);
+    await transaction.multi();
+    await transaction.set(profileKey, JSON.stringify(updated));
+    const results = await transaction.exec();
+    if (results.length === 0) {
+      throw new Error('Equipment changed. Refresh and try again.');
+    }
+    return updated;
+  } catch (error) {
+    try {
+      await transaction.unwatch();
+    } catch {
+      // The transaction was already closed by exec or a Redis failure.
+    }
+    throw error;
+  }
+}
+
+function parseEquipmentProfile(stored: string): EquipmentProfile {
+  const profile = JSON.parse(stored) as EquipmentProfile;
+  assertProfile(profile);
+  createPreparationView(profile);
+  return profile;
+}
+
 async function updateExpedition(
   position: number | undefined,
   update: (session: ExpeditionSession) => ExpeditionSession
@@ -162,6 +297,27 @@ async function updateExpedition(
 function expeditionKey(): string {
   if (!context.userId) throw new Error('Sign in to play an expedition.');
   return `expedition:active:${context.userId}`;
+}
+
+function equipmentProfileKey(): string {
+  if (!context.userId) throw new Error('Sign in to manage equipment.');
+  return `equipment:profile:${context.userId}`;
+}
+
+const equipmentSlots = new Set<EquipmentSlot>([
+  'mainHand',
+  'offHand',
+  'head',
+  'chest',
+  'leggings',
+  'accessory',
+]);
+
+function requireEquipmentSlot(slot: unknown): EquipmentSlot {
+  if (typeof slot !== 'string' || !equipmentSlots.has(slot as EquipmentSlot)) {
+    throw new Error('A valid equipment slot is required.');
+  }
+  return slot as EquipmentSlot;
 }
 
 function handleExpeditionError(

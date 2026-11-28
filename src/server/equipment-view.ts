@@ -1,0 +1,123 @@
+import { prototypeSquad } from '../game/combat/fixtures.js';
+import { equipSquad } from '../game/equipment/loadout.js';
+import {
+  createDefinitionLoadoutSnapshot,
+  type EquipmentProfile,
+} from '../game/equipment/profile.js';
+import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
+import type { EquipmentSlot } from '../game/equipment/types.js';
+import { prototypeSkillRegistry } from '../game/skills/registry.js';
+import type {
+  CombatantView,
+  EquipmentSlotView,
+  PreparationView,
+} from '../shared/api.js';
+
+const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
+  { slot: 'mainHand', label: 'Main Hand' },
+  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'head', label: 'Head' },
+  { slot: 'chest', label: 'Chest' },
+  { slot: 'leggings', label: 'Leggings' },
+  { slot: 'accessory', label: 'Accessory' },
+];
+
+export function createPreparationView(
+  profile: EquipmentProfile
+): PreparationView {
+  const definitionLoadouts = createDefinitionLoadoutSnapshot(profile);
+  const equippedSquad = equipSquad(
+    prototypeSquad,
+    definitionLoadouts,
+    prototypeEquipmentRegistry
+  );
+  const memberNames = new Map(
+    prototypeSquad.map((member) => [member.id, member.name])
+  );
+  const equippedLocations = new Map<
+    string,
+    { memberId: string; memberName: string; slot: EquipmentSlot }
+  >();
+  for (const [memberId, loadout] of Object.entries(profile.loadouts)) {
+    for (const [slot, instanceId] of Object.entries(loadout)) {
+      equippedLocations.set(instanceId, {
+        memberId,
+        memberName: memberNames.get(memberId) ?? memberId,
+        slot: slot as EquipmentSlot,
+      });
+    }
+  }
+
+  return {
+    revision: profile.revision,
+    members: equippedSquad.map((member) => ({
+      ...toCombatantView(member),
+      blockChance: member.blockChance,
+      equipment: createEquipmentView(profile, member.id),
+      skills: member.availableSkillIds.map((skillId) => {
+        const skill = prototypeSkillRegistry.get(skillId);
+        return {
+          id: skill.id,
+          name: skill.name,
+          description: skill.description,
+        };
+      }),
+    })),
+    inventory: profile.inventory.map((instance) => {
+      const definition = prototypeEquipmentRegistry.get(instance.definitionId);
+      const equipped = equippedLocations.get(instance.instanceId);
+      return {
+        instanceId: instance.instanceId,
+        definitionId: definition.id,
+        name: definition.name,
+        allowedSlots: [...definition.allowedSlots],
+        ...(definition.handUsage === undefined
+          ? {}
+          : { handUsage: definition.handUsage }),
+        bonuses: Object.fromEntries(
+          Object.entries(definition.bonuses).filter(
+            (entry): entry is [string, number] => entry[1] !== undefined
+          )
+        ),
+        ...(equipped ? { equipped } : {}),
+      };
+    }),
+  };
+}
+
+function createEquipmentView(
+  profile: EquipmentProfile,
+  memberId: string
+): EquipmentSlotView[] {
+  const loadout = profile.loadouts[memberId] ?? {};
+  return equipmentSlots.map(({ slot, label }) => {
+    const instanceId = loadout[slot];
+    if (!instanceId) return { slot, label };
+    const instance = profile.inventory.find(
+      (candidate) => candidate.instanceId === instanceId
+    );
+    if (!instance) throw new Error(`Unknown equipment instance "${instanceId}".`);
+    const definition = prototypeEquipmentRegistry.get(instance.definitionId);
+    return {
+      slot,
+      label,
+      item: { id: definition.id, instanceId, name: definition.name },
+    };
+  });
+}
+
+function toCombatantView(combatant: (typeof prototypeSquad)[number]): CombatantView {
+  return {
+    id: combatant.id,
+    name: combatant.name,
+    side: combatant.side,
+    maxHealth: combatant.maxHealth,
+    attack: combatant.attack,
+    defense: combatant.defense,
+    magic: combatant.magic,
+    resistance: combatant.resistance,
+    speed: combatant.speed,
+    criticalChance: combatant.criticalChance,
+    criticalDamage: combatant.criticalDamage,
+  };
+}

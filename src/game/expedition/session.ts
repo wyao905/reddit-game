@@ -76,9 +76,10 @@ export interface ExpeditionRewards {
 
 export function createPrototypeExpeditionSession(
   seed: number,
-  eventRegistry: EventRegistry
+  eventRegistry: EventRegistry,
+  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts
 ): ExpeditionSession {
-  const loadouts = cloneLoadouts(prototypeLoadouts);
+  const loadouts = cloneLoadouts(equipmentLoadouts);
   const equippedSquad = equipSquad(
     prototypeSquad,
     loadouts,

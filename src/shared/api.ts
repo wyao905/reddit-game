@@ -58,6 +58,7 @@ export interface EquipmentSlotView {
   label: string;
   item?: {
     id: string;
+    instanceId?: string;
     name: string;
   };
 }
@@ -66,6 +67,45 @@ export interface EquipmentSkillView {
   id: string;
   name: string;
   description: string;
+}
+
+export interface EquipmentInventoryItemView {
+  instanceId: string;
+  definitionId: string;
+  name: string;
+  allowedSlots: EquipmentSlotView['slot'][];
+  handUsage?: 1 | 2;
+  bonuses: Record<string, number>;
+  equipped?: {
+    memberId: string;
+    memberName: string;
+    slot: EquipmentSlotView['slot'];
+  };
+}
+
+export interface PreparationMemberView extends CombatantView {
+  blockChance: number;
+  equipment: EquipmentSlotView[];
+  skills: EquipmentSkillView[];
+}
+
+export interface PreparationView {
+  revision: number;
+  members: PreparationMemberView[];
+  inventory: EquipmentInventoryItemView[];
+}
+
+export interface EquipEquipmentRequest {
+  revision: number;
+  memberId: string;
+  slot: EquipmentSlotView['slot'];
+  instanceId: string;
+}
+
+export interface UnequipEquipmentRequest {
+  revision: number;
+  memberId: string;
+  slot: EquipmentSlotView['slot'];
 }
 
 export interface TurnCombatantView extends CombatantView {

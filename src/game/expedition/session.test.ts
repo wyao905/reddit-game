@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  createDefinitionLoadoutSnapshot,
+  createStarterEquipmentProfile,
+} from '../equipment/profile.js';
 import { prototypeEventRegistry } from './events/registry.js';
 import {
   advanceExpedition,
@@ -11,6 +15,21 @@ import {
 } from './session.js';
 
 describe('prototype expedition session', () => {
+  it('snapshots the selected equipment when an expedition starts', () => {
+    const profile = createStarterEquipmentProfile();
+    const session = createPrototypeExpeditionSession(
+      123,
+      prototypeEventRegistry,
+      createDefinitionLoadoutSnapshot(profile)
+    );
+    profile.loadouts.mara = {};
+
+    expect(session.loadouts.mara).toEqual({
+      mainHand: 'copper-short-sword',
+      offHand: 'wooden-shield',
+    });
+  });
+
   it('starts seven encounters with every squad member at full health', () => {
     const session = createPrototypeExpeditionSession(
       12_345,
