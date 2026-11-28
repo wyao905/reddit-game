@@ -1,0 +1,32 @@
+export type EquipmentSlot =
+  | 'mainHand'
+  | 'offHand'
+  | 'head'
+  | 'chest'
+  | 'leggings'
+  | 'accessory';
+
+export type HandUsage = 1 | 2;
+
+export interface EquipmentStatBonuses {
+  attack?: number;
+  defense?: number;
+  magic?: number;
+  resistance?: number;
+  speed?: number;
+  maxHealth?: number;
+  blockChance?: number;
+}
+
+export interface EquipmentDefinition {
+  id: string;
+  name: string;
+  allowedSlots: EquipmentSlot[];
+  handUsage?: HandUsage;
+  bonuses: EquipmentStatBonuses;
+  skillIds: string[];
+}
+
+export type EquipmentLoadout = Partial<
+  Record<EquipmentSlot, string>
+>;

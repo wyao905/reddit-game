@@ -164,7 +164,36 @@ function Progress({ expedition }: { expedition: ExpeditionView }) {
 function Squad({ squad }: { squad: ExpeditionMemberView[] }) {
   return (
     <section className="squad-status"><h2>Expedition squad</h2><div className="combatant-list squad-list">
-      {squad.map((member) => <Combatant key={member.id} combatant={member} health={member.health} />)}
+      {squad.map((member) => (
+        <div className="squad-member-panel" key={member.id}>
+          <Combatant combatant={member} health={member.health} />
+          <dl className="equipment-list">
+            {member.equipment.map((equipment) => (
+              <div key={equipment.slot}>
+                <dt>{equipment.label}</dt>
+                <dd>{equipment.item?.name ?? 'Empty'}</dd>
+              </div>
+            ))}
+          </dl>
+          {member.blockChance > 0 && (
+            <p className="equipment-bonus">
+              Block chance: {Math.round(member.blockChance * 100)}%
+            </p>
+          )}
+          <div className="skill-list">
+            {member.skills.map((skill) => (
+              <button
+                disabled={skill.locked}
+                key={skill.id}
+                title={skill.description}
+              >
+                {skill.name} — coming next slice
+              </button>
+            ))}
+            {member.skills.length === 0 && <span>No equipment skills</span>}
+          </div>
+        </div>
+      ))}
     </div></section>
   );
 }
