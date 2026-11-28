@@ -66,7 +66,7 @@ export function resolveLoadout(
 
   const mainHand = items.find((item) => item.slot === 'mainHand');
   const offHand = items.find((item) => item.slot === 'offHand');
-  if (mainHand?.definition.handedness === 'two-handed' && offHand) {
+  if (mainHand?.definition.handUsage === 2 && offHand) {
     throw new Error(
       `${mainHand.definition.name} requires both hands and blocks Off Hand.`
     );

@@ -6,7 +6,7 @@ export type EquipmentSlot =
   | 'leggings'
   | 'accessory';
 
-export type Handedness = 'one-handed' | 'two-handed';
+export type HandUsage = 1 | 2;
 
 export interface EquipmentStatBonuses {
   attack?: number;
@@ -21,7 +21,7 @@ export interface EquipmentDefinition {
   id: string;
   name: string;
   allowedSlots: EquipmentSlot[];
-  handedness?: Handedness;
+  handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;
   skillIds: string[];
 }
