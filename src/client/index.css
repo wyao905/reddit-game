@@ -69,6 +69,8 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .combat-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .combat-heading h2 { margin: 0; color: #f5d49a; }
 .combat-heading > span { color: #b6c6ad; font-weight: 700; }
+.combat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.combat-actions button.selected { border-color: #ffe2aa; background: #7b4a26; }
 .enemy-grid { display: grid; gap: 10px; }
 .target-card { display: grid; gap: 8px; }
 .target-card > button { width: 100%; }

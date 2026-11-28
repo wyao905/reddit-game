@@ -2,9 +2,9 @@ import { prototypeCombatEncounterRegistry } from '../combat/encounters/registry.
 import { prototypeEnemyRegistry } from '../combat/enemies/registry.js';
 import { prototypeSquad } from '../combat/fixtures.js';
 import {
-  applyBasicAttack,
+  applyCombatAction,
   createTurnCombat,
-  type BasicAttackAction,
+  type PlayerCombatAction,
   type TurnCombatState,
 } from '../combat/turn-engine.js';
 import type { CombatantState } from '../combat/types.js';
@@ -13,6 +13,7 @@ import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { EquipmentLoadout } from '../equipment/types.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
+import { prototypeSkillRegistry } from '../skills/registry.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
   applyEventEffects,
@@ -34,7 +35,7 @@ import type {
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
-export type ExpeditionAction = string | BasicAttackAction;
+export type ExpeditionAction = string | PlayerCombatAction;
 
 export type ActiveEncounter =
   | {
@@ -142,8 +143,8 @@ export function resolveExpeditionEncounter(
   if (!active) throw new Error('The expedition has no active encounter.');
 
   if (active.kind === 'combat') {
-    if (typeof action === 'string' || action.kind !== 'basic-attack') {
-      throw new Error('Choose a basic attack and target.');
+    if (typeof action === 'string') {
+      throw new Error('Choose a combat action and target.');
     }
     resolveCombatEncounter(session, action);
     return session;
@@ -201,11 +202,15 @@ export function getExpeditionRewards(
 
 function resolveCombatEncounter(
   session: ExpeditionSession,
-  action: BasicAttackAction
+  action: PlayerCombatAction
 ): void {
   const active = session.activeEncounter;
   if (active?.kind !== 'combat') throw new Error('Combat is not active.');
-  active.state = applyBasicAttack(active.state, action);
+  active.state = applyCombatAction(
+    active.state,
+    action,
+    prototypeSkillRegistry
+  );
   session.squadHealth = Object.fromEntries(
     active.state.squad.map((member) => [member.id, member.health])
   );
@@ -375,6 +380,14 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
             state: {
               ...session.activeEncounter.state,
               turnOrder: [...session.activeEncounter.state.turnOrder],
+              skillAvailableRounds: Object.fromEntries(
+                Object.entries(
+                  session.activeEncounter.state.skillAvailableRounds ?? {}
+                ).map(([actorId, cooldowns]) => [
+                  actorId,
+                  { ...cooldowns },
+                ])
+              ),
               squad: session.activeEncounter.state.squad.map((member) => ({
                 ...member,
               })),

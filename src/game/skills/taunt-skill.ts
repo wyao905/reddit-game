@@ -4,4 +4,12 @@ export class TauntSkill extends SkillModel {
   readonly id = 'taunt';
   readonly name = 'Taunt';
   readonly description = 'Draw normal single-target enemy attacks.';
+  readonly cooldownRounds = 3;
+  readonly targeting = {
+    side: 'self',
+    selection: 'single',
+    canTargetSelf: true,
+    livingOnly: true,
+  } as const;
+  readonly effect = { kind: 'taunt' } as const;
 }

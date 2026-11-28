@@ -106,6 +106,7 @@ function buildRoundViews(
                 targetId,
                 message: entry.message,
                 critical: entry.critical ?? false,
+                blocked: entry.blocked ?? false,
               },
             ];
       }),

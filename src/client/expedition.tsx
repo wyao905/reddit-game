@@ -4,7 +4,7 @@ import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type {
   ApiErrorResponse,
-  BasicAttackRequest,
+  CombatActionRequest,
   CombatantView,
   ExpeditionMemberView,
   ExpeditionView,
@@ -182,13 +182,7 @@ function Squad({ squad }: { squad: ExpeditionMemberView[] }) {
           )}
           <div className="skill-list">
             {member.skills.map((skill) => (
-              <button
-                disabled={skill.locked}
-                key={skill.id}
-                title={skill.description}
-              >
-                {skill.name} — coming next slice
-              </button>
+              <span key={skill.id} title={skill.description}>{skill.name}</span>
             ))}
             {member.skills.length === 0 && <span>No equipment skills</span>}
           </div>
@@ -201,10 +195,11 @@ function Squad({ squad }: { squad: ExpeditionMemberView[] }) {
 function Combat(props: {
   expedition: ExpeditionView;
   loading: boolean;
-  act: (action: BasicAttackRequest) => void;
+  act: (action: CombatActionRequest) => void;
 }) {
   if (props.expedition.stage.kind !== 'combat') return null;
   const combat = props.expedition.stage.combat;
+  const [selectedSkillId, setSelectedSkillId] = useState<string>();
   const names = useMemo(
     () => Object.fromEntries(combat.combatants.map((unit) => [unit.id, unit.name])),
     [combat]
@@ -213,6 +208,42 @@ function Combat(props: {
     (unit) => unit.id === combat.currentActorId
   );
   const enemies = combat.combatants.filter((unit) => unit.side === 'enemy');
+  const squad = combat.combatants.filter((unit) => unit.side === 'squad');
+  const selectedSkill = combat.skills.find(
+    (skill) => skill.id === selectedSkillId
+  );
+  const targets = !selectedSkill || selectedSkill.targeting.side === 'enemy'
+    ? enemies
+    : selectedSkill.targeting.side === 'ally'
+      ? squad.filter(
+          (member) =>
+            (!selectedSkill.targeting.livingOnly || member.health > 0) &&
+            (selectedSkill.targeting.canTargetSelf || member.id !== actor?.id)
+        )
+      : squad.filter((member) => member.id === actor?.id);
+
+  useEffect(() => {
+    setSelectedSkillId(undefined);
+  }, [combat.currentActorId]);
+
+  function useAction(targetId: string): void {
+    if (selectedSkill) {
+      props.act({
+        kind: 'skill',
+        actorId: combat.currentActorId,
+        skillId: selectedSkill.id,
+        targetId,
+        version: combat.version,
+      });
+      return;
+    }
+    props.act({
+      kind: 'basic-attack',
+      actorId: combat.currentActorId,
+      targetId,
+      version: combat.version,
+    });
+  }
 
   return (
     <section className="combat-stage">
@@ -220,22 +251,42 @@ function Combat(props: {
         <div><p className="eyebrow">Combat</p><h2>{combat.name}</h2></div>
         <span>Round {combat.round}</span>
       </div>
+      <div className="combat-actions">
+        <button
+          className={selectedSkillId === undefined ? 'selected' : ''}
+          disabled={props.loading}
+          onClick={() => setSelectedSkillId(undefined)}
+        >
+          Basic Attack
+        </button>
+        {combat.skills.map((skill) => (
+          <button
+            className={selectedSkillId === skill.id ? 'selected' : ''}
+            disabled={props.loading || skill.cooldownRemaining > 0}
+            key={skill.id}
+            onClick={() => setSelectedSkillId(skill.id)}
+            title={skill.description}
+          >
+            {skill.name}
+            {skill.cooldownRemaining > 0
+              ? ` (${skill.cooldownRemaining} rounds)`
+              : ''}
+          </button>
+        ))}
+      </div>
       <section className="enemy-grid">
-        {enemies.map((enemy) => (
-          <article className="target-card" key={enemy.id}>
-            <Combatant combatant={enemy} health={enemy.health} />
+        {targets.map((target) => (
+          <article className="target-card" key={target.id}>
+            <Combatant combatant={target} health={target.health} />
             <button
-              disabled={props.loading || enemy.health === 0}
-              onClick={() => props.act({
-                kind: 'basic-attack',
-                actorId: combat.currentActorId,
-                targetId: enemy.id,
-                version: combat.version,
-              })}
+              disabled={props.loading || target.health === 0}
+              onClick={() => useAction(target.id)}
             >
-              {enemy.health === 0
+              {target.health === 0
                 ? 'Defeated'
-                : `Attack with ${actor?.name ?? 'squad member'}`}
+                : selectedSkill
+                  ? `${selectedSkill.name}: ${target.name}`
+                  : `Attack with ${actor?.name ?? 'squad member'}`}
             </button>
           </article>
         ))}

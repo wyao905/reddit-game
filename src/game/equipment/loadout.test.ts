@@ -21,15 +21,15 @@ describe('equipment loadouts', () => {
       attack: 12,
       defense: 11,
       blockChance: 0.05,
-      equipmentSkillIds: ['stab', 'taunt'],
+      availableSkillIds: ['stab', 'taunt'],
     });
     expect(tavi).toMatchObject({
       magic: 16,
-      equipmentSkillIds: ['heal'],
+      availableSkillIds: ['heal'],
     });
     expect(oren).toMatchObject({
       attack: 20,
-      equipmentSkillIds: ['slice'],
+      availableSkillIds: ['slice'],
     });
   });
 

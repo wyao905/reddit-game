@@ -8,7 +8,7 @@ import type {
 
 export interface EquippedCombatant extends CombatantDefinition {
   blockChance: number;
-  equipmentSkillIds: string[];
+  availableSkillIds: string[];
 }
 
 export interface EquippedItem {
@@ -35,7 +35,7 @@ export function equipCombatant(
   const equipped: EquippedCombatant = {
     ...combatant,
     blockChance: 0,
-    equipmentSkillIds: [],
+    availableSkillIds: [],
   };
 
   for (const { definition } of items) {
@@ -46,7 +46,7 @@ export function equipCombatant(
     equipped.resistance += definition.bonuses.resistance ?? 0;
     equipped.speed += definition.bonuses.speed ?? 0;
     equipped.blockChance += definition.bonuses.blockChance ?? 0;
-    equipped.equipmentSkillIds.push(...definition.skillIds);
+    equipped.availableSkillIds.push(...definition.skillIds);
   }
 
   return equipped;

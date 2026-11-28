@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { prototypeSkillRegistry } from './registry.js';
+
+describe('prototype skill registry', () => {
+  it('defines the approved damage skills and cooldowns', () => {
+    expect(prototypeSkillRegistry.get('stab')).toMatchObject({
+      cooldownRounds: 2,
+      effect: {
+        kind: 'damage',
+        multiplier: 1.2,
+        damageType: 'physical',
+      },
+      targeting: { side: 'enemy', selection: 'single' },
+    });
+    expect(prototypeSkillRegistry.get('slice')).toMatchObject({
+      cooldownRounds: 3,
+      effect: {
+        kind: 'damage',
+        multiplier: 1.3,
+        damageType: 'physical',
+      },
+    });
+  });
+
+  it('defines reusable ally targeting and approved healing', () => {
+    expect(prototypeSkillRegistry.get('heal')).toMatchObject({
+      cooldownRounds: 3,
+      effect: { kind: 'heal', magicMultiplier: 1.25 },
+      targeting: {
+        side: 'ally',
+        selection: 'single',
+        canTargetSelf: true,
+        livingOnly: true,
+      },
+    });
+  });
+
+  it('defines taunt as a self-targeted status skill', () => {
+    expect(prototypeSkillRegistry.get('taunt')).toMatchObject({
+      cooldownRounds: 3,
+      effect: { kind: 'taunt' },
+      targeting: {
+        side: 'self',
+        selection: 'single',
+      },
+    });
+  });
+});

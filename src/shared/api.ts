@@ -20,6 +20,7 @@ export interface CombatActionView {
   targetId: string;
   message: string;
   critical: boolean;
+  blocked: boolean;
 }
 
 export interface CombatRoundView {
@@ -46,7 +47,7 @@ export interface ExpeditionMemberView extends CombatantView {
   health: number;
   blockChance: number;
   equipment: EquipmentSlotView[];
-  skills: SkillActionView[];
+  skills: EquipmentSkillView[];
 }
 
 export interface EquipmentSlotView {
@@ -58,11 +59,10 @@ export interface EquipmentSlotView {
   };
 }
 
-export interface SkillActionView {
+export interface EquipmentSkillView {
   id: string;
   name: string;
   description: string;
-  locked: true;
 }
 
 export interface TurnCombatantView extends CombatantView {
@@ -82,12 +82,33 @@ export interface BasicAttackRequest {
   version: number;
 }
 
+export interface SkillRequest {
+  kind: 'skill';
+  actorId: string;
+  skillId: string;
+  targetId: string;
+  version: number;
+}
+
+export type CombatActionRequest = BasicAttackRequest | SkillRequest;
+
+export interface CombatSkillView extends EquipmentSkillView {
+  cooldownRemaining: number;
+  targeting: {
+    side: 'enemy' | 'ally' | 'self';
+    selection: 'single' | 'all';
+    canTargetSelf: boolean;
+    livingOnly: boolean;
+  };
+}
+
 export interface TurnCombatView {
   name: string;
   round: number;
   version: number;
   currentActorId: string;
   combatants: TurnCombatantView[];
+  skills: CombatSkillView[];
   recentActions: CombatActionView[];
 }
 
@@ -124,7 +145,7 @@ export interface ExpeditionView {
 
 export interface ExpeditionActionRequest {
   position: number;
-  action: ExpeditionAction | BasicAttackRequest;
+  action: ExpeditionAction | CombatActionRequest;
 }
 
 export interface ExpeditionAdvanceRequest {
