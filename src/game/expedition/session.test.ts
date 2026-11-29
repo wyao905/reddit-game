@@ -8,6 +8,7 @@ import {
   advanceExpedition,
   createPrototypeExpeditionSession,
   getEquippedSquad,
+  getExpeditionRewardBundle,
   getExpeditionRewards,
   resolveExpeditionEncounter,
   type ExpeditionAction,
@@ -143,6 +144,19 @@ describe('prototype expedition session', () => {
     session.rareRewards = ['Veiled Relic'];
 
     expect(getExpeditionRewards(session)).toEqual({ supplies: 20, rare: [] });
+  });
+
+  it('expresses expedition rewards as typed grants', () => {
+    const session = createPrototypeExpeditionSession(1, prototypeEventRegistry);
+    session.phase = 'complete';
+    session.status = 'success';
+
+    expect(getExpeditionRewardBundle(session)).toEqual({
+      grants: [
+        { type: 'resource', resourceId: 'supplies', amount: 100 },
+      ],
+      rareDiscoveries: [],
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import {
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import { prototypeSkillRegistry } from '../game/skills/registry.js';
+import type { ProgressionProfile } from '../game/progression/profile.js';
 import type {
   CombatantView,
   EquipmentSlotView,
@@ -23,7 +24,8 @@ const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
 ];
 
 export function createPreparationView(
-  profile: EquipmentProfile
+  profile: EquipmentProfile,
+  progression: ProgressionProfile
 ): PreparationView {
   const definitionLoadouts = createDefinitionLoadoutSnapshot(profile);
   const equippedSquad = equipSquad(
@@ -50,6 +52,7 @@ export function createPreparationView(
 
   return {
     revision: profile.revision,
+    supplies: progression.resources.supplies,
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       blockChance: member.blockChance,

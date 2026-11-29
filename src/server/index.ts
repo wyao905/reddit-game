@@ -26,6 +26,12 @@ import {
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
+import {
+  assertProgressionProfile,
+  createProgressionProfile,
+  type ProgressionProfile,
+} from '../game/progression/profile.js';
+import { grantExpeditionRewards } from '../game/rewards/expedition-grant.js';
 import type {
   ApiErrorResponse,
   EquipmentLoadoutRequest,
@@ -85,7 +91,11 @@ app.post('/api/expeditions/start', async (_request, response) => {
 
 app.get('/api/equipment', async (_request, response) => {
   try {
-    response.json(createPreparationView(await loadOrCreateEquipmentProfile()));
+    const [equipment, progression] = await Promise.all([
+      loadOrCreateEquipmentProfile(),
+      loadOrCreateProgressionProfile(),
+    ]);
+    response.json(createPreparationView(equipment, progression));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -114,7 +124,9 @@ app.put('/api/equipment/loadout', async (request, response) => {
       }
       throw new Error('A valid loadout action is required.');
     });
-    response.json(createPreparationView(profile));
+    response.json(
+      createPreparationView(profile, await loadOrCreateProgressionProfile())
+    );
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -144,9 +156,7 @@ app.post('/api/expeditions/action', async (request, response) => {
 app.post('/api/expeditions/advance', async (request, response) => {
   try {
     const body = request.body as Partial<ExpeditionAdvanceRequest>;
-    const updated = await updateExpedition(body.position, (session) =>
-      advanceExpedition(session, prototypeEventRegistry)
-    );
+    const updated = await advanceExpeditionAndGrantRewards(body.position);
     response.json(createExpeditionView(updated));
   } catch (error) {
     handleExpeditionError(response, error);
@@ -241,8 +251,81 @@ async function updateEquipmentProfile(
 function parseEquipmentProfile(stored: string): EquipmentProfile {
   const profile = JSON.parse(stored) as EquipmentProfile;
   assertProfile(profile);
-  createPreparationView(profile);
   return profile;
+}
+
+async function loadOrCreateProgressionProfile(): Promise<ProgressionProfile> {
+  const key = progressionProfileKey();
+  const existing = await redis.get(key);
+  if (existing) return parseProgressionProfile(existing);
+
+  const starter = createProgressionProfile();
+  await redis.set(key, JSON.stringify(starter), { nx: true });
+  const stored = await redis.get(key);
+  if (!stored) throw new Error('Unable to create the progression profile.');
+  return parseProgressionProfile(stored);
+}
+
+function parseProgressionProfile(stored: string): ProgressionProfile {
+  const profile = JSON.parse(stored) as ProgressionProfile;
+  assertProgressionProfile(profile);
+  return profile;
+}
+
+async function advanceExpeditionAndGrantRewards(
+  position: number | undefined
+): Promise<ExpeditionSession> {
+  await loadOrCreateProgressionProfile();
+  const activeKey = expeditionKey();
+  const progressionKey = progressionProfileKey();
+  const transaction = await redis.watch(activeKey, progressionKey);
+
+  try {
+    const [storedExpedition, storedProgression] = await Promise.all([
+      redis.get(activeKey),
+      redis.get(progressionKey),
+    ]);
+    if (!storedExpedition) throw new Error('Start an expedition first.');
+    if (!storedProgression) throw new Error('Progression profile is missing.');
+    const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+    if (position !== expedition.currentIndex + 1) {
+      throw new Error(
+        'The expedition has already advanced. Refresh and try again.'
+      );
+    }
+
+    const advanced = advanceExpedition(expedition, prototypeEventRegistry);
+    const currentProgression = parseProgressionProfile(storedProgression);
+    const rewardResult =
+      advanced.phase === 'complete'
+        ? grantExpeditionRewards(advanced, currentProgression)
+        : {
+            expedition: advanced,
+            progression: currentProgression,
+            granted: false,
+          };
+
+    await transaction.multi();
+    await transaction.set(activeKey, JSON.stringify(rewardResult.expedition));
+    if (rewardResult.granted) {
+      await transaction.set(
+        progressionKey,
+        JSON.stringify(rewardResult.progression)
+      );
+    }
+    const results = await transaction.exec();
+    if (results.length === 0) {
+      throw new Error('The expedition changed. Refresh and try again.');
+    }
+    return rewardResult.expedition;
+  } catch (error) {
+    try {
+      await transaction.unwatch();
+    } catch {
+      // The transaction was already closed by exec or a Redis failure.
+    }
+    throw error;
+  }
 }
 
 async function updateExpedition(
@@ -288,6 +371,11 @@ function expeditionKey(): string {
 function equipmentProfileKey(): string {
   if (!context.userId) throw new Error('Sign in to manage equipment.');
   return `equipment:profile:${context.userId}`;
+}
+
+function progressionProfileKey(): string {
+  if (!context.userId) throw new Error('Sign in to access progression.');
+  return `progression:profile:${context.userId}`;
 }
 
 const equipmentSlots = new Set<EquipmentSlot>([
