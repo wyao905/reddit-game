@@ -91,6 +91,7 @@ export interface PreparationMemberView extends CombatantView {
 
 export interface PreparationView {
   revision: number;
+  supplies: number;
   members: PreparationMemberView[];
   inventory: EquipmentInventoryItemView[];
 }

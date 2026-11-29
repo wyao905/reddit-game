@@ -13,6 +13,7 @@ import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { EquipmentLoadout } from '../equipment/types.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
+import type { RewardBundle } from '../rewards/types.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -65,6 +66,7 @@ export interface ExpeditionSession {
   loadouts: Record<string, EquipmentLoadout>;
   bonusSupplies: number;
   rareRewards: string[];
+  rewardsGranted: boolean;
   activeEncounter: ActiveEncounter | undefined;
   summary?: EncounterSummary;
 }
@@ -101,6 +103,7 @@ export function createPrototypeExpeditionSession(
     loadouts,
     bonusSupplies: 0,
     rareRewards: [],
+    rewardsGranted: false,
     activeEncounter: undefined,
   };
 
@@ -198,6 +201,22 @@ export function getExpeditionRewards(
     supplies:
       prototypeExpeditionRewards.successSupplies + session.bonusSupplies,
     rare: [...session.rareRewards],
+  };
+}
+
+export function getExpeditionRewardBundle(
+  session: ExpeditionSession
+): RewardBundle {
+  const rewards = getExpeditionRewards(session);
+  return {
+    grants: [
+      {
+        type: 'resource',
+        resourceId: 'supplies',
+        amount: rewards.supplies,
+      },
+    ],
+    rareDiscoveries: [...rewards.rare],
   };
 }
 
@@ -373,6 +392,7 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     loadouts: cloneLoadouts(session.loadouts ?? prototypeLoadouts),
     bonusSupplies: session.bonusSupplies,
     rareRewards: [...session.rareRewards],
+    rewardsGranted: session.rewardsGranted ?? false,
     activeEncounter:
       session.activeEncounter?.kind === 'combat'
         ? {

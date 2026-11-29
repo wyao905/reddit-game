@@ -94,6 +94,20 @@ function App() {
     }
   }
 
+  async function openPreparation(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/equipment');
+      setPreparation(await readPreparation(response));
+      setPreparing(true);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function update(
     endpoint: string,
     body?: object,
@@ -318,8 +332,8 @@ function App() {
           <p>Rewards earned: {stage.supplies} supplies</p>
           {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
           {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic supplies were recovered.</p>}
-          <button disabled={loading} onClick={() => setPreparing(true)}>
-            Prepare next expedition
+          <button disabled={loading} onClick={() => void openPreparation()}>
+            {loading ? 'Loading supplies…' : 'Prepare next expedition'}
           </button>
         </section>
       )}

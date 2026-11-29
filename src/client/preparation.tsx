@@ -23,9 +23,12 @@ export function PreparationScreen(props: {
     <main className="game-shell preparation-shell">
       <header>
         <div><p className="eyebrow">Expedition preparation</p><h1>Veiled Frontier</h1></div>
-        <button disabled={props.loading} onClick={props.onStart} type="button">
-          {props.loading ? 'Preparing…' : 'Begin expedition'}
-        </button>
+        <div className="preparation-header-actions">
+          <strong>{props.preparation.supplies} supplies</strong>
+          <button disabled={props.loading} onClick={props.onStart} type="button">
+            {props.loading ? 'Preparing…' : 'Begin expedition'}
+          </button>
+        </div>
       </header>
       <p className="preparation-intro">
         Equipment changes apply to the next expedition. Replaced items remain

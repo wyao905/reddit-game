@@ -122,6 +122,8 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .error { margin: 12px 0 0; color: #ff9c8d; text-align: center; }
 
 .preparation-intro { color: #b7c2bd; }
+.preparation-header-actions { display: flex; align-items: center; gap: 12px; }
+.preparation-header-actions strong { color: #f5d49a; }
 .preparation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .loadout-card, .inventory-panel { padding: 16px; border: 1px solid #3a4947; border-radius: 14px; background: rgba(23, 31, 31, 0.88); }
 .loadout-card h2, .inventory-panel h2 { color: #f5d49a; }
