@@ -96,6 +96,7 @@ export interface PreparationView {
 }
 
 export interface EquipEquipmentRequest {
+  action: 'equip';
   revision: number;
   memberId: string;
   slot: EquipmentSlotView['slot'];
@@ -103,10 +104,15 @@ export interface EquipEquipmentRequest {
 }
 
 export interface UnequipEquipmentRequest {
+  action: 'unequip';
   revision: number;
   memberId: string;
   slot: EquipmentSlotView['slot'];
 }
+
+export type EquipmentLoadoutRequest =
+  | EquipEquipmentRequest
+  | UnequipEquipmentRequest;
 
 export interface TurnCombatantView extends CombatantView {
   health: number;

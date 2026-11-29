@@ -28,10 +28,9 @@ import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import type {
   ApiErrorResponse,
-  EquipEquipmentRequest,
+  EquipmentLoadoutRequest,
   ExpeditionActionRequest,
   ExpeditionAdvanceRequest,
-  UnequipEquipmentRequest,
 } from '../shared/api.js';
 import { createPrototypeEncounterPreview } from './encounter-preview.js';
 import { createPreparationView } from './equipment-view.js';
@@ -84,7 +83,7 @@ app.post('/api/expeditions/start', async (_request, response) => {
   }
 });
 
-app.post('/api/equipment/current', async (_request, response) => {
+app.get('/api/equipment', async (_request, response) => {
   try {
     response.json(createPreparationView(await loadOrCreateEquipmentProfile()));
   } catch (error) {
@@ -92,42 +91,29 @@ app.post('/api/equipment/current', async (_request, response) => {
   }
 });
 
-app.post('/api/equipment/equip', async (request, response) => {
+app.put('/api/equipment/loadout', async (request, response) => {
   try {
-    const body = request.body as Partial<EquipEquipmentRequest>;
-    const slot = requireEquipmentSlot(body.slot);
-    if (!body.memberId || !body.instanceId) {
-      throw new Error('A squad member and equipment item are required.');
-    }
-    const profile = await updateEquipmentProfile(body.revision, (current) =>
-      equipItem(
-        current,
-        body.memberId!,
-        slot,
-        body.instanceId!,
-        prototypeSquad.map((member) => member.id),
-        prototypeEquipmentRegistry
-      )
-    );
-    response.json(createPreparationView(profile));
-  } catch (error) {
-    handleExpeditionError(response, error);
-  }
-});
-
-app.post('/api/equipment/unequip', async (request, response) => {
-  try {
-    const body = request.body as Partial<UnequipEquipmentRequest>;
+    const body = request.body as Partial<EquipmentLoadoutRequest>;
     const slot = requireEquipmentSlot(body.slot);
     if (!body.memberId) throw new Error('A squad member is required.');
-    const profile = await updateEquipmentProfile(body.revision, (current) =>
-      unequipItem(
-        current,
-        body.memberId!,
-        slot,
-        prototypeSquad.map((member) => member.id)
-      )
-    );
+    const memberIds = prototypeSquad.map((member) => member.id);
+    const profile = await updateEquipmentProfile(body.revision, (current) => {
+      if (body.action === 'equip') {
+        if (!body.instanceId) throw new Error('An equipment item is required.');
+        return equipItem(
+          current,
+          body.memberId!,
+          slot,
+          body.instanceId,
+          memberIds,
+          prototypeEquipmentRegistry
+        );
+      }
+      if (body.action === 'unequip') {
+        return unequipItem(current, body.memberId!, slot, memberIds);
+      }
+      throw new Error('A valid loadout action is required.');
+    });
     response.json(createPreparationView(profile));
   } catch (error) {
     handleExpeditionError(response, error);

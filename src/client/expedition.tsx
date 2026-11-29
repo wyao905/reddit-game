@@ -48,7 +48,7 @@ function App() {
     try {
       const [expeditionResponse, equipmentResponse] = await Promise.all([
         fetch('/api/expeditions/current', { method: 'POST' }),
-        fetch('/api/equipment/current', { method: 'POST' }),
+        fetch('/api/equipment'),
       ]);
       if (expeditionResponse.status !== 404) {
         setExpedition(await readExpedition(expeditionResponse));
@@ -63,12 +63,12 @@ function App() {
     }
   }
 
-  async function updateEquipment(endpoint: string, body: object): Promise<void> {
+  async function updateEquipment(body: object): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
+      const response = await fetch('/api/equipment/loadout', {
+        method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
@@ -164,7 +164,8 @@ function App() {
         loading={loading}
         error={error}
         onEquip={(memberId, slot, instanceId) =>
-          void updateEquipment('/api/equipment/equip', {
+          void updateEquipment({
+            action: 'equip',
             revision: preparation.revision,
             memberId,
             slot,
@@ -172,7 +173,8 @@ function App() {
           })}
         onStart={() => void startExpedition()}
         onUnequip={(memberId, slot) =>
-          void updateEquipment('/api/equipment/unequip', {
+          void updateEquipment({
+            action: 'unequip',
             revision: preparation.revision,
             memberId,
             slot,
