@@ -4,6 +4,7 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
+import { PreparationScreen } from './preparation.js';
 import type {
   ApiErrorResponse,
   CombatActionView,
@@ -13,6 +14,7 @@ import type {
   EquipmentSlotView,
   ExpeditionMemberView,
   ExpeditionView,
+  PreparationView,
 } from '../shared/api.js';
 
 interface CombatantDetails {
@@ -30,6 +32,8 @@ interface PlaybackState {
 
 function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
+  const [preparation, setPreparation] = useState<PreparationView>();
+  const [preparing, setPreparing] = useState(false);
   const [checking, setChecking] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -42,12 +46,51 @@ function App() {
 
   async function loadCurrent(): Promise<void> {
     try {
-      const response = await fetch('/api/expeditions/current', { method: 'POST' });
-      if (response.status !== 404) setExpedition(await readExpedition(response));
+      const [expeditionResponse, equipmentResponse] = await Promise.all([
+        fetch('/api/expeditions/current', { method: 'POST' }),
+        fetch('/api/equipment'),
+      ]);
+      if (expeditionResponse.status !== 404) {
+        setExpedition(await readExpedition(expeditionResponse));
+      } else {
+        setPreparing(true);
+      }
+      setPreparation(await readPreparation(equipmentResponse));
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function updateEquipment(body: object): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/equipment/loadout', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      setPreparation(await readPreparation(response));
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function startExpedition(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/expeditions/start', { method: 'POST' });
+      setExpedition(await readExpedition(response));
+      setPreparing(false);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -114,16 +157,33 @@ function App() {
   }, [currentActorId, currentCombatVersion]);
 
   if (checking) return <Landing message="Checking for an active expedition…" />;
-  if (!expedition) {
+  if (preparing && preparation) {
     return (
-      <Landing
-        message="Lead Mara, Oren, and Tavi through seven connected encounters. Health carries until the expedition ends."
-        actionLabel={loading ? 'Preparing…' : 'Begin expedition'}
-        onAction={() => update('/api/expeditions/start')}
-        disabled={loading}
+      <PreparationScreen
+        preparation={preparation}
+        loading={loading}
         error={error}
+        onEquip={(memberId, slot, instanceId) =>
+          void updateEquipment({
+            action: 'equip',
+            revision: preparation.revision,
+            memberId,
+            slot,
+            instanceId,
+          })}
+        onStart={() => void startExpedition()}
+        onUnequip={(memberId, slot) =>
+          void updateEquipment({
+            action: 'unequip',
+            revision: preparation.revision,
+            memberId,
+            slot,
+          })}
       />
     );
+  }
+  if (!expedition) {
+    return <Landing message="Unable to load expedition preparation." error={error} />;
   }
 
   const stage = expedition.stage;
@@ -258,8 +318,8 @@ function App() {
           <p>Rewards earned: {stage.supplies} supplies</p>
           {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
           {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic supplies were recovered.</p>}
-          <button disabled={loading} onClick={() => update('/api/expeditions/start')}>
-            {loading ? 'Preparing…' : 'Start new expedition'}
+          <button disabled={loading} onClick={() => setPreparing(true)}>
+            Prepare next expedition
           </button>
         </section>
       )}
@@ -681,6 +741,14 @@ function saveSkipAnimations(enabled: boolean): void {
 async function readExpedition(response: Response): Promise<ExpeditionView> {
   const body = (await response.json()) as ExpeditionView | ApiErrorResponse;
   if (!response.ok || 'message' in body) throw new Error('message' in body ? body.message : 'Request failed.');
+  return body;
+}
+
+async function readPreparation(response: Response): Promise<PreparationView> {
+  const body = (await response.json()) as PreparationView | ApiErrorResponse;
+  if (!response.ok || 'message' in body) {
+    throw new Error('message' in body ? body.message : 'Request failed.');
+  }
   return body;
 }
 

@@ -121,6 +121,20 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .button-row { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
 .error { margin: 12px 0 0; color: #ff9c8d; text-align: center; }
 
+.preparation-intro { color: #b7c2bd; }
+.preparation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.loadout-card, .inventory-panel { padding: 16px; border: 1px solid #3a4947; border-radius: 14px; background: rgba(23, 31, 31, 0.88); }
+.loadout-card h2, .inventory-panel h2 { color: #f5d49a; }
+.loadout-stats { grid-template-columns: repeat(2, 1fr); }
+.loadout-slots { display: grid; gap: 8px; margin-top: 14px; }
+.loadout-slots label { display: grid; gap: 4px; color: #8fa099; font-size: 0.75rem; }
+.loadout-slots select { width: 100%; border: 1px solid #46504c; border-radius: 8px; padding: 8px; background: #151d1d; color: #f4ead7; }
+.loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
+.inventory-panel { margin-top: 14px; }
+.inventory-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.inventory-list article { display: grid; gap: 4px; padding: 10px; border-radius: 8px; background: #151d1d; }
+.inventory-list span, .inventory-list small { color: #b7c2bd; }
+
 @media (max-width: 720px) {
   .game-shell { padding: 14px; }
   .game-shell > header { align-items: start; }
@@ -129,6 +143,7 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .combatant-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .enemy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   dl { grid-template-columns: repeat(2, 1fr); }
+  .preparation-grid, .inventory-list { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 500px) {
