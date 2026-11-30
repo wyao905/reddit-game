@@ -16,8 +16,8 @@ import type {
 } from '../shared/api.js';
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
-  { slot: 'mainHand', label: 'Main Hand' },
-  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'mainHand', label: 'Main' },
+  { slot: 'offHand', label: 'Offhand' },
   { slot: 'head', label: 'Head' },
   { slot: 'chest', label: 'Chest' },
   { slot: 'leggings', label: 'Leggings' },
