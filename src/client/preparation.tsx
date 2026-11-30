@@ -52,6 +52,18 @@ interface EquipmentTooltipState {
   placement: 'above' | 'below';
 }
 
+interface EquipmentCarryPointer {
+  x: number;
+  y: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+type SelectEquipment = (
+  instanceId: string | undefined,
+  pointer?: EquipmentCarryPointer
+) => void;
+
 const inventoryCapacity = 60;
 
 const equipmentIcons: Record<string, string> = {
@@ -77,7 +89,12 @@ export function PreparationScreen(props: {
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
   const [draggedItemId, setDraggedItemId] = useState<string>();
-  const [carryPosition, setCarryPosition] = useState({ x: 0, y: 0 });
+  const [carryPointer, setCarryPointer] = useState<EquipmentCarryPointer>({
+    x: 0,
+    y: 0,
+    offsetX: 0,
+    offsetY: 0,
+  });
   const [carryVisible, setCarryVisible] = useState(false);
   const [tooltip, setTooltip] = useState<EquipmentTooltipState>();
   const [interactionError, setInteractionError] = useState<string>();
@@ -111,6 +128,7 @@ export function PreparationScreen(props: {
     ? inventoryById.get(draggedItemId)
     : undefined;
   const dirty = !draftsEqual(savedDraft, draft, memberIds);
+  const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
     setDraft(savedDraft);
@@ -123,11 +141,21 @@ export function PreparationScreen(props: {
 
   useEffect(() => {
     function followPointer(event: PointerEvent) {
-      setCarryPosition({ x: event.clientX, y: event.clientY });
+      setCarryPointer((current) => ({
+        ...current,
+        x: event.clientX,
+        y: event.clientY,
+      }));
     }
     window.addEventListener('pointermove', followPointer);
     return () => window.removeEventListener('pointermove', followPointer);
   }, []);
+
+  useEffect(() => {
+    if (!carrying) return;
+    document.body.classList.add('equipment-carry-active');
+    return () => document.body.classList.remove('equipment-carry-active');
+  }, [carrying]);
 
   useEffect(() => () => {
     if (flashTimer.current) clearTimeout(flashTimer.current);
@@ -190,6 +218,17 @@ export function PreparationScreen(props: {
 
   function handleDragStart(event: DragStartEvent) {
     const source = event.operation.source?.data as EquipmentDragData | undefined;
+    const activator = event.operation.activatorEvent;
+    const element = event.operation.source?.element;
+    if (activator instanceof PointerEvent && element) {
+      const bounds = element.getBoundingClientRect();
+      setCarryPointer({
+        x: activator.clientX,
+        y: activator.clientY,
+        offsetX: activator.clientX - bounds.left,
+        offsetY: activator.clientY - bounds.top,
+      });
+    }
     draggedRef.current = true;
     setSelectedItemId(undefined);
     setCarryVisible(false);
@@ -218,13 +257,13 @@ export function PreparationScreen(props: {
 
   function selectItem(
     instanceId: string | undefined,
-    position?: { x: number; y: number }
+    pointer?: EquipmentCarryPointer
   ) {
     if (draggedRef.current) return;
     setSelectedItemId(instanceId);
-    setCarryVisible(Boolean(instanceId && position));
+    setCarryVisible(Boolean(instanceId && pointer));
     setTooltip(undefined);
-    if (position) setCarryPosition(position);
+    if (pointer) setCarryPointer(pointer);
   }
 
   function returnSelectedToInventory() {
@@ -337,10 +376,13 @@ export function PreparationScreen(props: {
       <DragOverlay dropAnimation={null}>
         {draggedItem ? <EquipmentDragPreview item={draggedItem} /> : null}
       </DragOverlay>
-      {selectedItem && carryVisible && !draggedItem && (
+      {carrying && selectedItem && (
         <div
-          className="carried-equipment"
-          style={{ left: carryPosition.x, top: carryPosition.y }}
+          className="equipment-tile carried-equipment"
+          style={{
+            left: carryPointer.x - carryPointer.offsetX,
+            top: carryPointer.y - carryPointer.offsetY,
+          }}
         >
           <EquipmentIcon item={selectedItem} />
         </div>
@@ -372,10 +414,7 @@ function MemberLoadout(props: {
     destination: EquipmentDestination,
     carryDisplaced?: boolean
   ) => void;
-  onSelect: (
-    instanceId: string | undefined,
-    position?: { x: number; y: number }
-  ) => void;
+  onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
 }) {
@@ -455,10 +494,7 @@ function EquipmentSlot(props: {
     destination: EquipmentDestination,
     carryDisplaced?: boolean
   ) => void;
-  onSelect: (
-    instanceId: string | undefined,
-    position?: { x: number; y: number }
-  ) => void;
+  onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
 }) {
@@ -549,10 +585,7 @@ function InventoryPanel(props: {
     item: EquipmentInventoryItemView,
     destination: EquipmentDestination
   ) => void;
-  onSelect: (
-    instanceId: string | undefined,
-    position?: { x: number; y: number }
-  ) => void;
+  onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
   onReturnSelected: () => void;
@@ -634,10 +667,7 @@ function EquipmentTile(props: {
   item: EquipmentInventoryItemView;
   loading: boolean;
   selected: boolean;
-  onSelect: (
-    instanceId: string | undefined,
-    position?: { x: number; y: number }
-  ) => void;
+  onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
 }) {
@@ -671,10 +701,13 @@ function EquipmentTile(props: {
           suppressClick.current = false;
           return;
         }
-        props.onSelect(
-          props.selected ? undefined : props.item.instanceId,
-          { x: event.clientX, y: event.clientY }
-        );
+        const bounds = event.currentTarget.getBoundingClientRect();
+        props.onSelect(props.selected ? undefined : props.item.instanceId, {
+          x: event.clientX,
+          y: event.clientY,
+          offsetX: event.clientX - bounds.left,
+          offsetY: event.clientY - bounds.top,
+        });
       }}
       onBlur={props.onDismissTooltip}
       onFocus={(event) => props.onInspect(props.item.instanceId, event.currentTarget)}
