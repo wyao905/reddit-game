@@ -2,6 +2,7 @@ import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
 
 export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 1;
+export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
   instanceId: string;
@@ -124,6 +125,12 @@ export function assertProfile(profile: EquipmentProfile): void {
   }
   if (new Set(equippedIds).size !== equippedIds.length) {
     throw new Error('One equipment instance cannot be equipped twice.');
+  }
+  const unequippedCount = profile.inventory.length - equippedIds.length;
+  if (unequippedCount > EQUIPMENT_INVENTORY_CAPACITY) {
+    throw new Error(
+      `Equipment inventory cannot exceed ${EQUIPMENT_INVENTORY_CAPACITY} unequipped items.`
+    );
   }
 }
 

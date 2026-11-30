@@ -6,10 +6,12 @@ import type {
 import {
   canEquipItem,
   changedPreviewStats,
+  countUnequippedItems,
   createLoadoutRequest,
   createMemberPreview,
   draftsEqual,
   findDraftLocation,
+  findPrimaryDisplacedItem,
   moveDraftItem,
   type DraftLoadouts,
 } from './equipment-interactions.js';
@@ -58,6 +60,24 @@ describe('equipment draft interactions', () => {
     expect(findDraftLocation(next, 'sword-1')).toBeUndefined();
   });
 
+  it('identifies the item handed back after click-to-equip replacement', () => {
+    expect(findPrimaryDisplacedItem(saved, longsword, {
+      kind: 'slot', memberId: 'mara', slot: 'mainHand',
+    }, inventory)).toBe('sword-1');
+
+    const withLongsword: DraftLoadouts = {
+      ...saved,
+      oren: { mainHand: 'longsword-1' },
+    };
+    expect(findPrimaryDisplacedItem(withLongsword, shield, {
+      kind: 'slot', memberId: 'oren', slot: 'offHand',
+    }, inventory)).toBe('longsword-1');
+  });
+
+  it('counts only equipment that is not in a squad loadout', () => {
+    expect(countUnequippedItems(saved, inventory)).toBe(1);
+  });
+
   it('creates live stat and skill previews from the draft', () => {
     const member = baseMember();
     const preview = createMemberPreview(member, saved, inventory);
@@ -96,6 +116,7 @@ function item(
     instanceId,
     definitionId: instanceId,
     name: instanceId,
+    description: `${instanceId} description`,
     allowedSlots,
     bonuses,
     handUsage,

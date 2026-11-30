@@ -67,6 +67,7 @@ describe('equipment loadouts', () => {
     const invalid: EquipmentDefinition = {
       id: 'invalid-item',
       name: 'Invalid Item',
+      description: 'Invalid test equipment.',
       allowedSlots: ['accessory'],
       bonuses: {},
       skillIds: ['missing-skill'],
@@ -81,6 +82,7 @@ describe('equipment loadouts', () => {
     const swiftAccessory: EquipmentDefinition = {
       id: 'swift-accessory',
       name: 'Swift Accessory',
+      description: 'Swift test equipment.',
       allowedSlots: ['accessory'],
       bonuses: { speed: 2 },
       skillIds: [],

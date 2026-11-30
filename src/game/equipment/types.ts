@@ -23,6 +23,7 @@ export interface EquipmentStatBonuses {
 export interface EquipmentDefinition {
   id: string;
   name: string;
+  description: string;
   allowedSlots: EquipmentSlot[];
   handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { prototypeEquipmentRegistry } from './registry.js';
 import {
+  assertProfile,
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
+  EQUIPMENT_INVENTORY_CAPACITY,
   replaceLoadouts,
 } from './profile.js';
 
@@ -89,5 +91,26 @@ describe('equipment profile', () => {
       members,
       prototypeEquipmentRegistry
     )).toThrow('not owned');
+  });
+
+  it('enforces 60 unequipped inventory slots without counting equipped items', () => {
+    const atCapacity = {
+      schemaVersion: 1,
+      revision: 0,
+      inventory: Array.from(
+        { length: EQUIPMENT_INVENTORY_CAPACITY + 1 },
+        (_, index) => ({
+          instanceId: `item-${index}`,
+          definitionId: 'copper-short-sword',
+        })
+      ),
+      loadouts: { mara: { mainHand: 'item-0' } },
+    };
+
+    expect(() => assertProfile(atCapacity)).not.toThrow();
+    expect(() => assertProfile({
+      ...atCapacity,
+      loadouts: { mara: {} },
+    })).toThrow('cannot exceed 60 unequipped items');
   });
 });

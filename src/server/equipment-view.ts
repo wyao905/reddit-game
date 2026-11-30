@@ -77,6 +77,7 @@ export function createPreparationView(
         instanceId: instance.instanceId,
         definitionId: definition.id,
         name: definition.name,
+        description: definition.description,
         allowedSlots: [...definition.allowedSlots],
         ...(definition.handUsage === undefined
           ? {}

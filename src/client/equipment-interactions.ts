@@ -113,6 +113,36 @@ export function moveDraftItem(
   return next;
 }
 
+export function findPrimaryDisplacedItem(
+  current: DraftLoadouts,
+  item: EquipmentInventoryItemView,
+  destination: EquipmentDestination,
+  inventory: readonly EquipmentInventoryItemView[]
+): string | undefined {
+  if (destination.kind === 'inventory') return undefined;
+  const loadout = current[destination.memberId] ?? {};
+  const occupyingDestination = loadout[destination.slot];
+  if (occupyingDestination && occupyingDestination !== item.instanceId) {
+    return occupyingDestination;
+  }
+  if (
+    destination.slot === 'mainHand' &&
+    item.handUsage === 2 &&
+    loadout.offHand !== item.instanceId
+  ) {
+    return loadout.offHand;
+  }
+  if (destination.slot === 'offHand' && loadout.mainHand) {
+    const mainHand = inventory.find(
+      (candidate) => candidate.instanceId === loadout.mainHand
+    );
+    if (mainHand?.handUsage === 2 && mainHand.instanceId !== item.instanceId) {
+      return mainHand.instanceId;
+    }
+  }
+  return undefined;
+}
+
 export function findDraftLocation(
   loadouts: DraftLoadouts,
   instanceId: string
@@ -125,6 +155,15 @@ export function findDraftLocation(
     }
   }
   return undefined;
+}
+
+export function countUnequippedItems(
+  loadouts: DraftLoadouts,
+  inventory: readonly EquipmentInventoryItemView[]
+): number {
+  return inventory.filter(
+    (item) => !findDraftLocation(loadouts, item.instanceId)
+  ).length;
 }
 
 export function createMemberPreview(

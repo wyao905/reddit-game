@@ -73,6 +73,7 @@ export interface EquipmentInventoryItemView {
   instanceId: string;
   definitionId: string;
   name: string;
+  description: string;
   allowedSlots: EquipmentSlotView['slot'][];
   handUsage?: 1 | 2;
   bonuses: Record<string, number>;

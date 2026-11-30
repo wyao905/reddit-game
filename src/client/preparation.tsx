@@ -10,6 +10,11 @@ import {
   PointerSensor,
 } from '@dnd-kit/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import boneTalismanIcon from './assets/equipment/bone-talisman.png';
+import copperLongswordIcon from './assets/equipment/copper-longsword.png';
+import copperShortSwordIcon from './assets/equipment/copper-short-sword.png';
+import woodenSceptreIcon from './assets/equipment/wooden-sceptre.png';
+import woodenShieldIcon from './assets/equipment/wooden-shield.png';
 import type {
   EquipmentInventoryItemView,
   EquipmentLoadoutRequest,
@@ -20,11 +25,13 @@ import type {
 import {
   canEquipItem,
   changedPreviewStats,
+  countUnequippedItems,
   createDraftLoadouts,
   createLoadoutRequest,
   createMemberPreview,
   draftsEqual,
   findDraftLocation,
+  findPrimaryDisplacedItem,
   moveDraftItem,
   type DraftLoadouts,
   type EquipmentDestination,
@@ -36,6 +43,23 @@ interface EquipmentDragData {
   kind: 'equipment';
   instanceId: string;
 }
+
+interface EquipmentTooltipState {
+  itemId: string;
+  x: number;
+  y: number;
+  placement: 'above' | 'below';
+}
+
+const inventoryCapacity = 60;
+
+const equipmentIcons: Record<string, string> = {
+  'bone-talisman': boneTalismanIcon,
+  'copper-longsword': copperLongswordIcon,
+  'copper-short-sword': copperShortSwordIcon,
+  'wooden-sceptre': woodenSceptreIcon,
+  'wooden-shield': woodenShieldIcon,
+};
 
 const equipmentPointerSensor = PointerSensor.configure({
   activationConstraints: [
@@ -52,6 +76,10 @@ export function PreparationScreen(props: {
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
   const [draggedItemId, setDraggedItemId] = useState<string>();
+  const [carryPosition, setCarryPosition] = useState({ x: 0, y: 0 });
+  const [carryVisible, setCarryVisible] = useState(false);
+  const [tooltip, setTooltip] = useState<EquipmentTooltipState>();
+  const [interactionError, setInteractionError] = useState<string>();
   const [mobileMemberId, setMobileMemberId] = useState(
     props.preparation.members[0]?.id
   );
@@ -64,6 +92,7 @@ export function PreparationScreen(props: {
     Record<string, PreviewStat[]>
   >({});
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const draggedRef = useRef(false);
   const inventoryById = useMemo(
     () => new Map(
       props.preparation.inventory.map((item) => [item.instanceId, item])
@@ -85,8 +114,19 @@ export function PreparationScreen(props: {
   useEffect(() => {
     setDraft(savedDraft);
     setSelectedItemId(undefined);
+    setCarryVisible(false);
+    setTooltip(undefined);
+    setInteractionError(undefined);
     setFlashingStats({});
   }, [savedDraft]);
+
+  useEffect(() => {
+    function followPointer(event: PointerEvent) {
+      setCarryPosition({ x: event.clientX, y: event.clientY });
+    }
+    window.addEventListener('pointermove', followPointer);
+    return () => window.removeEventListener('pointermove', followPointer);
+  }, []);
 
   useEffect(() => () => {
     if (flashTimer.current) clearTimeout(flashTimer.current);
@@ -94,7 +134,8 @@ export function PreparationScreen(props: {
 
   function moveItem(
     item: EquipmentInventoryItemView,
-    destination: EquipmentDestination
+    destination: EquipmentDestination,
+    carryDisplaced = false
   ) {
     if (props.loading) return;
     const next = moveDraftItem(
@@ -104,6 +145,13 @@ export function PreparationScreen(props: {
       props.preparation.inventory
     );
     if (next === draft) return;
+    if (
+      countUnequippedItems(next, props.preparation.inventory) >
+      inventoryCapacity
+    ) {
+      setInteractionError('Inventory is full. Free a slot before unequipping another item.');
+      return;
+    }
 
     const changed = Object.fromEntries(props.preparation.members.flatMap(
       (member) => {
@@ -121,8 +169,19 @@ export function PreparationScreen(props: {
         return stats.length > 0 ? [[member.id, stats]] : [];
       }
     ));
+    const displacedItemId = carryDisplaced
+      ? findPrimaryDisplacedItem(
+          draft,
+          item,
+          destination,
+          props.preparation.inventory
+        )
+      : undefined;
     setDraft(next);
-    setSelectedItemId(undefined);
+    setInteractionError(undefined);
+    setSelectedItemId(displacedItemId);
+    setCarryVisible(Boolean(displacedItemId));
+    setTooltip(undefined);
     setFlashingStats(changed);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlashingStats({}), 500);
@@ -130,19 +189,60 @@ export function PreparationScreen(props: {
 
   function handleDragStart(event: DragStartEvent) {
     const source = event.operation.source?.data as EquipmentDragData | undefined;
+    draggedRef.current = true;
+    setSelectedItemId(undefined);
+    setCarryVisible(false);
+    setTooltip(undefined);
     setDraggedItemId(source?.kind === 'equipment' ? source.instanceId : undefined);
   }
 
   function handleDragEnd(event: DragEndEvent) {
     setDraggedItemId(undefined);
+    window.setTimeout(() => { draggedRef.current = false; }, 0);
     if (event.canceled) return;
     const source = event.operation.source?.data as EquipmentDragData | undefined;
     const destination = event.operation.target?.data as
       | EquipmentDestination
       | undefined;
-    if (!source || source.kind !== 'equipment' || !destination) return;
+    if (!source || source.kind !== 'equipment') return;
     const item = inventoryById.get(source.instanceId);
-    if (item) moveItem(item, destination);
+    if (!item) return;
+    if (!destination) {
+      setSelectedItemId(item.instanceId);
+      setCarryVisible(true);
+      return;
+    }
+    moveItem(item, destination);
+  }
+
+  function selectItem(
+    instanceId: string | undefined,
+    position?: { x: number; y: number }
+  ) {
+    if (draggedRef.current) return;
+    setSelectedItemId(instanceId);
+    setCarryVisible(Boolean(instanceId && position));
+    setTooltip(undefined);
+    if (position) setCarryPosition(position);
+  }
+
+  function returnSelectedToInventory() {
+    if (!selectedItem) return;
+    moveItem(selectedItem, { kind: 'inventory' });
+    setSelectedItemId(undefined);
+    setCarryVisible(false);
+  }
+
+  function showTooltip(itemId: string, element: HTMLElement) {
+    const bounds = element.getBoundingClientRect();
+    const x = Math.max(130, Math.min(window.innerWidth - 130, bounds.left + bounds.width / 2));
+    const placement = bounds.top > 190 ? 'above' : 'below';
+    setTooltip({
+      itemId,
+      x,
+      y: placement === 'above' ? bounds.top - 8 : bounds.bottom + 8,
+      placement,
+    });
   }
 
   return (
@@ -203,7 +303,9 @@ export function PreparationScreen(props: {
               loading={props.loading}
               member={member}
               onMove={moveItem}
-              onSelect={setSelectedItemId}
+              onDismissTooltip={() => setTooltip(undefined)}
+              onInspect={showTooltip}
+              onSelect={selectItem}
               preview={createMemberPreview(
                 member,
                 draft,
@@ -220,15 +322,36 @@ export function PreparationScreen(props: {
           loadouts={draft}
           loading={props.loading}
           onMove={moveItem}
-          onSelect={setSelectedItemId}
+          onDismissTooltip={() => setTooltip(undefined)}
+          onInspect={showTooltip}
+          onReturnSelected={returnSelectedToInventory}
+          onSelect={selectItem}
           selectedItem={selectedItem}
           selectedItemId={selectedItemId}
         />
-        {props.error && <p className="error">{props.error}</p>}
+        {(props.error || interactionError) && (
+          <p className="error">{props.error ?? interactionError}</p>
+        )}
       </main>
       <DragOverlay dropAnimation={null}>
         {draggedItem ? <EquipmentDragPreview item={draggedItem} /> : null}
       </DragOverlay>
+      {selectedItem && carryVisible && !draggedItem && (
+        <div
+          className="carried-equipment"
+          style={{ left: carryPosition.x, top: carryPosition.y }}
+        >
+          <EquipmentIcon item={selectedItem} />
+        </div>
+      )}
+      {tooltip && inventoryById.get(tooltip.itemId) && (
+        <ItemTooltip
+          item={inventoryById.get(tooltip.itemId)!}
+          placement={tooltip.placement}
+          x={tooltip.x}
+          y={tooltip.y}
+        />
+      )}
     </DragDropProvider>
   );
 }
@@ -245,9 +368,15 @@ function MemberLoadout(props: {
   loading: boolean;
   onMove: (
     item: EquipmentInventoryItemView,
-    destination: EquipmentDestination
+    destination: EquipmentDestination,
+    carryDisplaced?: boolean
   ) => void;
-  onSelect: (instanceId: string | undefined) => void;
+  onSelect: (
+    instanceId: string | undefined,
+    position?: { x: number; y: number }
+  ) => void;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
 }) {
   return (
     <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
@@ -266,6 +395,8 @@ function MemberLoadout(props: {
             loading={props.loading}
             memberId={props.member.id}
             onMove={props.onMove}
+            onDismissTooltip={props.onDismissTooltip}
+            onInspect={props.onInspect}
             onSelect={props.onSelect}
             selectedItem={props.selectedItem}
             selectedItemId={props.selectedItemId}
@@ -319,9 +450,15 @@ function EquipmentSlot(props: {
   loading: boolean;
   onMove: (
     item: EquipmentInventoryItemView,
-    destination: EquipmentDestination
+    destination: EquipmentDestination,
+    carryDisplaced?: boolean
   ) => void;
-  onSelect: (instanceId: string | undefined) => void;
+  onSelect: (
+    instanceId: string | undefined,
+    position?: { x: number; y: number }
+  ) => void;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
 }) {
   const destination: EquipmentDestination = {
     kind: 'slot',
@@ -348,7 +485,7 @@ function EquipmentSlot(props: {
 
   function equipSelected() {
     if (props.selectedItem && compatible) {
-      props.onMove(props.selectedItem, destination);
+      props.onMove(props.selectedItem, destination, true);
     }
   }
 
@@ -387,6 +524,8 @@ function EquipmentSlot(props: {
           <EquipmentTile
             item={item}
             loading={props.loading}
+            onDismissTooltip={props.onDismissTooltip}
+            onInspect={props.onInspect}
             onSelect={props.onSelect}
             selected={props.selectedItemId === item.instanceId}
           />
@@ -408,9 +547,25 @@ function InventoryPanel(props: {
     item: EquipmentInventoryItemView,
     destination: EquipmentDestination
   ) => void;
-  onSelect: (instanceId: string | undefined) => void;
+  onSelect: (
+    instanceId: string | undefined,
+    position?: { x: number; y: number }
+  ) => void;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
+  onReturnSelected: () => void;
 }) {
   const destination: EquipmentDestination = { kind: 'inventory' };
+  const unequipped = props.inventory.filter(
+    (item) => !findDraftLocation(props.loadouts, item.instanceId)
+  );
+  const canStowSelected = Boolean(
+    props.selectedItem &&
+    (
+      !findDraftLocation(props.loadouts, props.selectedItem.instanceId) ||
+      unequipped.length < inventoryCapacity
+    )
+  );
   const { isDropTarget, ref } = useDroppable({
     id: 'shared-inventory',
     data: destination,
@@ -418,15 +573,16 @@ function InventoryPanel(props: {
     collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
-      return Boolean(findDraftLocation(props.loadouts, data.instanceId));
+      const location = findDraftLocation(props.loadouts, data.instanceId);
+      return !location || unequipped.length < inventoryCapacity;
     },
   });
-  const unequipped = props.inventory.filter(
-    (item) => !findDraftLocation(props.loadouts, item.instanceId)
+  const visibleUnequipped = unequipped.filter(
+    (item) => item.instanceId !== props.selectedItemId
   );
-  const selectedLocation = props.selectedItem
-    ? findDraftLocation(props.loadouts, props.selectedItem.instanceId)
-    : undefined;
+  const cells = Array.from({ length: inventoryCapacity }, (_, index) =>
+    visibleUnequipped[index]
+  );
 
   return (
     <section
@@ -435,31 +591,39 @@ function InventoryPanel(props: {
     >
       <div className="inventory-heading">
         <div><p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2></div>
-        {selectedLocation && props.selectedItem && (
-          <button
-            className="unequip-button"
-            disabled={props.loading}
-            onClick={() => props.onMove(props.selectedItem!, destination)}
-            type="button"
-          >
-            Unequip selected
-          </button>
-        )}
+        <strong>{unequipped.length}/{inventoryCapacity}</strong>
       </div>
-      <p className="inventory-hint">Drop equipped items here to unequip them.</p>
+      <p className="inventory-hint">
+        Drop or place carried equipment into the shared inventory.
+      </p>
       <div className="inventory-list">
-        {unequipped.length > 0 ? unequipped.map((item) => (
-          <EquipmentTile
-            item={item}
-            key={item.instanceId}
-            loading={props.loading}
-            onSelect={props.onSelect}
-            selected={props.selectedItemId === item.instanceId}
-            showName
-          />
-        )) : <p className="empty-inventory">No unequipped items.</p>}
+        {cells.map((item, index) => (
+          <div
+            aria-label={item ? undefined : `Empty inventory slot ${index + 1}`}
+            className={[
+              'inventory-slot',
+              canStowSelected ? 'can-stow' : '',
+            ].filter(Boolean).join(' ')}
+            key={item?.instanceId ?? `empty-${index}`}
+            onClick={() => {
+              if (canStowSelected) props.onReturnSelected();
+            }}
+          >
+            {item && (
+              <EquipmentTile
+                item={item}
+                loading={props.loading}
+                onDismissTooltip={props.onDismissTooltip}
+                onInspect={props.onInspect}
+                onSelect={canStowSelected
+                  ? () => props.onReturnSelected()
+                  : props.onSelect}
+                selected={props.selectedItemId === item.instanceId}
+              />
+            )}
+          </div>
+        ))}
       </div>
-      {props.selectedItem && <ItemDetails item={props.selectedItem} />}
     </section>
   );
 }
@@ -468,14 +632,27 @@ function EquipmentTile(props: {
   item: EquipmentInventoryItemView;
   loading: boolean;
   selected: boolean;
-  showName?: boolean;
-  onSelect: (instanceId: string | undefined) => void;
+  onSelect: (
+    instanceId: string | undefined,
+    position?: { x: number; y: number }
+  ) => void;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
 }) {
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const suppressClick = useRef(false);
+  const pressStart = useRef<{ x: number; y: number } | undefined>(undefined);
   const { handleRef, isDragging, ref } = useDraggable({
     id: `equipment:${props.item.instanceId}`,
     data: { kind: 'equipment', instanceId: props.item.instanceId },
     disabled: props.loading,
   });
+
+  useEffect(() => () => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+  }, []);
 
   return (
     <button
@@ -484,24 +661,63 @@ function EquipmentTile(props: {
         'equipment-tile',
         props.selected ? 'selected' : '',
         isDragging ? 'dragging' : '',
-        props.showName ? 'with-name' : '',
       ].filter(Boolean).join(' ')}
       disabled={props.loading}
       onClick={(event) => {
         event.stopPropagation();
-        props.onSelect(props.selected ? undefined : props.item.instanceId);
+        if (suppressClick.current) {
+          suppressClick.current = false;
+          return;
+        }
+        props.onSelect(
+          props.selected ? undefined : props.item.instanceId,
+          { x: event.clientX, y: event.clientY }
+        );
+      }}
+      onBlur={props.onDismissTooltip}
+      onFocus={(event) => props.onInspect(props.item.instanceId, event.currentTarget)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') {
+          props.onInspect(props.item.instanceId, event.currentTarget);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') props.onDismissTooltip();
+      }}
+      onPointerCancel={() => {
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') return;
+        pressStart.current = { x: event.clientX, y: event.clientY };
+        const element = event.currentTarget;
+        longPressTimer.current = setTimeout(() => {
+          suppressClick.current = true;
+          props.onInspect(props.item.instanceId, element);
+          tooltipTimer.current = setTimeout(props.onDismissTooltip, 2500);
+        }, 500);
+      }}
+      onPointerMove={(event) => {
+        const start = pressStart.current;
+        if (
+          event.pointerType !== 'mouse' &&
+          longPressTimer.current &&
+          start &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6
+        ) {
+          clearTimeout(longPressTimer.current);
+        }
+      }}
+      onPointerUp={() => {
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
       }}
       ref={(element) => {
         ref(element);
         handleRef(element);
       }}
-      title={`${props.item.name}: ${formatBonuses(props.item.bonuses)}`}
       type="button"
     >
-      <span className="equipment-glyph" aria-hidden="true">
-        {equipmentGlyph(props.item)}
-      </span>
-      {props.showName && <span className="equipment-name">{props.item.name}</span>}
+      <EquipmentIcon item={props.item} />
     </button>
   );
 }
@@ -509,15 +725,39 @@ function EquipmentTile(props: {
 function EquipmentDragPreview(props: { item: EquipmentInventoryItemView }) {
   return (
     <div className="equipment-tile drag-preview" aria-hidden="true">
-      <span className="equipment-glyph">{equipmentGlyph(props.item)}</span>
+      <EquipmentIcon item={props.item} />
     </div>
   );
 }
 
-function ItemDetails(props: { item: EquipmentInventoryItemView }) {
+function EquipmentIcon(props: { item: EquipmentInventoryItemView }) {
+  const icon = equipmentIcons[props.item.definitionId];
+  return icon ? (
+    <img
+      alt=""
+      className="equipment-icon"
+      draggable={false}
+      src={icon}
+    />
+  ) : (
+    <span className="equipment-glyph" aria-hidden="true">?</span>
+  );
+}
+
+function ItemTooltip(props: {
+  item: EquipmentInventoryItemView;
+  placement: 'above' | 'below';
+  x: number;
+  y: number;
+}) {
   return (
-    <aside className="item-details" aria-live="polite">
+    <aside
+      className={`equipment-tooltip ${props.placement}`}
+      role="tooltip"
+      style={{ left: props.x, top: props.y }}
+    >
       <strong>{props.item.name}</strong>
+      <span>{props.item.description}</span>
       <span>{formatBonuses(props.item.bonuses)}</span>
       <span>
         {props.item.skills.length > 0
@@ -530,15 +770,6 @@ function ItemDetails(props: { item: EquipmentInventoryItemView }) {
       </small>
     </aside>
   );
-}
-
-function equipmentGlyph(item: EquipmentInventoryItemView): string {
-  if (item.allowedSlots.includes('mainHand')) return item.handUsage === 2 ? 'LS' : 'W';
-  if (item.allowedSlots.includes('offHand')) return 'S';
-  if (item.allowedSlots.includes('head')) return 'H';
-  if (item.allowedSlots.includes('chest')) return 'C';
-  if (item.allowedSlots.includes('leggings')) return 'L';
-  return 'A';
 }
 
 function slotLabel(slot: EquipmentSlotView['slot']): string {
