@@ -5,6 +5,7 @@ import {
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
   EQUIPMENT_INVENTORY_CAPACITY,
+  migrateEquipmentProfile,
   replaceLoadouts,
 } from './profile.js';
 
@@ -16,7 +17,7 @@ describe('equipment profile', () => {
     expect(profile.inventory).toHaveLength(5);
     expect(createDefinitionLoadoutSnapshot(profile).mara).toEqual({
       mainHand: 'copper-short-sword',
-      offHand: 'wooden-shield',
+      secondary: 'wooden-shield',
     });
   });
 
@@ -25,8 +26,8 @@ describe('equipment profile', () => {
       createStarterEquipmentProfile(),
       {
         mara: { mainHand: 'starter-longsword' },
-        oren: { mainHand: 'starter-short-sword', offHand: 'starter-shield' },
-        tavi: { mainHand: 'starter-sceptre', offHand: 'starter-talisman' },
+        oren: { mainHand: 'starter-short-sword', secondary: 'starter-shield' },
+        tavi: { mainHand: 'starter-sceptre', secondary: 'starter-talisman' },
       },
       members,
       prototypeEquipmentRegistry
@@ -36,7 +37,7 @@ describe('equipment profile', () => {
     expect(profile.loadouts.mara).toEqual({ mainHand: 'starter-longsword' });
     expect(profile.loadouts.oren).toEqual({
       mainHand: 'starter-short-sword',
-      offHand: 'starter-shield',
+      secondary: 'starter-shield',
     });
   });
 
@@ -63,24 +64,24 @@ describe('equipment profile', () => {
       {
         mara: {
           mainHand: 'starter-longsword',
-          offHand: 'starter-shield',
+          secondary: 'starter-shield',
         },
         oren: {},
         tavi: {},
       },
       members,
       prototypeEquipmentRegistry
-    )).toThrow('two-handed weapon and offhand');
+    )).toThrow('two-handed weapon and secondary equipment');
     expect(() => replaceLoadouts(
       starter,
       {
-        mara: { offHand: 'starter-longsword' },
+        mara: { secondary: 'starter-longsword' },
         oren: {},
         tavi: {},
       },
       members,
       prototypeEquipmentRegistry
-    )).toThrow('cannot be equipped in offHand');
+    )).toThrow('cannot be equipped in secondary');
     expect(() => replaceLoadouts(
       starter,
       {
@@ -95,7 +96,7 @@ describe('equipment profile', () => {
 
   it('enforces 60 unequipped inventory slots without counting equipped items', () => {
     const atCapacity = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY + 1 },
@@ -112,5 +113,25 @@ describe('equipment profile', () => {
       ...atCapacity,
       loadouts: { mara: {} },
     })).toThrow('cannot exceed 60 unequipped items');
+  });
+
+  it('migrates legacy off-hand profile data to the secondary slot', () => {
+    const legacy = createStarterEquipmentProfile() as unknown as {
+      schemaVersion: number;
+      loadouts: Record<string, Record<string, string>>;
+    };
+    legacy.schemaVersion = 1;
+    legacy.loadouts.mara = {
+      mainHand: 'starter-short-sword',
+      offHand: 'starter-shield',
+    };
+
+    const migrated = migrateEquipmentProfile(legacy);
+    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.loadouts.mara).toEqual({
+      mainHand: 'starter-short-sword',
+      secondary: 'starter-shield',
+    });
+    expect('offHand' in migrated.loadouts.mara!).toBe(false);
   });
 });

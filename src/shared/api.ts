@@ -54,7 +54,7 @@ export interface ExpeditionMemberView extends CombatantView {
 }
 
 export interface EquipmentSlotView {
-  slot: 'mainHand' | 'offHand' | 'head' | 'chest' | 'leggings' | 'accessory';
+  slot: 'mainHand' | 'secondary' | 'head' | 'chest' | 'leggings' | 'accessory';
   label: string;
   item?: {
     id: string;

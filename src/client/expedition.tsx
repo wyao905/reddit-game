@@ -605,7 +605,7 @@ function Combatant(props: {
   const { combatant, health } = props;
   const percent = Math.max(0, Math.round((health / combatant.maxHealth) * 100));
   const mainHand = props.equipment?.find((item) => item.slot === 'mainHand');
-  const offHand = props.equipment?.find((item) => item.slot === 'offHand');
+  const secondary = props.equipment?.find((item) => item.slot === 'secondary');
   return (
     <article className={`combatant-card ${health === 0 ? 'downed' : ''} ${props.active ? 'active-turn' : ''}`}>
       <div className="combatant-heading">
@@ -624,7 +624,7 @@ function Combatant(props: {
       {props.equipment && (
         <div className="hand-equipment">
           <span>Main: {mainHand?.item?.name ?? 'Empty'}</span>
-          <span>Off: {offHand?.item?.name ?? 'Empty'}</span>
+          <span>Secondary: {secondary?.item?.name ?? 'Empty'}</span>
         </div>
       )}
       {props.actionControls}

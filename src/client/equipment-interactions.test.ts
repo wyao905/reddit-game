@@ -17,11 +17,11 @@ import {
 } from './equipment-interactions.js';
 
 const sword = item('sword-1', ['mainHand'], { attack: 2 }, 1, 'Stab');
-const shield = item('shield-1', ['offHand'], { defense: 2 }, 1, 'Taunt');
+const shield = item('shield-1', ['secondary'], { defense: 2 }, 1, 'Taunt');
 const longsword = item('longsword-1', ['mainHand'], { attack: 4 }, 2, 'Slice');
 const inventory = [sword, shield, longsword];
 const saved: DraftLoadouts = {
-  mara: { mainHand: 'sword-1', offHand: 'shield-1' },
+  mara: { mainHand: 'sword-1', secondary: 'shield-1' },
   oren: {},
   tavi: {},
 };
@@ -29,7 +29,7 @@ const saved: DraftLoadouts = {
 describe('equipment draft interactions', () => {
   it('only accepts slots supported by the equipment definition', () => {
     expect(canEquipItem(sword, 'mainHand')).toBe(true);
-    expect(canEquipItem(sword, 'offHand')).toBe(false);
+    expect(canEquipItem(sword, 'secondary')).toBe(false);
   });
 
   it('moves equipment locally between members without changing the source', () => {
@@ -50,9 +50,9 @@ describe('equipment draft interactions', () => {
     expect(withLongsword.mara).toEqual({ mainHand: 'longsword-1' });
 
     const withShield = moveDraftItem(withLongsword, shield, {
-      kind: 'slot', memberId: 'mara', slot: 'offHand',
+      kind: 'slot', memberId: 'mara', slot: 'secondary',
     }, inventory);
-    expect(withShield.mara).toEqual({ offHand: 'shield-1' });
+    expect(withShield.mara).toEqual({ secondary: 'shield-1' });
   });
 
   it('moves equipped items back into inventory', () => {
@@ -70,7 +70,7 @@ describe('equipment draft interactions', () => {
       oren: { mainHand: 'longsword-1' },
     };
     expect(findPrimaryDisplacedItem(withLongsword, shield, {
-      kind: 'slot', memberId: 'oren', slot: 'offHand',
+      kind: 'slot', memberId: 'oren', slot: 'secondary',
     }, inventory)).toBe('longsword-1');
   });
 
@@ -97,7 +97,7 @@ describe('equipment draft interactions', () => {
       .toMatchObject({
         revision: 4,
         members: [
-          { memberId: 'mara', equipment: [{ slot: 'offHand', instanceId: 'shield-1' }] },
+          { memberId: 'mara', equipment: [{ slot: 'secondary', instanceId: 'shield-1' }] },
           { memberId: 'oren', equipment: [{ slot: 'mainHand', instanceId: 'sword-1' }] },
           { memberId: 'tavi', equipment: [] },
         ],

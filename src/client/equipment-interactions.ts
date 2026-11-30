@@ -42,7 +42,7 @@ const previewStats: PreviewStat[] = [
 
 const equipmentSlots: EquipmentSlotView['slot'][] = [
   'mainHand',
-  'offHand',
+  'secondary',
   'head',
   'chest',
   'leggings',
@@ -100,9 +100,9 @@ export function moveDraftItem(
 
   const loadout = next[destination.memberId] ?? {};
   if (destination.slot === 'mainHand' && item.handUsage === 2) {
-    delete loadout.offHand;
+    delete loadout.secondary;
   }
-  if (destination.slot === 'offHand' && loadout.mainHand) {
+  if (destination.slot === 'secondary' && loadout.mainHand) {
     const mainHand = inventory.find(
       (candidate) => candidate.instanceId === loadout.mainHand
     );
@@ -128,11 +128,11 @@ export function findPrimaryDisplacedItem(
   if (
     destination.slot === 'mainHand' &&
     item.handUsage === 2 &&
-    loadout.offHand !== item.instanceId
+    loadout.secondary !== item.instanceId
   ) {
-    return loadout.offHand;
+    return loadout.secondary;
   }
-  if (destination.slot === 'offHand' && loadout.mainHand) {
+  if (destination.slot === 'secondary' && loadout.mainHand) {
     const mainHand = inventory.find(
       (candidate) => candidate.instanceId === loadout.mainHand
     );

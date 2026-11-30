@@ -11,15 +11,16 @@ import { randomInt } from 'node:crypto';
 import {
   advanceExpedition,
   createPrototypeExpeditionSession,
+  migrateExpeditionSession,
   resolveExpeditionEncounter,
   type ExpeditionSession,
 } from '../game/expedition/session.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import {
-  assertProfile,
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
+  migrateEquipmentProfile,
   replaceLoadouts,
   type EquipmentProfile,
   type InstanceLoadout,
@@ -173,7 +174,7 @@ app.post('/internal/menu/post-create', async (_request, response) => {
 
 async function loadExpedition(): Promise<ExpeditionSession | undefined> {
   const stored = await redis.get(expeditionKey());
-  return stored ? (JSON.parse(stored) as ExpeditionSession) : undefined;
+  return stored ? migrateExpeditionSession(JSON.parse(stored)) : undefined;
 }
 
 async function saveExpedition(session: ExpeditionSession): Promise<void> {
@@ -214,7 +215,7 @@ async function updateEquipmentProfile(
       throw new Error('Equipment changed. Refresh and try again.');
     }
     if (storedExpedition) {
-      const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+      const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
       if (expedition.phase !== 'complete') {
         throw new Error('Equipment cannot change during an expedition.');
       }
@@ -239,9 +240,7 @@ async function updateEquipmentProfile(
 }
 
 function parseEquipmentProfile(stored: string): EquipmentProfile {
-  const profile = JSON.parse(stored) as EquipmentProfile;
-  assertProfile(profile);
-  return profile;
+  return migrateEquipmentProfile(JSON.parse(stored));
 }
 
 async function loadOrCreateProgressionProfile(): Promise<ProgressionProfile> {
@@ -277,7 +276,7 @@ async function advanceExpeditionAndGrantRewards(
     ]);
     if (!storedExpedition) throw new Error('Start an expedition first.');
     if (!storedProgression) throw new Error('Progression profile is missing.');
-    const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+    const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
     if (position !== expedition.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
@@ -328,7 +327,7 @@ async function updateExpedition(
   try {
     const stored = await redis.get(key);
     if (!stored) throw new Error('Start an expedition first.');
-    const session = JSON.parse(stored) as ExpeditionSession;
+    const session = migrateExpeditionSession(JSON.parse(stored));
     if (position !== session.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
@@ -370,7 +369,7 @@ function progressionProfileKey(): string {
 
 const equipmentSlots = new Set<EquipmentSlot>([
   'mainHand',
-  'offHand',
+  'secondary',
   'head',
   'chest',
   'leggings',

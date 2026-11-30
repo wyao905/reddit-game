@@ -142,7 +142,7 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .slot-chest { top: 96px; left: 50%; transform: translateX(-50%); }
 .slot-leggings { top: 194px; left: 50%; transform: translateX(-50%); }
 .slot-mainHand { top: 112px; left: 0; }
-.slot-offHand { top: 112px; right: 0; }
+.slot-secondary { top: 112px; right: 0; }
 .slot-accessory { top: 16px; right: 0; }
 .equipment-slot-label { max-width: 60px; overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .equipment-slot { display: grid; width: var(--equipment-slot-size); height: var(--equipment-slot-size); place-items: center; border: 1px dashed #596762; border-radius: 9px; background: rgba(13, 20, 20, 0.9); transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease; }

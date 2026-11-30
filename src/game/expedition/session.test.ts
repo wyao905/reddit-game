@@ -10,6 +10,7 @@ import {
   getEquippedSquad,
   getExpeditionRewardBundle,
   getExpeditionRewards,
+  migrateExpeditionSession,
   resolveExpeditionEncounter,
   type ExpeditionAction,
   type ExpeditionSession,
@@ -27,7 +28,7 @@ describe('prototype expedition session', () => {
 
     expect(session.loadouts.mara).toEqual({
       mainHand: 'copper-short-sword',
-      offHand: 'wooden-shield',
+      secondary: 'wooden-shield',
     });
   });
 
@@ -45,11 +46,11 @@ describe('prototype expedition session', () => {
     expect(session.loadouts).toEqual({
       mara: {
         mainHand: 'copper-short-sword',
-        offHand: 'wooden-shield',
+        secondary: 'wooden-shield',
       },
       tavi: {
         mainHand: 'wooden-sceptre',
-        offHand: 'bone-talisman',
+        secondary: 'bone-talisman',
       },
       oren: { mainHand: 'copper-longsword' },
     });
@@ -58,6 +59,22 @@ describe('prototype expedition session', () => {
       20,
       6,
     ]);
+  });
+
+  it('migrates legacy expedition loadouts to the secondary slot', () => {
+    const current = createPrototypeExpeditionSession(123, prototypeEventRegistry);
+    const legacy = current as unknown as Record<string, unknown> & {
+      loadouts: Record<string, Record<string, string>>;
+    };
+    delete legacy.schemaVersion;
+    const mara = legacy.loadouts.mara!;
+    mara.offHand = mara.secondary!;
+    delete mara.secondary;
+
+    const migrated = migrateExpeditionSession(legacy);
+    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.loadouts.mara!.secondary).toBe('wooden-shield');
+    expect('offHand' in migrated.loadouts.mara!).toBe(false);
   });
 
   it('uses the second normal event as a camp that revives and heals the squad', () => {

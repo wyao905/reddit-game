@@ -1,7 +1,7 @@
 import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
 
-export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 1;
+export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 2;
 export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
@@ -32,11 +32,11 @@ export function createStarterEquipmentProfile(): EquipmentProfile {
     loadouts: {
       mara: {
         mainHand: 'starter-short-sword',
-        offHand: 'starter-shield',
+        secondary: 'starter-shield',
       },
       tavi: {
         mainHand: 'starter-sceptre',
-        offHand: 'starter-talisman',
+        secondary: 'starter-talisman',
       },
       oren: { mainHand: 'starter-longsword' },
     },
@@ -76,11 +76,11 @@ export function replaceLoadouts(
     }
 
     const mainHandId = loadout.mainHand;
-    if (mainHandId && loadout.offHand) {
+    if (mainHandId && loadout.secondary) {
       const mainHand = getInstance(profile, mainHandId);
       if (registry.get(mainHand.definitionId).handUsage === 2) {
         throw new Error(
-          `The ${memberId} loadout cannot combine a two-handed weapon and offhand.`
+          `The ${memberId} loadout cannot combine a two-handed weapon and secondary equipment.`
         );
       }
     }
@@ -132,6 +132,37 @@ export function assertProfile(profile: EquipmentProfile): void {
       `Equipment inventory cannot exceed ${EQUIPMENT_INVENTORY_CAPACITY} unequipped items.`
     );
   }
+}
+
+export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
+  if (!value || typeof value !== 'object') {
+    throw new Error('Equipment profile is invalid.');
+  }
+  const stored = value as EquipmentProfile & {
+    schemaVersion: number;
+    loadouts: Record<string, InstanceLoadout & { offHand?: string }>;
+  };
+  if (stored.schemaVersion === 1) {
+    const migrated: EquipmentProfile = {
+      ...stored,
+      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      loadouts: Object.fromEntries(
+        Object.entries(stored.loadouts).map(([memberId, loadout]) => {
+          const { offHand: legacySecondary, ...current } = loadout;
+          return [memberId, {
+            ...current,
+            ...(legacySecondary && current.secondary === undefined
+              ? { secondary: legacySecondary }
+              : {}),
+          }];
+        })
+      ),
+    };
+    assertProfile(migrated);
+    return migrated;
+  }
+  assertProfile(stored);
+  return stored;
 }
 
 function getInstance(

@@ -68,10 +68,10 @@ export function resolveLoadout(
   });
 
   const mainHand = items.find((item) => item.slot === 'mainHand');
-  const offHand = items.find((item) => item.slot === 'offHand');
-  if (mainHand?.definition.handUsage === 2 && offHand) {
+  const secondary = items.find((item) => item.slot === 'secondary');
+  if (mainHand?.definition.handUsage === 2 && secondary) {
     throw new Error(
-      `${mainHand.definition.name} requires both hands and blocks Off Hand.`
+      `${mainHand.definition.name} requires both hands and blocks Secondary.`
     );
   }
 

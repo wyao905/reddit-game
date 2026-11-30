@@ -161,7 +161,7 @@ function toCombatantView(
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
   { slot: 'mainHand', label: 'Main Hand' },
-  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'secondary', label: 'Secondary' },
   { slot: 'head', label: 'Head' },
   { slot: 'chest', label: 'Chest' },
   { slot: 'leggings', label: 'Leggings' },

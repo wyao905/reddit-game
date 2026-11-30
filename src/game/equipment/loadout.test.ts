@@ -47,11 +47,11 @@ describe('equipment loadouts', () => {
       resolveLoadout(
         {
           mainHand: 'copper-longsword',
-          offHand: 'wooden-shield',
+          secondary: 'wooden-shield',
         },
         prototypeEquipmentRegistry
       )
-    ).toThrow('Copper Longsword requires both hands and blocks Off Hand.');
+    ).toThrow('Copper Longsword requires both hands and blocks Secondary.');
   });
 
   it('rejects equipment placed in an unsupported slot', () => {

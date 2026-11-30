@@ -17,7 +17,7 @@ import type {
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
   { slot: 'mainHand', label: 'Main' },
-  { slot: 'offHand', label: 'Secondary' },
+  { slot: 'secondary', label: 'Secondary' },
   { slot: 'head', label: 'Head' },
   { slot: 'chest', label: 'Chest' },
   { slot: 'leggings', label: 'Leggings' },

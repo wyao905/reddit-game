@@ -1,6 +1,6 @@
 export type EquipmentSlot =
   | 'mainHand'
-  | 'offHand'
+  | 'secondary'
   | 'head'
   | 'chest'
   | 'leggings'

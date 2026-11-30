@@ -37,6 +37,7 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 1;
 
 export type ActiveEncounter =
   | {
@@ -57,6 +58,7 @@ export interface EncounterSummary {
 }
 
 export interface ExpeditionSession {
+  schemaVersion: number;
   seed: number;
   plan: ExpeditionPlan;
   currentIndex: number;
@@ -88,6 +90,7 @@ export function createPrototypeExpeditionSession(
     prototypeEquipmentRegistry
   );
   const session: ExpeditionSession = {
+    schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
     seed,
     plan: generateExpeditionPlan(
       seed,
@@ -108,6 +111,37 @@ export function createPrototypeExpeditionSession(
   };
 
   return enterCurrentEncounter(session, eventRegistry);
+}
+
+export function migrateExpeditionSession(value: unknown): ExpeditionSession {
+  if (!value || typeof value !== 'object') {
+    throw new Error('Expedition session is invalid.');
+  }
+  const stored = value as ExpeditionSession & {
+    schemaVersion?: number;
+    loadouts: Record<string, EquipmentLoadout & { offHand?: string }>;
+  };
+  if (
+    stored.schemaVersion !== undefined &&
+    stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
+  ) {
+    throw new Error('Unsupported expedition session version.');
+  }
+  return {
+    ...stored,
+    schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    loadouts: Object.fromEntries(
+      Object.entries(stored.loadouts).map(([memberId, loadout]) => {
+        const { offHand: legacySecondary, ...current } = loadout;
+        return [memberId, {
+          ...current,
+          ...(legacySecondary && current.secondary === undefined
+            ? { secondary: legacySecondary }
+            : {}),
+        }];
+      })
+    ),
+  };
 }
 
 export function getCurrentEncounter(
@@ -380,6 +414,7 @@ function assertEncounterPhase(session: ExpeditionSession): void {
 
 function cloneSession(session: ExpeditionSession): ExpeditionSession {
   const clone: ExpeditionSession = {
+    schemaVersion: session.schemaVersion,
     seed: session.seed,
     plan: {
       ...session.plan,

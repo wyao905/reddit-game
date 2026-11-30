@@ -774,7 +774,7 @@ function ItemTooltip(props: {
 
 function slotLabel(slot: EquipmentSlotView['slot']): string {
   return {
-    mainHand: 'Main Hand', offHand: 'Off Hand', head: 'Head',
+    mainHand: 'Main Hand', secondary: 'Secondary', head: 'Head',
     chest: 'Chest', leggings: 'Leggings', accessory: 'Accessory',
   }[slot];
 }
