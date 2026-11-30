@@ -1,21 +1,35 @@
+import { pointerIntersection } from '@dnd-kit/collision';
+import { PointerActivationConstraints } from '@dnd-kit/dom';
 import {
   DragDropProvider,
+  DragOverlay,
   useDraggable,
   useDroppable,
   type DragEndEvent,
+  type DragStartEvent,
+  PointerSensor,
 } from '@dnd-kit/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   EquipmentInventoryItemView,
+  EquipmentLoadoutRequest,
   EquipmentSlotView,
   PreparationMemberView,
   PreparationView,
 } from '../shared/api.js';
 import {
   canEquipItem,
-  resolveEquipmentInteraction,
+  changedPreviewStats,
+  createDraftLoadouts,
+  createLoadoutRequest,
+  createMemberPreview,
+  draftsEqual,
+  findDraftLocation,
+  moveDraftItem,
+  type DraftLoadouts,
   type EquipmentDestination,
-  type EquipmentInteraction,
+  type MemberEquipmentPreview,
+  type PreviewStat,
 } from './equipment-interactions.js';
 
 interface EquipmentDragData {
@@ -23,57 +37,104 @@ interface EquipmentDragData {
   instanceId: string;
 }
 
+const equipmentPointerSensor = PointerSensor.configure({
+  activationConstraints: [
+    new PointerActivationConstraints.Distance({ value: 6 }),
+  ],
+});
+
 export function PreparationScreen(props: {
   preparation: PreparationView;
   loading: boolean;
   error?: string | undefined;
-  onEquip: (
-    memberId: string,
-    slot: EquipmentSlotView['slot'],
-    instanceId: string
-  ) => void;
-  onUnequip: (
-    memberId: string,
-    slot: EquipmentSlotView['slot']
-  ) => void;
+  onSave: (request: EquipmentLoadoutRequest) => void;
   onStart: () => void;
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
+  const [draggedItemId, setDraggedItemId] = useState<string>();
   const [mobileMemberId, setMobileMemberId] = useState(
     props.preparation.members[0]?.id
   );
+  const savedDraft = useMemo(
+    () => createDraftLoadouts(props.preparation),
+    [props.preparation]
+  );
+  const [draft, setDraft] = useState<DraftLoadouts>(savedDraft);
+  const [flashingStats, setFlashingStats] = useState<
+    Record<string, PreviewStat[]>
+  >({});
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const inventoryById = useMemo(
     () => new Map(
       props.preparation.inventory.map((item) => [item.instanceId, item])
     ),
     [props.preparation.inventory]
   );
+  const memberIds = useMemo(
+    () => props.preparation.members.map((member) => member.id),
+    [props.preparation.members]
+  );
   const selectedItem = selectedItemId
     ? inventoryById.get(selectedItemId)
     : undefined;
+  const draggedItem = draggedItemId
+    ? inventoryById.get(draggedItemId)
+    : undefined;
+  const dirty = !draftsEqual(savedDraft, draft, memberIds);
 
-  function applyInteraction(interaction: EquipmentInteraction | undefined) {
-    if (!interaction || props.loading) return;
+  useEffect(() => {
+    setDraft(savedDraft);
     setSelectedItemId(undefined);
-    if (interaction.action === 'equip') {
-      props.onEquip(
-        interaction.memberId,
-        interaction.slot,
-        interaction.instanceId
-      );
-    } else {
-      props.onUnequip(interaction.memberId, interaction.slot);
-    }
-  }
+    setFlashingStats({});
+  }, [savedDraft]);
+
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
 
   function moveItem(
     item: EquipmentInventoryItemView,
     destination: EquipmentDestination
   ) {
-    applyInteraction(resolveEquipmentInteraction(item, destination));
+    if (props.loading) return;
+    const next = moveDraftItem(
+      draft,
+      item,
+      destination,
+      props.preparation.inventory
+    );
+    if (next === draft) return;
+
+    const changed = Object.fromEntries(props.preparation.members.flatMap(
+      (member) => {
+        const before = createMemberPreview(
+          member,
+          draft,
+          props.preparation.inventory
+        ).stats;
+        const after = createMemberPreview(
+          member,
+          next,
+          props.preparation.inventory
+        ).stats;
+        const stats = changedPreviewStats(before, after);
+        return stats.length > 0 ? [[member.id, stats]] : [];
+      }
+    ));
+    setDraft(next);
+    setSelectedItemId(undefined);
+    setFlashingStats(changed);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashingStats({}), 500);
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const source = event.operation.source?.data as EquipmentDragData | undefined;
+    setDraggedItemId(source?.kind === 'equipment' ? source.instanceId : undefined);
   }
 
   function handleDragEnd(event: DragEndEvent) {
+    setDraggedItemId(undefined);
     if (event.canceled) return;
     const source = event.operation.source?.data as EquipmentDragData | undefined;
     const destination = event.operation.target?.data as
@@ -85,7 +146,11 @@ export function PreparationScreen(props: {
   }
 
   return (
-    <DragDropProvider onDragEnd={handleDragEnd}>
+    <DragDropProvider
+      onDragEnd={handleDragEnd}
+      onDragStart={handleDragStart}
+      sensors={[equipmentPointerSensor]}
+    >
       <main className="game-shell preparation-shell">
         <header>
           <div>
@@ -94,6 +159,18 @@ export function PreparationScreen(props: {
           </div>
           <div className="preparation-header-actions">
             <strong>{props.preparation.supplies} supplies</strong>
+            <button
+              className="save-loadout-button"
+              disabled={props.loading || !dirty}
+              onClick={() => props.onSave(createLoadoutRequest(
+                props.preparation.revision,
+                draft,
+                memberIds
+              ))}
+              type="button"
+            >
+              {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
+            </button>
             <button disabled={props.loading} onClick={props.onStart} type="button">
               {props.loading ? 'Preparing...' : 'Begin expedition'}
             </button>
@@ -101,7 +178,7 @@ export function PreparationScreen(props: {
         </header>
         <p className="preparation-intro">
           Drag equipment into a compatible slot, or select an item and then a
-          slot. Equipment changes apply to the next expedition.
+          slot. Save the complete loadout when you are satisfied with the draft.
         </p>
         <nav className="member-tabs" aria-label="Squad members">
           {props.preparation.members.map((member) => (
@@ -122,17 +199,25 @@ export function PreparationScreen(props: {
               activeOnMobile={mobileMemberId === member.id}
               inventoryById={inventoryById}
               key={member.id}
+              loadout={draft[member.id] ?? {}}
               loading={props.loading}
               member={member}
               onMove={moveItem}
               onSelect={setSelectedItemId}
+              preview={createMemberPreview(
+                member,
+                draft,
+                props.preparation.inventory
+              )}
               selectedItem={selectedItem}
               selectedItemId={selectedItemId}
+              flashingStats={flashingStats[member.id] ?? []}
             />
           ))}
         </section>
         <InventoryPanel
           inventory={props.preparation.inventory}
+          loadouts={draft}
           loading={props.loading}
           onMove={moveItem}
           onSelect={setSelectedItemId}
@@ -141,6 +226,9 @@ export function PreparationScreen(props: {
         />
         {props.error && <p className="error">{props.error}</p>}
       </main>
+      <DragOverlay dropAnimation={null}>
+        {draggedItem ? <EquipmentDragPreview item={draggedItem} /> : null}
+      </DragOverlay>
     </DragDropProvider>
   );
 }
@@ -148,6 +236,9 @@ export function PreparationScreen(props: {
 function MemberLoadout(props: {
   activeOnMobile: boolean;
   member: PreparationMemberView;
+  loadout: DraftLoadouts[string];
+  preview: MemberEquipmentPreview;
+  flashingStats: PreviewStat[];
   inventoryById: Map<string, EquipmentInventoryItemView>;
   selectedItem?: EquipmentInventoryItemView | undefined;
   selectedItemId?: string | undefined;
@@ -169,6 +260,7 @@ function MemberLoadout(props: {
         </div>
         {props.member.equipment.map((slot) => (
           <EquipmentSlot
+            instanceId={props.loadout[slot.slot]}
             inventoryById={props.inventoryById}
             key={slot.slot}
             loading={props.loading}
@@ -182,29 +274,45 @@ function MemberLoadout(props: {
         ))}
       </div>
       <dl className="loadout-stats">
-        <div><dt>Health</dt><dd>{props.member.maxHealth}</dd></div>
-        <div><dt>Attack</dt><dd>{props.member.attack}</dd></div>
-        <div><dt>Magic</dt><dd>{props.member.magic}</dd></div>
-        <div><dt>Defense</dt><dd>{props.member.defense}</dd></div>
-        <div><dt>Resistance</dt><dd>{props.member.resistance}</dd></div>
-        <div><dt>Speed</dt><dd>{props.member.speed}</dd></div>
-        <div><dt>Crit</dt><dd>{Math.round(props.member.criticalChance * 100)}%</dd></div>
-        <div><dt>Crit damage</dt><dd>{Math.round(props.member.criticalDamage * 100)}%</dd></div>
-        <div><dt>Block</dt><dd>{Math.round(props.member.blockChance * 100)}%</dd></div>
+        <StatRow label="Health" stat="maxHealth" value={props.preview.stats.maxHealth} flashing={props.flashingStats} />
+        <StatRow label="Attack" stat="attack" value={props.preview.stats.attack} flashing={props.flashingStats} />
+        <StatRow label="Magic" stat="magic" value={props.preview.stats.magic} flashing={props.flashingStats} />
+        <StatRow label="Defense" stat="defense" value={props.preview.stats.defense} flashing={props.flashingStats} />
+        <StatRow label="Resistance" stat="resistance" value={props.preview.stats.resistance} flashing={props.flashingStats} />
+        <StatRow label="Speed" stat="speed" value={props.preview.stats.speed} flashing={props.flashingStats} />
+        <StatRow label="Crit" stat="criticalChance" value={props.preview.stats.criticalChance} flashing={props.flashingStats} percent />
+        <StatRow label="Crit damage" stat="criticalDamage" value={props.preview.stats.criticalDamage} flashing={props.flashingStats} percent />
+        <StatRow label="Block" stat="blockChance" value={props.preview.stats.blockChance} flashing={props.flashingStats} percent />
       </dl>
       <div className="loadout-skills">
         <strong>Weapon skills</strong>
-        <span>{props.member.skills.length > 0
-          ? props.member.skills.map((skill) => skill.name).join(', ')
+        <span>{props.preview.skills.length > 0
+          ? props.preview.skills.map((skill) => skill.name).join(', ')
           : 'None'}</span>
       </div>
     </article>
   );
 }
 
+function StatRow(props: {
+  label: string;
+  stat: PreviewStat;
+  value: number;
+  percent?: boolean;
+  flashing: PreviewStat[];
+}) {
+  return (
+    <div className={props.flashing.includes(props.stat) ? 'stat-updated' : ''}>
+      <dt>{props.label}</dt>
+      <dd>{props.percent ? `${Math.round(props.value * 100)}%` : props.value}</dd>
+    </div>
+  );
+}
+
 function EquipmentSlot(props: {
   memberId: string;
   slot: EquipmentSlotView;
+  instanceId?: string | undefined;
   inventoryById: Map<string, EquipmentInventoryItemView>;
   selectedItem?: EquipmentInventoryItemView | undefined;
   selectedItemId?: string | undefined;
@@ -227,14 +335,15 @@ function EquipmentSlot(props: {
     id: `slot:${props.memberId}:${props.slot.slot}`,
     data: destination,
     disabled: props.loading,
+    collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
       const item = props.inventoryById.get(data.instanceId);
       return item ? canEquipItem(item, props.slot.slot) : false;
     },
   });
-  const item = props.slot.item?.instanceId
-    ? props.inventoryById.get(props.slot.item.instanceId)
+  const item = props.instanceId
+    ? props.inventoryById.get(props.instanceId)
     : undefined;
 
   function equipSelected() {
@@ -249,7 +358,7 @@ function EquipmentSlot(props: {
       `slot-${props.slot.slot}`,
       compatible ? 'compatible' : '',
       isDropTarget ? 'drop-target' : '',
-    ].filter(Boolean).join(' ')}>
+    ].filter(Boolean).join(' ')} ref={ref}>
       <span className="equipment-slot-label">{props.slot.label}</span>
       <div
         aria-label={`${props.slot.label}: ${item?.name ?? 'Empty'}`}
@@ -271,7 +380,6 @@ function EquipmentSlot(props: {
             equipSelected();
           }
         }}
-        ref={ref}
         role={compatible ? 'button' : undefined}
         tabIndex={compatible ? 0 : undefined}
       >
@@ -292,6 +400,7 @@ function EquipmentSlot(props: {
 
 function InventoryPanel(props: {
   inventory: EquipmentInventoryItemView[];
+  loadouts: DraftLoadouts;
   selectedItem?: EquipmentInventoryItemView | undefined;
   selectedItemId?: string | undefined;
   loading: boolean;
@@ -306,14 +415,18 @@ function InventoryPanel(props: {
     id: 'shared-inventory',
     data: destination,
     disabled: props.loading,
+    collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
-      return Boolean(props.inventory.find(
-        (item) => item.instanceId === data.instanceId
-      )?.equipped);
+      return Boolean(findDraftLocation(props.loadouts, data.instanceId));
     },
   });
-  const unequipped = props.inventory.filter((item) => !item.equipped);
+  const unequipped = props.inventory.filter(
+    (item) => !findDraftLocation(props.loadouts, item.instanceId)
+  );
+  const selectedLocation = props.selectedItem
+    ? findDraftLocation(props.loadouts, props.selectedItem.instanceId)
+    : undefined;
 
   return (
     <section
@@ -322,7 +435,7 @@ function InventoryPanel(props: {
     >
       <div className="inventory-heading">
         <div><p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2></div>
-        {props.selectedItem?.equipped && (
+        {selectedLocation && props.selectedItem && (
           <button
             className="unequip-button"
             disabled={props.loading}
@@ -393,17 +506,27 @@ function EquipmentTile(props: {
   );
 }
 
+function EquipmentDragPreview(props: { item: EquipmentInventoryItemView }) {
+  return (
+    <div className="equipment-tile drag-preview" aria-hidden="true">
+      <span className="equipment-glyph">{equipmentGlyph(props.item)}</span>
+    </div>
+  );
+}
+
 function ItemDetails(props: { item: EquipmentInventoryItemView }) {
   return (
     <aside className="item-details" aria-live="polite">
       <strong>{props.item.name}</strong>
       <span>{formatBonuses(props.item.bonuses)}</span>
+      <span>
+        {props.item.skills.length > 0
+          ? `Skills: ${props.item.skills.map((skill) => skill.name).join(', ')}`
+          : 'Skills: None'}
+      </span>
       <small>
         {props.item.handUsage === 2 ? 'Two-handed. ' : ''}
         Fits {props.item.allowedSlots.map(slotLabel).join(' or ')}.
-        {props.item.equipped
-          ? ` Equipped by ${props.item.equipped.memberName}.`
-          : ''}
       </small>
     </aside>
   );
@@ -429,7 +552,8 @@ function formatBonuses(bonuses: Record<string, number>): string {
   const entries = Object.entries(bonuses);
   if (entries.length === 0) return 'No stat bonuses';
   return entries.map(([name, value]) => {
-    const display = name.toLowerCase().includes('chance')
+    const normalized = name.toLowerCase();
+    const display = normalized.includes('chance') || normalized === 'criticaldamage'
       ? `${Math.round(value * 100)}%`
       : value;
     return `${humanize(name)} +${display}`;

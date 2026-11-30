@@ -16,6 +16,8 @@ export interface EquipmentStatBonuses {
   speed?: number;
   maxHealth?: number;
   blockChance?: number;
+  criticalChance?: number;
+  criticalDamage?: number;
 }
 
 export interface EquipmentDefinition {

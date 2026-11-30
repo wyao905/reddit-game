@@ -42,61 +42,49 @@ export function createStarterEquipmentProfile(): EquipmentProfile {
   };
 }
 
-export function equipItem(
+export function replaceLoadouts(
   current: EquipmentProfile,
-  memberId: string,
-  slot: EquipmentSlot,
-  instanceId: string,
+  loadouts: Record<string, InstanceLoadout>,
   memberIds: readonly string[],
   registry: EquipmentRegistry
 ): EquipmentProfile {
   assertProfile(current);
-  if (!memberIds.includes(memberId)) throw new Error('Unknown squad member.');
-  const item = current.inventory.find(
-    (candidate) => candidate.instanceId === instanceId
+  const expectedMembers = new Set(memberIds);
+  const receivedMembers = Object.keys(loadouts);
+  if (
+    receivedMembers.length !== expectedMembers.size ||
+    receivedMembers.some((memberId) => !expectedMembers.has(memberId))
+  ) {
+    throw new Error('A complete squad loadout is required.');
+  }
+
+  const profile = cloneProfile(current);
+  profile.loadouts = Object.fromEntries(
+    memberIds.map((memberId) => [memberId, { ...loadouts[memberId] }])
   );
-  if (!item) throw new Error('That equipment is not owned.');
-  const definition = registry.get(item.definitionId);
-  if (!definition.allowedSlots.includes(slot)) {
-    throw new Error(`${definition.name} cannot be equipped in ${slot}.`);
-  }
+  profile.revision += 1;
+  assertProfile(profile);
 
-  const profile = cloneProfile(current);
-  for (const loadout of Object.values(profile.loadouts)) {
-    for (const [equippedSlot, equippedId] of Object.entries(loadout)) {
-      if (equippedId === instanceId) delete loadout[equippedSlot as EquipmentSlot];
+  for (const [memberId, loadout] of Object.entries(profile.loadouts)) {
+    for (const [slot, instanceId] of Object.entries(loadout)) {
+      const item = getInstance(profile, instanceId);
+      const definition = registry.get(item.definitionId);
+      if (!definition.allowedSlots.includes(slot as EquipmentSlot)) {
+        throw new Error(`${definition.name} cannot be equipped in ${slot}.`);
+      }
+    }
+
+    const mainHandId = loadout.mainHand;
+    if (mainHandId && loadout.offHand) {
+      const mainHand = getInstance(profile, mainHandId);
+      if (registry.get(mainHand.definitionId).handUsage === 2) {
+        throw new Error(
+          `The ${memberId} loadout cannot combine a two-handed weapon and offhand.`
+        );
+      }
     }
   }
 
-  const loadout = profile.loadouts[memberId] ?? {};
-  if (slot === 'mainHand' && definition.handUsage === 2) {
-    delete loadout.offHand;
-  }
-  if (slot === 'offHand' && loadout.mainHand) {
-    const mainHand = getInstance(profile, loadout.mainHand);
-    if (registry.get(mainHand.definitionId).handUsage === 2) {
-      delete loadout.mainHand;
-    }
-  }
-  loadout[slot] = instanceId;
-  profile.loadouts[memberId] = loadout;
-  profile.revision += 1;
-  return profile;
-}
-
-export function unequipItem(
-  current: EquipmentProfile,
-  memberId: string,
-  slot: EquipmentSlot,
-  memberIds: readonly string[]
-): EquipmentProfile {
-  assertProfile(current);
-  if (!memberIds.includes(memberId)) throw new Error('Unknown squad member.');
-  const profile = cloneProfile(current);
-  const loadout = profile.loadouts[memberId] ?? {};
-  delete loadout[slot];
-  profile.loadouts[memberId] = loadout;
-  profile.revision += 1;
   return profile;
 }
 

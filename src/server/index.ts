@@ -20,9 +20,9 @@ import {
   assertProfile,
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
-  equipItem,
-  unequipItem,
+  replaceLoadouts,
   type EquipmentProfile,
+  type InstanceLoadout,
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
@@ -104,26 +104,16 @@ app.get('/api/equipment', async (_request, response) => {
 app.put('/api/equipment/loadout', async (request, response) => {
   try {
     const body = request.body as Partial<EquipmentLoadoutRequest>;
-    const slot = requireEquipmentSlot(body.slot);
-    if (!body.memberId) throw new Error('A squad member is required.');
     const memberIds = prototypeSquad.map((member) => member.id);
-    const profile = await updateEquipmentProfile(body.revision, (current) => {
-      if (body.action === 'equip') {
-        if (!body.instanceId) throw new Error('An equipment item is required.');
-        return equipItem(
-          current,
-          body.memberId!,
-          slot,
-          body.instanceId,
-          memberIds,
-          prototypeEquipmentRegistry
-        );
-      }
-      if (body.action === 'unequip') {
-        return unequipItem(current, body.memberId!, slot, memberIds);
-      }
-      throw new Error('A valid loadout action is required.');
-    });
+    const loadouts = requireCompleteLoadouts(body.members, memberIds);
+    const profile = await updateEquipmentProfile(body.revision, (current) =>
+      replaceLoadouts(
+        current,
+        loadouts,
+        memberIds,
+        prototypeEquipmentRegistry
+      )
+    );
     response.json(
       createPreparationView(profile, await loadOrCreateProgressionProfile())
     );
@@ -392,6 +382,54 @@ function requireEquipmentSlot(slot: unknown): EquipmentSlot {
     throw new Error('A valid equipment slot is required.');
   }
   return slot as EquipmentSlot;
+}
+
+function requireCompleteLoadouts(
+  value: unknown,
+  memberIds: readonly string[]
+): Record<string, InstanceLoadout> {
+  if (!Array.isArray(value) || value.length !== memberIds.length) {
+    throw new Error('A complete squad loadout is required.');
+  }
+  const allowedMembers = new Set(memberIds);
+  const loadouts: Record<string, InstanceLoadout> = {};
+
+  for (const rawMember of value) {
+    if (!rawMember || typeof rawMember !== 'object') {
+      throw new Error('A valid squad loadout is required.');
+    }
+    const member = rawMember as Record<string, unknown>;
+    const memberId = member.memberId;
+    if (
+      typeof memberId !== 'string' ||
+      !allowedMembers.has(memberId) ||
+      loadouts[memberId]
+    ) {
+      throw new Error('A valid squad member is required once per loadout.');
+    }
+    if (!Array.isArray(member.equipment)) {
+      throw new Error('Equipment entries are required for every squad member.');
+    }
+
+    const loadout: InstanceLoadout = {};
+    for (const rawEntry of member.equipment) {
+      if (!rawEntry || typeof rawEntry !== 'object') {
+        throw new Error('A valid equipment entry is required.');
+      }
+      const entry = rawEntry as Record<string, unknown>;
+      const slot = requireEquipmentSlot(entry.slot);
+      if (loadout[slot]) {
+        throw new Error('An equipment slot can only appear once.');
+      }
+      if (typeof entry.instanceId !== 'string' || !entry.instanceId) {
+        throw new Error('An equipment item is required.');
+      }
+      loadout[slot] = entry.instanceId;
+    }
+    loadouts[memberId] = loadout;
+  }
+
+  return loadouts;
 }
 
 function handleExpeditionError(

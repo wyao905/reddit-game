@@ -10,6 +10,7 @@ import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ProgressionProfile } from '../game/progression/profile.js';
 import type {
   CombatantView,
+  EquipmentPreviewStats,
   EquipmentSlotView,
   PreparationView,
 } from '../shared/api.js';
@@ -56,6 +57,9 @@ export function createPreparationView(
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       blockChance: member.blockChance,
+      baseStats: toPreviewStats(
+        prototypeSquad.find((candidate) => candidate.id === member.id)!
+      ),
       equipment: createEquipmentView(profile, member.id),
       skills: member.availableSkillIds.map((skillId) => {
         const skill = prototypeSkillRegistry.get(skillId);
@@ -82,9 +86,33 @@ export function createPreparationView(
             (entry): entry is [string, number] => entry[1] !== undefined
           )
         ),
+        skills: definition.skillIds.map((skillId) => {
+          const skill = prototypeSkillRegistry.get(skillId);
+          return {
+            id: skill.id,
+            name: skill.name,
+            description: skill.description,
+          };
+        }),
         ...(equipped ? { equipped } : {}),
       };
     }),
+  };
+}
+
+function toPreviewStats(
+  combatant: (typeof prototypeSquad)[number]
+): EquipmentPreviewStats {
+  return {
+    maxHealth: combatant.maxHealth,
+    attack: combatant.attack,
+    defense: combatant.defense,
+    magic: combatant.magic,
+    resistance: combatant.resistance,
+    speed: combatant.speed,
+    criticalChance: combatant.criticalChance,
+    criticalDamage: combatant.criticalDamage,
+    blockChance: combatant.blockChance ?? 0,
   };
 }
 

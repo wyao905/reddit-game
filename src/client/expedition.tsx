@@ -11,6 +11,7 @@ import type {
   CombatActionRequest,
   CombatantView,
   CombatSkillView,
+  EquipmentLoadoutRequest,
   EquipmentSlotView,
   ExpeditionMemberView,
   ExpeditionView,
@@ -63,7 +64,7 @@ function App() {
     }
   }
 
-  async function updateEquipment(body: object): Promise<void> {
+  async function updateEquipment(body: EquipmentLoadoutRequest): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
@@ -177,22 +178,8 @@ function App() {
         preparation={preparation}
         loading={loading}
         error={error}
-        onEquip={(memberId, slot, instanceId) =>
-          void updateEquipment({
-            action: 'equip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-            instanceId,
-          })}
+        onSave={(request) => void updateEquipment(request)}
         onStart={() => void startExpedition()}
-        onUnequip={(memberId, slot) =>
-          void updateEquipment({
-            action: 'unequip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-          })}
       />
     );
   }

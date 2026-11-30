@@ -76,6 +76,7 @@ export interface EquipmentInventoryItemView {
   allowedSlots: EquipmentSlotView['slot'][];
   handUsage?: 1 | 2;
   bonuses: Record<string, number>;
+  skills: EquipmentSkillView[];
   equipped?: {
     memberId: string;
     memberName: string;
@@ -85,8 +86,21 @@ export interface EquipmentInventoryItemView {
 
 export interface PreparationMemberView extends CombatantView {
   blockChance: number;
+  baseStats: EquipmentPreviewStats;
   equipment: EquipmentSlotView[];
   skills: EquipmentSkillView[];
+}
+
+export interface EquipmentPreviewStats {
+  maxHealth: number;
+  attack: number;
+  defense: number;
+  magic: number;
+  resistance: number;
+  speed: number;
+  criticalChance: number;
+  criticalDamage: number;
+  blockChance: number;
 }
 
 export interface PreparationView {
@@ -96,24 +110,20 @@ export interface PreparationView {
   inventory: EquipmentInventoryItemView[];
 }
 
-export interface EquipEquipmentRequest {
-  action: 'equip';
-  revision: number;
-  memberId: string;
+export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;
 }
 
-export interface UnequipEquipmentRequest {
-  action: 'unequip';
-  revision: number;
+export interface EquipmentMemberLoadoutRequest {
   memberId: string;
-  slot: EquipmentSlotView['slot'];
+  equipment: EquipmentLoadoutEntryRequest[];
 }
 
-export type EquipmentLoadoutRequest =
-  | EquipEquipmentRequest
-  | UnequipEquipmentRequest;
+export interface EquipmentLoadoutRequest {
+  revision: number;
+  members: EquipmentMemberLoadoutRequest[];
+}
 
 export interface TurnCombatantView extends CombatantView {
   health: number;

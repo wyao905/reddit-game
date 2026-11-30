@@ -19,7 +19,9 @@ describe('createPreparationView', () => {
     expect(view.revision).toBe(0);
     expect(view.supplies).toBe(240);
     expect(mara).toMatchObject({ attack: 12, defense: 11 });
+    expect(mara?.baseStats).toMatchObject({ attack: 10, defense: 9 });
     expect(mara?.skills.map((skill) => skill.id)).toEqual(['stab', 'taunt']);
+    expect(sword?.skills.map((skill) => skill.id)).toEqual(['stab']);
     expect(sword?.equipped).toEqual({
       memberId: 'mara',
       memberName: 'Mara',

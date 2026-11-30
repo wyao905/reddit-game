@@ -3,8 +3,7 @@ import { prototypeEquipmentRegistry } from './registry.js';
 import {
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
-  equipItem,
-  unequipItem,
+  replaceLoadouts,
 } from './profile.js';
 
 const members = ['mara', 'oren', 'tavi'];
@@ -19,52 +18,76 @@ describe('equipment profile', () => {
     });
   });
 
-  it('moves one item instance between squad members without duplicating it', () => {
-    const profile = equipItem(
+  it('replaces the complete squad loadout with one revision', () => {
+    const profile = replaceLoadouts(
       createStarterEquipmentProfile(),
-      'oren',
-      'mainHand',
-      'starter-short-sword',
+      {
+        mara: { mainHand: 'starter-longsword' },
+        oren: { mainHand: 'starter-short-sword', offHand: 'starter-shield' },
+        tavi: { mainHand: 'starter-sceptre', offHand: 'starter-talisman' },
+      },
       members,
       prototypeEquipmentRegistry
     );
-    expect(profile.loadouts.mara?.mainHand).toBeUndefined();
-    expect(profile.loadouts.oren?.mainHand).toBe('starter-short-sword');
+    expect(profile.revision).toBe(1);
     expect(profile.inventory).toHaveLength(5);
+    expect(profile.loadouts.mara).toEqual({ mainHand: 'starter-longsword' });
+    expect(profile.loadouts.oren).toEqual({
+      mainHand: 'starter-short-sword',
+      offHand: 'starter-shield',
+    });
   });
 
-  it('clears hand conflicts in both directions', () => {
-    let profile = equipItem(
-      createStarterEquipmentProfile(),
-      'mara',
-      'mainHand',
-      'starter-longsword',
+  it('rejects incomplete, duplicated, and conflicting squad loadouts', () => {
+    const starter = createStarterEquipmentProfile();
+    expect(() => replaceLoadouts(
+      starter,
+      { mara: {}, oren: {} },
       members,
       prototypeEquipmentRegistry
-    );
-    expect(profile.loadouts.mara?.offHand).toBeUndefined();
-    profile = equipItem(
-      profile,
-      'mara',
-      'offHand',
-      'starter-shield',
+    )).toThrow('complete squad loadout');
+    expect(() => replaceLoadouts(
+      starter,
+      {
+        mara: { mainHand: 'starter-short-sword' },
+        oren: { mainHand: 'starter-short-sword' },
+        tavi: {},
+      },
       members,
       prototypeEquipmentRegistry
-    );
-    expect(profile.loadouts.mara?.mainHand).toBeUndefined();
-    expect(profile.loadouts.mara?.offHand).toBe('starter-shield');
-  });
-
-  it('unequips without deleting ownership', () => {
-    const profile = unequipItem(
-      createStarterEquipmentProfile(),
-      'mara',
-      'mainHand',
-      members
-    );
-    expect(profile.loadouts.mara?.mainHand).toBeUndefined();
-    expect(
-      profile.inventory.some((item) => item.instanceId === 'starter-short-sword')
-    ).toBe(true);
+    )).toThrow('cannot be equipped twice');
+    expect(() => replaceLoadouts(
+      starter,
+      {
+        mara: {
+          mainHand: 'starter-longsword',
+          offHand: 'starter-shield',
+        },
+        oren: {},
+        tavi: {},
+      },
+      members,
+      prototypeEquipmentRegistry
+    )).toThrow('two-handed weapon and offhand');
+    expect(() => replaceLoadouts(
+      starter,
+      {
+        mara: { offHand: 'starter-longsword' },
+        oren: {},
+        tavi: {},
+      },
+      members,
+      prototypeEquipmentRegistry
+    )).toThrow('cannot be equipped in offHand');
+    expect(() => replaceLoadouts(
+      starter,
+      {
+        mara: { mainHand: 'not-owned' },
+        oren: {},
+        tavi: {},
+      },
+      members,
+      prototypeEquipmentRegistry
+    )).toThrow('not owned');
   });
 });
