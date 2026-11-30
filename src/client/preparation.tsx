@@ -15,6 +15,7 @@ import copperLongswordIcon from './assets/equipment/copper-longsword.png';
 import copperShortSwordIcon from './assets/equipment/copper-short-sword.png';
 import woodenSceptreIcon from './assets/equipment/wooden-sceptre.png';
 import woodenShieldIcon from './assets/equipment/wooden-shield.png';
+import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
 import type {
   EquipmentInventoryItemView,
   EquipmentLoadoutRequest,
@@ -382,11 +383,12 @@ function MemberLoadout(props: {
     <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
       <h2>{props.member.name}</h2>
       <div className="equipment-figure" aria-label={`${props.member.name} equipment`}>
-        <div className="member-silhouette" aria-hidden="true">
-          <span className="silhouette-head" />
-          <span className="silhouette-body" />
-          <span className="silhouette-legs" />
-        </div>
+        <img
+          alt=""
+          aria-hidden="true"
+          className="member-silhouette"
+          src={squadEquipmentOutline}
+        />
         {props.member.equipment.map((slot) => (
           <EquipmentSlot
             instanceId={props.loadout[slot.slot]}

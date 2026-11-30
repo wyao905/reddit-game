@@ -131,19 +131,15 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .loadout-stats { grid-template-columns: repeat(2, 1fr); }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }
-.equipment-figure { position: relative; height: 310px; margin: 10px 0 16px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
-.member-silhouette { position: absolute; inset: 42px 50% auto auto; width: 96px; height: 232px; transform: translateX(50%); opacity: 0.34; }
-.member-silhouette span { position: absolute; display: block; border: 2px solid #91a49d; background: #293735; }
-.silhouette-head { top: 0; left: 31px; width: 34px; height: 34px; border-radius: 50%; }
-.silhouette-body { top: 40px; left: 17px; width: 62px; height: 94px; border-radius: 38% 38% 20% 20%; }
-.silhouette-legs { top: 129px; left: 25px; width: 46px; height: 98px; border-radius: 0 0 18px 18px; clip-path: polygon(0 0, 100% 0, 100% 100%, 58% 100%, 50% 40%, 42% 100%, 0 100%); }
+.equipment-figure { position: relative; height: 320px; margin: 10px 0 16px; overflow: hidden; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
+.member-silhouette { position: absolute; top: 28px; left: 50%; width: 132px; height: 264px; object-fit: contain; image-rendering: pixelated; pointer-events: none; transform: translateX(-50%); }
 .equipment-slot-wrap { position: absolute; z-index: 2; display: grid; justify-items: center; gap: 3px; width: 60px; }
 .slot-head { top: 4px; left: 50%; transform: translateX(-50%); }
-.slot-chest { top: 96px; left: 50%; transform: translateX(-50%); }
-.slot-leggings { top: 194px; left: 50%; transform: translateX(-50%); }
-.slot-mainHand { top: 112px; left: 0; }
-.slot-secondary { top: 112px; right: 0; }
-.slot-accessory { top: 16px; right: 0; }
+.slot-chest { top: 100px; left: 50%; transform: translateX(-50%); }
+.slot-leggings { top: 196px; left: 50%; transform: translateX(-50%); }
+.slot-mainHand { top: 116px; left: calc(50% - 108px); }
+.slot-secondary { top: 116px; left: calc(50% + 48px); }
+.slot-accessory { top: 20px; left: calc(50% + 62px); }
 .equipment-slot-label { max-width: 60px; overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .equipment-slot { display: grid; width: var(--equipment-slot-size); height: var(--equipment-slot-size); place-items: center; border: 1px dashed #596762; border-radius: 9px; background: rgba(13, 20, 20, 0.9); transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease; }
 .empty-slot { color: #66756f; font-size: 1.4rem; }
