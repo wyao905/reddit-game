@@ -134,9 +134,9 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .equipment-figure { position: relative; height: 320px; margin: 10px 0 16px; overflow: hidden; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
 .member-silhouette { position: absolute; top: 28px; left: 50%; width: 132px; height: 264px; object-fit: contain; image-rendering: pixelated; pointer-events: none; transform: translateX(-50%); }
 .equipment-slot-wrap { position: absolute; z-index: 2; display: grid; justify-items: center; gap: 3px; width: 60px; }
-.slot-head { top: 4px; left: 50%; transform: translateX(-50%); }
-.slot-chest { top: 100px; left: 50%; transform: translateX(-50%); }
-.slot-leggings { top: 196px; left: 50%; transform: translateX(-50%); }
+.slot-head { top: 48px; left: 50%; transform: translateX(-50%); }
+.slot-chest { top: 128px; left: 50%; transform: translateX(-50%); }
+.slot-leggings { top: 208px; left: 50%; transform: translateX(-50%); }
 .slot-mainHand { top: 116px; left: calc(50% - 108px); }
 .slot-secondary { top: 116px; left: calc(50% + 48px); }
 .slot-accessory { top: 20px; left: calc(50% + 62px); }
