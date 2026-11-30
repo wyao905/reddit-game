@@ -11,18 +11,19 @@ import { randomInt } from 'node:crypto';
 import {
   advanceExpedition,
   createPrototypeExpeditionSession,
+  migrateExpeditionSession,
   resolveExpeditionEncounter,
   type ExpeditionSession,
 } from '../game/expedition/session.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import {
-  assertProfile,
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
-  equipItem,
-  unequipItem,
+  migrateEquipmentProfile,
+  replaceLoadouts,
   type EquipmentProfile,
+  type InstanceLoadout,
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
@@ -104,26 +105,16 @@ app.get('/api/equipment', async (_request, response) => {
 app.put('/api/equipment/loadout', async (request, response) => {
   try {
     const body = request.body as Partial<EquipmentLoadoutRequest>;
-    const slot = requireEquipmentSlot(body.slot);
-    if (!body.memberId) throw new Error('A squad member is required.');
     const memberIds = prototypeSquad.map((member) => member.id);
-    const profile = await updateEquipmentProfile(body.revision, (current) => {
-      if (body.action === 'equip') {
-        if (!body.instanceId) throw new Error('An equipment item is required.');
-        return equipItem(
-          current,
-          body.memberId!,
-          slot,
-          body.instanceId,
-          memberIds,
-          prototypeEquipmentRegistry
-        );
-      }
-      if (body.action === 'unequip') {
-        return unequipItem(current, body.memberId!, slot, memberIds);
-      }
-      throw new Error('A valid loadout action is required.');
-    });
+    const loadouts = requireCompleteLoadouts(body.members, memberIds);
+    const profile = await updateEquipmentProfile(body.revision, (current) =>
+      replaceLoadouts(
+        current,
+        loadouts,
+        memberIds,
+        prototypeEquipmentRegistry
+      )
+    );
     response.json(
       createPreparationView(profile, await loadOrCreateProgressionProfile())
     );
@@ -183,7 +174,7 @@ app.post('/internal/menu/post-create', async (_request, response) => {
 
 async function loadExpedition(): Promise<ExpeditionSession | undefined> {
   const stored = await redis.get(expeditionKey());
-  return stored ? (JSON.parse(stored) as ExpeditionSession) : undefined;
+  return stored ? migrateExpeditionSession(JSON.parse(stored)) : undefined;
 }
 
 async function saveExpedition(session: ExpeditionSession): Promise<void> {
@@ -224,7 +215,7 @@ async function updateEquipmentProfile(
       throw new Error('Equipment changed. Refresh and try again.');
     }
     if (storedExpedition) {
-      const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+      const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
       if (expedition.phase !== 'complete') {
         throw new Error('Equipment cannot change during an expedition.');
       }
@@ -249,9 +240,7 @@ async function updateEquipmentProfile(
 }
 
 function parseEquipmentProfile(stored: string): EquipmentProfile {
-  const profile = JSON.parse(stored) as EquipmentProfile;
-  assertProfile(profile);
-  return profile;
+  return migrateEquipmentProfile(JSON.parse(stored));
 }
 
 async function loadOrCreateProgressionProfile(): Promise<ProgressionProfile> {
@@ -287,7 +276,7 @@ async function advanceExpeditionAndGrantRewards(
     ]);
     if (!storedExpedition) throw new Error('Start an expedition first.');
     if (!storedProgression) throw new Error('Progression profile is missing.');
-    const expedition = JSON.parse(storedExpedition) as ExpeditionSession;
+    const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
     if (position !== expedition.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
@@ -338,7 +327,7 @@ async function updateExpedition(
   try {
     const stored = await redis.get(key);
     if (!stored) throw new Error('Start an expedition first.');
-    const session = JSON.parse(stored) as ExpeditionSession;
+    const session = migrateExpeditionSession(JSON.parse(stored));
     if (position !== session.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
@@ -380,7 +369,7 @@ function progressionProfileKey(): string {
 
 const equipmentSlots = new Set<EquipmentSlot>([
   'mainHand',
-  'offHand',
+  'secondary',
   'head',
   'chest',
   'leggings',
@@ -392,6 +381,54 @@ function requireEquipmentSlot(slot: unknown): EquipmentSlot {
     throw new Error('A valid equipment slot is required.');
   }
   return slot as EquipmentSlot;
+}
+
+function requireCompleteLoadouts(
+  value: unknown,
+  memberIds: readonly string[]
+): Record<string, InstanceLoadout> {
+  if (!Array.isArray(value) || value.length !== memberIds.length) {
+    throw new Error('A complete squad loadout is required.');
+  }
+  const allowedMembers = new Set(memberIds);
+  const loadouts: Record<string, InstanceLoadout> = {};
+
+  for (const rawMember of value) {
+    if (!rawMember || typeof rawMember !== 'object') {
+      throw new Error('A valid squad loadout is required.');
+    }
+    const member = rawMember as Record<string, unknown>;
+    const memberId = member.memberId;
+    if (
+      typeof memberId !== 'string' ||
+      !allowedMembers.has(memberId) ||
+      loadouts[memberId]
+    ) {
+      throw new Error('A valid squad member is required once per loadout.');
+    }
+    if (!Array.isArray(member.equipment)) {
+      throw new Error('Equipment entries are required for every squad member.');
+    }
+
+    const loadout: InstanceLoadout = {};
+    for (const rawEntry of member.equipment) {
+      if (!rawEntry || typeof rawEntry !== 'object') {
+        throw new Error('A valid equipment entry is required.');
+      }
+      const entry = rawEntry as Record<string, unknown>;
+      const slot = requireEquipmentSlot(entry.slot);
+      if (loadout[slot]) {
+        throw new Error('An equipment slot can only appear once.');
+      }
+      if (typeof entry.instanceId !== 'string' || !entry.instanceId) {
+        throw new Error('An equipment item is required.');
+      }
+      loadout[slot] = entry.instanceId;
+    }
+    loadouts[memberId] = loadout;
+  }
+
+  return loadouts;
 }
 
 function handleExpeditionError(

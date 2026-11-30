@@ -4,6 +4,7 @@ export const prototypeEquipment: EquipmentDefinition[] = [
   {
     id: 'copper-short-sword',
     name: 'Copper Short Sword',
+    description: 'A bright, dependable blade for explorers taking their first steps beyond the frontier.',
     allowedSlots: ['mainHand'],
     handUsage: 1,
     bonuses: { attack: 2 },
@@ -12,7 +13,8 @@ export const prototypeEquipment: EquipmentDefinition[] = [
   {
     id: 'wooden-shield',
     name: 'Wooden Shield',
-    allowedSlots: ['offHand'],
+    description: 'Honey-colored planks and a copper rim turn aside danger with cheerful resolve.',
+    allowedSlots: ['secondary'],
     handUsage: 1,
     bonuses: { defense: 2, blockChance: 0.05 },
     skillIds: ['taunt'],
@@ -20,6 +22,7 @@ export const prototypeEquipment: EquipmentDefinition[] = [
   {
     id: 'wooden-sceptre',
     name: 'Wooden Sceptre',
+    description: 'A mint crystal hums softly at its tip, eager to mend the hurts of the road.',
     allowedSlots: ['mainHand'],
     handUsage: 1,
     bonuses: { magic: 2 },
@@ -28,7 +31,8 @@ export const prototypeEquipment: EquipmentDefinition[] = [
   {
     id: 'bone-talisman',
     name: 'Bone Talisman',
-    allowedSlots: ['offHand'],
+    description: 'A polished fang and colorful charms carrying the quiet luck of old trail songs.',
+    allowedSlots: ['secondary'],
     handUsage: 1,
     bonuses: { magic: 2 },
     skillIds: [],
@@ -36,6 +40,7 @@ export const prototypeEquipment: EquipmentDefinition[] = [
   {
     id: 'copper-longsword',
     name: 'Copper Longsword',
+    description: 'A heroic two-handed blade whose warm gleam promises adventures still to come.',
     allowedSlots: ['mainHand'],
     handUsage: 2,
     bonuses: { attack: 4 },

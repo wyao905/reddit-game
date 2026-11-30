@@ -1,6 +1,6 @@
 export type EquipmentSlot =
   | 'mainHand'
-  | 'offHand'
+  | 'secondary'
   | 'head'
   | 'chest'
   | 'leggings'
@@ -16,11 +16,14 @@ export interface EquipmentStatBonuses {
   speed?: number;
   maxHealth?: number;
   blockChance?: number;
+  criticalChance?: number;
+  criticalDamage?: number;
 }
 
 export interface EquipmentDefinition {
   id: string;
   name: string;
+  description: string;
   allowedSlots: EquipmentSlot[];
   handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;
