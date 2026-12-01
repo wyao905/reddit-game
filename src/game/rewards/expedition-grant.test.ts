@@ -5,7 +5,7 @@ import { createProgressionProfile } from '../progression/profile.js';
 import { grantExpeditionRewards } from './expedition-grant.js';
 
 describe('grantExpeditionRewards', () => {
-  it('marks a completed expedition and applies its supplies once', () => {
+  it('marks a completed expedition and applies its Crowns once', () => {
     const expedition = createPrototypeExpeditionSession(
       1,
       prototypeEventRegistry
@@ -24,25 +24,25 @@ describe('grantExpeditionRewards', () => {
 
     expect(first.granted).toBe(true);
     expect(first.expedition.rewardsGranted).toBe(true);
-    expect(first.progression.resources.supplies).toBe(100);
+    expect(first.progression.resources.crowns).toBe(100);
     expect(second.granted).toBe(false);
-    expect(second.progression.resources.supplies).toBe(100);
+    expect(second.progression.resources.crowns).toBe(100);
   });
 
-  it('applies reduced failure supplies', () => {
+  it('applies reduced failure Crowns', () => {
     const expedition = createPrototypeExpeditionSession(
       1,
       prototypeEventRegistry
     );
     expedition.phase = 'complete';
     expedition.status = 'failure';
-    expedition.bonusSupplies = 25;
+    expedition.bonusCrowns = 25;
 
     const result = grantExpeditionRewards(
       expedition,
       createProgressionProfile()
     );
 
-    expect(result.progression.resources.supplies).toBe(20);
+    expect(result.progression.resources.crowns).toBe(20);
   });
 });

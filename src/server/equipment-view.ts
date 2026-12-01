@@ -53,7 +53,8 @@ export function createPreparationView(
 
   return {
     revision: profile.revision,
-    supplies: progression.resources.supplies,
+    crowns: progression.resources.crowns,
+    squadLevel: progression.squadLevel,
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       blockChance: member.blockChance,
@@ -78,6 +79,9 @@ export function createPreparationView(
         definitionId: definition.id,
         name: definition.name,
         description: definition.description,
+        rarity: definition.rarity,
+        itemLevel: definition.itemLevel,
+        themeTags: [...definition.themeTags],
         allowedSlots: [...definition.allowedSlots],
         ...(definition.handUsage === undefined
           ? {}

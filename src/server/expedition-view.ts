@@ -57,7 +57,7 @@ function createStage(session: ExpeditionSession): ExpeditionStageView {
     const rewards = getExpeditionRewards(session);
     return {
       kind: 'complete',
-      supplies: rewards.supplies,
+      crowns: rewards.crowns,
       rareRewards: rewards.rare,
     };
   }

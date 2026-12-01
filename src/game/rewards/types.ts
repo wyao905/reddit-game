@@ -5,7 +5,7 @@ export type RewardGrant =
 
 export interface ResourceRewardGrant {
   type: 'resource';
-  resourceId: 'supplies';
+  resourceId: 'crowns';
   amount: number;
 }
 

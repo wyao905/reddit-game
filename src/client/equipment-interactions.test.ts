@@ -30,6 +30,7 @@ describe('equipment draft interactions', () => {
   it('only accepts slots supported by the equipment definition', () => {
     expect(canEquipItem(sword, 'mainHand')).toBe(true);
     expect(canEquipItem(sword, 'secondary')).toBe(false);
+    expect(canEquipItem({ ...sword, itemLevel: 4 }, 'mainHand', 1)).toBe(false);
   });
 
   it('moves equipment locally between members without changing the source', () => {
@@ -117,6 +118,9 @@ function item(
     definitionId: instanceId,
     name: instanceId,
     description: `${instanceId} description`,
+    rarity: 'common',
+    itemLevel: 1,
+    themeTags: ['frontier'],
     allowedSlots,
     bonuses,
     handUsage,

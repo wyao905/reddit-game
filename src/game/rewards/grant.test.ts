@@ -3,16 +3,16 @@ import { createProgressionProfile } from '../progression/profile.js';
 import { applyRewardGrants } from './grant.js';
 
 describe('applyRewardGrants', () => {
-  it('adds supplies and increments the profile revision', () => {
+  it('adds Crowns and increments the profile revision', () => {
     const current = createProgressionProfile();
     const updated = applyRewardGrants(
       { progression: current },
-      [{ type: 'resource', resourceId: 'supplies', amount: 100 }]
+      [{ type: 'resource', resourceId: 'crowns', amount: 100 }]
     );
 
-    expect(updated.progression.resources.supplies).toBe(100);
+    expect(updated.progression.resources.crowns).toBe(100);
     expect(updated.progression.revision).toBe(1);
-    expect(current.resources.supplies).toBe(0);
+    expect(current.resources.crowns).toBe(0);
   });
 
   it('rejects reward types whose ownership model is not implemented', () => {
@@ -28,7 +28,7 @@ describe('applyRewardGrants', () => {
     expect(() =>
       applyRewardGrants(
         { progression: createProgressionProfile() },
-        [{ type: 'resource', resourceId: 'supplies', amount: 0 }]
+        [{ type: 'resource', resourceId: 'crowns', amount: 0 }]
       )
     ).toThrow('Resource reward amount must be a positive integer.');
   });

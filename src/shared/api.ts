@@ -74,6 +74,9 @@ export interface EquipmentInventoryItemView {
   definitionId: string;
   name: string;
   description: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+  itemLevel: number;
+  themeTags: string[];
   allowedSlots: EquipmentSlotView['slot'][];
   handUsage?: 1 | 2;
   bonuses: Record<string, number>;
@@ -106,7 +109,8 @@ export interface EquipmentPreviewStats {
 
 export interface PreparationView {
   revision: number;
-  supplies: number;
+  crowns: number;
+  squadLevel: number;
   members: PreparationMemberView[];
   inventory: EquipmentInventoryItemView[];
 }
@@ -154,7 +158,7 @@ export interface SkillRequest {
 export type CombatActionRequest = BasicAttackRequest | SkillRequest;
 
 export interface CombatSkillView extends EquipmentSkillView {
-  iconKey: 'dagger' | 'slash' | 'heal' | 'shield';
+  iconKey: 'dagger' | 'slash' | 'heal' | 'shield' | 'spark';
   cooldownRemaining: number;
   targeting: {
     side: 'enemy' | 'ally' | 'self';
@@ -193,7 +197,7 @@ export type ExpeditionStageView =
     }
   | {
       kind: 'complete';
-      supplies: number;
+      crowns: number;
       rareRewards: string[];
     };
 

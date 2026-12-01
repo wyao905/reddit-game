@@ -33,7 +33,7 @@ describe('event models', () => {
       damageState
     );
 
-    expect(rewardState.bonusSupplies).toBe(25);
+    expect(rewardState.bonusCrowns).toBe(25);
     expect(damageState.squadHealth).toEqual({ mara: 48, oren: 32, tavi: 36 });
   });
 
@@ -55,7 +55,7 @@ function eventState(
   return {
     squad: prototypeSquad,
     squadHealth: { ...health },
-    bonusSupplies: 0,
+    bonusCrowns: 0,
     rareRewards: [],
   };
 }

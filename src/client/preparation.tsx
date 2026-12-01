@@ -10,11 +10,6 @@ import {
   PointerSensor,
 } from '@dnd-kit/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import boneTalismanIcon from './assets/equipment/bone-talisman.png';
-import copperLongswordIcon from './assets/equipment/copper-longsword.png';
-import copperShortSwordIcon from './assets/equipment/copper-short-sword.png';
-import woodenSceptreIcon from './assets/equipment/wooden-sceptre.png';
-import woodenShieldIcon from './assets/equipment/wooden-shield.png';
 import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
 import type {
   EquipmentInventoryItemView,
@@ -66,13 +61,10 @@ type SelectEquipment = (
 
 const inventoryCapacity = 60;
 
-const equipmentIcons: Record<string, string> = {
-  'bone-talisman': boneTalismanIcon,
-  'copper-longsword': copperLongswordIcon,
-  'copper-short-sword': copperShortSwordIcon,
-  'wooden-sceptre': woodenSceptreIcon,
-  'wooden-shield': woodenShieldIcon,
-};
+const equipmentIcons = import.meta.glob<string>(
+  './assets/equipment/*.png',
+  { eager: true, import: 'default' }
+);
 
 const equipmentPointerSensor = PointerSensor.configure({
   activationConstraints: [
@@ -298,7 +290,9 @@ export function PreparationScreen(props: {
             <h1>Veiled Frontier</h1>
           </div>
           <div className="preparation-header-actions">
-            <strong>{props.preparation.supplies} supplies</strong>
+            <strong>
+              {props.preparation.crowns} Crowns · Squad Lv. {props.preparation.squadLevel}
+            </strong>
             <button
               className="save-loadout-button"
               disabled={props.loading || !dirty}
@@ -342,6 +336,7 @@ export function PreparationScreen(props: {
               loadout={draft[member.id] ?? {}}
               loading={props.loading}
               member={member}
+              squadLevel={props.preparation.squadLevel}
               onMove={moveItem}
               onDismissTooltip={() => setTooltip(undefined)}
               onInspect={showTooltip}
@@ -378,7 +373,7 @@ export function PreparationScreen(props: {
       </DragOverlay>
       {carrying && selectedItem && (
         <div
-          className="equipment-tile carried-equipment"
+          className={`equipment-tile rarity-${selectedItem.rarity} carried-equipment`}
           style={{
             left: carryPointer.x - carryPointer.offsetX,
             top: carryPointer.y - carryPointer.offsetY,
@@ -402,6 +397,7 @@ export function PreparationScreen(props: {
 function MemberLoadout(props: {
   activeOnMobile: boolean;
   member: PreparationMemberView;
+  squadLevel: number;
   loadout: DraftLoadouts[string];
   preview: MemberEquipmentPreview;
   flashingStats: PreviewStat[];
@@ -435,6 +431,7 @@ function MemberLoadout(props: {
             key={slot.slot}
             loading={props.loading}
             memberId={props.member.id}
+            squadLevel={props.squadLevel}
             onMove={props.onMove}
             onDismissTooltip={props.onDismissTooltip}
             onInspect={props.onInspect}
@@ -483,6 +480,7 @@ function StatRow(props: {
 
 function EquipmentSlot(props: {
   memberId: string;
+  squadLevel: number;
   slot: EquipmentSlotView;
   instanceId?: string | undefined;
   inventoryById: Map<string, EquipmentInventoryItemView>;
@@ -504,7 +502,7 @@ function EquipmentSlot(props: {
     slot: props.slot.slot,
   };
   const compatible = props.selectedItem
-    ? canEquipItem(props.selectedItem, props.slot.slot)
+    ? canEquipItem(props.selectedItem, props.slot.slot, props.squadLevel)
     : false;
   const { isDropTarget, ref } = useDroppable({
     id: `slot:${props.memberId}:${props.slot.slot}`,
@@ -514,7 +512,9 @@ function EquipmentSlot(props: {
     accept: (source) => {
       const data = source.data as EquipmentDragData;
       const item = props.inventoryById.get(data.instanceId);
-      return item ? canEquipItem(item, props.slot.slot) : false;
+      return item
+        ? canEquipItem(item, props.slot.slot, props.squadLevel)
+        : false;
     },
   });
   const item = props.instanceId
@@ -691,6 +691,7 @@ function EquipmentTile(props: {
       aria-pressed={props.selected}
       className={[
         'equipment-tile',
+        `rarity-${props.item.rarity}`,
         props.selected ? 'selected' : '',
         isDragging ? 'dragging' : '',
       ].filter(Boolean).join(' ')}
@@ -759,14 +760,19 @@ function EquipmentTile(props: {
 
 function EquipmentDragPreview(props: { item: EquipmentInventoryItemView }) {
   return (
-    <div className="equipment-tile drag-preview" aria-hidden="true">
+    <div
+      className={`equipment-tile rarity-${props.item.rarity} drag-preview`}
+      aria-hidden="true"
+    >
       <EquipmentIcon item={props.item} />
     </div>
   );
 }
 
 function EquipmentIcon(props: { item: EquipmentInventoryItemView }) {
-  const icon = equipmentIcons[props.item.definitionId];
+  const icon = equipmentIcons[
+    `./assets/equipment/${props.item.definitionId}.png`
+  ];
   return icon ? (
     <img
       alt=""
@@ -792,6 +798,9 @@ function ItemTooltip(props: {
       style={{ left: props.x, top: props.y }}
     >
       <strong>{props.item.name}</strong>
+      <span className={`rarity-label rarity-${props.item.rarity}`}>
+        {humanize(props.item.rarity)} · Item level {props.item.itemLevel}
+      </span>
       <span>{props.item.description}</span>
       <span>{formatBonuses(props.item.bonuses)}</span>
       <span>

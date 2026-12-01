@@ -5,19 +5,25 @@ import {
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
   EQUIPMENT_INVENTORY_CAPACITY,
+  highestEquippedItemLevel,
   migrateEquipmentProfile,
   replaceLoadouts,
+  type EquipmentProfile,
 } from './profile.js';
 
 const members = ['mara', 'oren', 'tavi'];
 
 describe('equipment profile', () => {
-  it('creates instance-based starter ownership and definition snapshots', () => {
+  it('creates the approved unequipped starter kit', () => {
     const profile = createStarterEquipmentProfile();
-    expect(profile.inventory).toHaveLength(5);
-    expect(createDefinitionLoadoutSnapshot(profile).mara).toEqual({
-      mainHand: 'copper-short-sword',
-      secondary: 'wooden-shield',
+    expect(profile.inventory.map((item) => item.definitionId)).toEqual([
+      'wooden-short-sword',
+      'wooden-short-sword',
+      'cask-lid-buckler',
+      'gnarled-branch',
+    ]);
+    expect(createDefinitionLoadoutSnapshot(profile)).toEqual({
+      mara: {}, tavi: {}, oren: {},
     });
   });
 
@@ -25,113 +31,138 @@ describe('equipment profile', () => {
     const profile = replaceLoadouts(
       createStarterEquipmentProfile(),
       {
-        mara: { mainHand: 'starter-longsword' },
-        oren: { mainHand: 'starter-short-sword', secondary: 'starter-shield' },
-        tavi: { mainHand: 'starter-sceptre', secondary: 'starter-talisman' },
+        mara: { mainHand: 'starter-short-sword-1' },
+        oren: {
+          mainHand: 'starter-short-sword-2',
+          secondary: 'starter-cask-lid-buckler',
+        },
+        tavi: { mainHand: 'starter-gnarled-branch' },
       },
       members,
-      prototypeEquipmentRegistry
+      prototypeEquipmentRegistry,
+      1
     );
     expect(profile.revision).toBe(1);
-    expect(profile.inventory).toHaveLength(5);
-    expect(profile.loadouts.mara).toEqual({ mainHand: 'starter-longsword' });
+    expect(profile.inventory).toHaveLength(4);
     expect(profile.loadouts.oren).toEqual({
-      mainHand: 'starter-short-sword',
-      secondary: 'starter-shield',
+      mainHand: 'starter-short-sword-2',
+      secondary: 'starter-cask-lid-buckler',
     });
   });
 
-  it('rejects incomplete, duplicated, and conflicting squad loadouts', () => {
-    const starter = createStarterEquipmentProfile();
+  it('rejects invalid or over-level loadouts', () => {
+    const starter = withLongsword(createStarterEquipmentProfile());
     expect(() => replaceLoadouts(
-      starter,
-      { mara: {}, oren: {} },
-      members,
-      prototypeEquipmentRegistry
+      starter, { mara: {}, oren: {} }, members, prototypeEquipmentRegistry, 4
     )).toThrow('complete squad loadout');
     expect(() => replaceLoadouts(
       starter,
       {
-        mara: { mainHand: 'starter-short-sword' },
-        oren: { mainHand: 'starter-short-sword' },
+        mara: { mainHand: 'starter-short-sword-1' },
+        oren: { mainHand: 'starter-short-sword-1' },
         tavi: {},
       },
       members,
-      prototypeEquipmentRegistry
+      prototypeEquipmentRegistry,
+      4
     )).toThrow('cannot be equipped twice');
     expect(() => replaceLoadouts(
       starter,
       {
         mara: {
-          mainHand: 'starter-longsword',
-          secondary: 'starter-shield',
+          mainHand: 'test-longsword',
+          secondary: 'starter-cask-lid-buckler',
         },
-        oren: {},
-        tavi: {},
+        oren: {}, tavi: {},
       },
       members,
-      prototypeEquipmentRegistry
+      prototypeEquipmentRegistry,
+      4
     )).toThrow('two-handed weapon and secondary equipment');
     expect(() => replaceLoadouts(
       starter,
-      {
-        mara: { secondary: 'starter-longsword' },
-        oren: {},
-        tavi: {},
-      },
+      { mara: { secondary: 'test-longsword' }, oren: {}, tavi: {} },
       members,
-      prototypeEquipmentRegistry
+      prototypeEquipmentRegistry,
+      4
     )).toThrow('cannot be equipped in secondary');
     expect(() => replaceLoadouts(
       starter,
-      {
-        mara: { mainHand: 'not-owned' },
-        oren: {},
-        tavi: {},
-      },
+      { mara: { mainHand: 'not-owned' }, oren: {}, tavi: {} },
       members,
-      prototypeEquipmentRegistry
+      prototypeEquipmentRegistry,
+      4
     )).toThrow('not owned');
+    expect(() => replaceLoadouts(
+      starter,
+      { mara: { mainHand: 'test-longsword' }, oren: {}, tavi: {} },
+      members,
+      prototypeEquipmentRegistry,
+      1
+    )).toThrow('requires squad level 4');
   });
 
   it('enforces 60 unequipped inventory slots without counting equipped items', () => {
-    const atCapacity = {
-      schemaVersion: 2,
+    const atCapacity: EquipmentProfile = {
+      schemaVersion: 3,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY + 1 },
         (_, index) => ({
           instanceId: `item-${index}`,
-          definitionId: 'copper-short-sword',
+          definitionId: 'wooden-short-sword',
         })
       ),
       loadouts: { mara: { mainHand: 'item-0' } },
     };
-
     expect(() => assertProfile(atCapacity)).not.toThrow();
-    expect(() => assertProfile({
-      ...atCapacity,
-      loadouts: { mara: {} },
-    })).toThrow('cannot exceed 60 unequipped items');
+    expect(() => assertProfile({ ...atCapacity, loadouts: { mara: {} } }))
+      .toThrow('cannot exceed 60 unequipped items');
   });
 
-  it('migrates legacy off-hand profile data to the secondary slot', () => {
-    const legacy = createStarterEquipmentProfile() as unknown as {
-      schemaVersion: number;
-      loadouts: Record<string, Record<string, string>>;
-    };
-    legacy.schemaVersion = 1;
-    legacy.loadouts.mara = {
-      mainHand: 'starter-short-sword',
-      offHand: 'starter-shield',
-    };
-
-    const migrated = migrateEquipmentProfile(legacy);
-    expect(migrated.schemaVersion).toBe(2);
-    expect(migrated.loadouts.mara).toEqual({
-      mainHand: 'starter-short-sword',
-      secondary: 'starter-shield',
+  it('migrates legacy slots and definition IDs without changing ownership', () => {
+    const migrated = migrateEquipmentProfile({
+      schemaVersion: 1,
+      revision: 7,
+      inventory: [
+        { instanceId: 'blade', definitionId: 'copper-short-sword' },
+        { instanceId: 'shield', definitionId: 'wooden-shield' },
+        { instanceId: 'focus', definitionId: 'wooden-sceptre' },
+        { instanceId: 'charm', definitionId: 'bone-talisman' },
+      ],
+      loadouts: {
+        mara: { mainHand: 'blade', offHand: 'shield' },
+        tavi: { mainHand: 'focus', offHand: 'charm' },
+      },
     });
-    expect('offHand' in migrated.loadouts.mara!).toBe(false);
+    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.revision).toBe(7);
+    expect(migrated.inventory).toEqual([
+      { instanceId: 'blade', definitionId: 'copper-short-sword' },
+      { instanceId: 'shield', definitionId: 'copper-buckler' },
+      { instanceId: 'focus', definitionId: 'gnarled-branch' },
+      { instanceId: 'charm', definitionId: 'raven-claw-talisman' },
+    ]);
+    expect(migrated.loadouts.mara).toEqual({
+      mainHand: 'blade', secondary: 'shield',
+    });
+  });
+
+  it('derives the legacy squad level from the highest equipped item only', () => {
+    const profile = withLongsword(createStarterEquipmentProfile());
+    profile.loadouts.mara = { mainHand: 'test-longsword' };
+    expect(highestEquippedItemLevel(profile, prototypeEquipmentRegistry)).toBe(4);
+    profile.loadouts.mara = {};
+    expect(highestEquippedItemLevel(profile, prototypeEquipmentRegistry)).toBe(1);
   });
 });
+
+function withLongsword(profile: EquipmentProfile): EquipmentProfile {
+  return {
+    ...profile,
+    inventory: [
+      ...profile.inventory,
+      { instanceId: 'test-longsword', definitionId: 'copper-longsword' },
+    ],
+  };
+}

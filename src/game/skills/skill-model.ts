@@ -2,7 +2,7 @@ import type { DamageType } from '../combat/types.js';
 
 export type SkillTargetSide = 'enemy' | 'ally' | 'self';
 export type SkillTargetSelection = 'single' | 'all';
-export type SkillIconKey = 'dagger' | 'slash' | 'heal' | 'shield';
+export type SkillIconKey = 'dagger' | 'slash' | 'heal' | 'shield' | 'spark';
 
 export interface SkillTargeting {
   side: SkillTargetSide;

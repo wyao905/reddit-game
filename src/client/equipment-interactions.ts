@@ -51,9 +51,10 @@ const equipmentSlots: EquipmentSlotView['slot'][] = [
 
 export function canEquipItem(
   item: EquipmentInventoryItemView,
-  slot: EquipmentSlotView['slot']
+  slot: EquipmentSlotView['slot'],
+  squadLevel = Number.POSITIVE_INFINITY
 ): boolean {
-  return item.allowedSlots.includes(slot);
+  return item.allowedSlots.includes(slot) && item.itemLevel <= squadLevel;
 }
 
 export function createDraftLoadouts(

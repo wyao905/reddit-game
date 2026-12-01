@@ -316,11 +316,11 @@ function App() {
         <section className={`story-card result-${expedition.status}`}>
           <p className="eyebrow">Expedition complete</p>
           <h2>{expedition.status === 'success' ? 'The squad returned victorious' : 'The expedition was forced to retreat'}</h2>
-          <p>Rewards earned: {stage.supplies} supplies</p>
+          <p>Rewards earned: {stage.crowns} Crowns</p>
           {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
-          {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic supplies were recovered.</p>}
+          {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic Crowns were recovered.</p>}
           <button disabled={loading} onClick={() => void openPreparation()}>
-            {loading ? 'Loading supplies…' : 'Prepare next expedition'}
+            {loading ? 'Loading Crowns…' : 'Prepare next expedition'}
           </button>
         </section>
       )}
@@ -589,6 +589,9 @@ function ActionIcon(props: {
   }
   if (props.iconKey === 'slash') {
     return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 2 22 3.5 5 20.5 2 22l1.5-3z" /><path d="m4 4 16 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
+  }
+  if (props.iconKey === 'spark') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 9-13h-6V2Z" /></svg>;
   }
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 3 2-1 3 7 3-7 2 1-3 8 5 5-1.5 1.5-5-4.5-5 4.5L6 16l5-5z" /></svg>;
 }

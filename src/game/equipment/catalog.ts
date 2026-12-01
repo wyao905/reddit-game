@@ -1,0 +1,146 @@
+import type {
+  EquipmentDefinition,
+  EquipmentSlot,
+  EquipmentStatBonuses,
+  ItemRarity,
+} from './types.js';
+
+const FRONTIER = ['frontier'];
+
+export const equipmentCatalog: EquipmentDefinition[] = [
+  ...armorLine('helmet', 'head', [
+    ['leather-helmet', 'Leather Helmet', 'common'],
+    ['copper-helmet', 'Copper Helmet', 'uncommon'],
+    ['steel-helmet', 'Steel Helmet', 'rare'],
+  ], 'physical'),
+  ...armorLine('tunic', 'chest', [
+    ['leather-tunic', 'Leather Tunic', 'common'],
+    ['copper-chestplate', 'Copper Chestplate', 'uncommon'],
+    ['steel-chestplate', 'Steel Chestplate', 'rare'],
+  ], 'physical'),
+  ...armorLine('leggings', 'leggings', [
+    ['leather-leggings', 'Leather Leggings', 'common'],
+    ['copper-leggings', 'Copper Leggings', 'uncommon'],
+    ['steel-leggings', 'Steel Leggings', 'rare'],
+  ], 'physical'),
+  ...armorLine('hood', 'head', [
+    ['cloth-hood', 'Cloth Hood', 'common'],
+    ['silk-hood', 'Silk Hood', 'uncommon'],
+    ['runeweave-hood', 'Runeweave Hood', 'rare'],
+  ], 'magic'),
+  ...armorLine('robe', 'chest', [
+    ['cloth-robe', 'Cloth Robe', 'common'],
+    ['silk-robe', 'Silk Robe', 'uncommon'],
+    ['runeweave-robe', 'Runeweave Robe', 'rare'],
+  ], 'magic'),
+  ...armorLine('pants', 'leggings', [
+    ['cloth-pants', 'Cloth Pants', 'common'],
+    ['silk-pants', 'Silk Pants', 'uncommon'],
+    ['runeweave-pants', 'Runeweave Pants', 'rare'],
+  ], 'magic'),
+  weapon('wooden-short-sword', 'Wooden Short Sword', 'common', 1, { attack: 1 }, ['stab']),
+  weapon('copper-short-sword', 'Copper Short Sword', 'uncommon', 1, { attack: 2 }, ['stab']),
+  weapon('steel-short-sword', 'Steel Short Sword', 'rare', 1, { attack: 3 }, ['stab']),
+  weapon('mythril-short-sword', 'Mythril Short Sword', 'epic', 1, { attack: 4 }, ['stab']),
+  weapon('wooden-longsword', 'Wooden Longsword', 'common', 2, { attack: 2 }, ['slice']),
+  weapon('copper-longsword', 'Copper Longsword', 'uncommon', 2, { attack: 4 }, ['slice']),
+  weapon('steel-longsword', 'Steel Longsword', 'rare', 2, { attack: 6 }, ['slice']),
+  offhand('cask-lid-buckler', 'Cask-Lid Buckler', 'common', { defense: 1, blockChance: 0.05 }, ['taunt']),
+  offhand('copper-buckler', 'Copper Buckler', 'uncommon', { defense: 2, blockChance: 0.05 }, ['taunt']),
+  offhand('steel-buckler', 'Steel Buckler', 'rare', { defense: 3, blockChance: 0.05 }, ['taunt']),
+  offhand('mythril-buckler', 'Mythril Buckler', 'epic', { defense: 4, blockChance: 0.05 }, ['taunt']),
+  weapon('magical-stick', 'Magical Stick', 'common', 1, { magic: 1 }, ['spark']),
+  weapon('copper-wand', 'Copper Wand', 'uncommon', 1, { magic: 2 }, ['spark']),
+  weapon('steel-wand', 'Steel Wand', 'rare', 1, { magic: 3 }, ['spark']),
+  weapon('gnarled-branch', 'Gnarled Branch', 'common', 1, { magic: 1 }, ['heal']),
+  weapon('copper-sceptre', 'Copper Sceptre', 'uncommon', 1, { magic: 2 }, ['heal']),
+  weapon('steel-sceptre', 'Steel Sceptre', 'rare', 1, { magic: 3 }, ['heal']),
+  offhand('chicken-bones', 'Chicken Bones', 'common', { magic: 1 }),
+  offhand('raven-claw-talisman', 'Raven Claw Talisman', 'uncommon', { magic: 2 }),
+  offhand('wolf-claw-talisman', 'Wolf Claw Talisman', 'rare', { magic: 3 }),
+];
+
+type CatalogRarity = Exclude<ItemRarity, 'legendary'>;
+type ArmorKind = 'physical' | 'magic';
+type LineEntry = readonly [id: string, name: string, rarity: CatalogRarity];
+
+function armorLine(
+  piece: 'helmet' | 'tunic' | 'leggings' | 'hood' | 'robe' | 'pants',
+  slot: EquipmentSlot,
+  entries: readonly LineEntry[],
+  kind: ArmorKind
+): EquipmentDefinition[] {
+  return entries.map(([id, name, rarity]) => {
+    const tier = tierFor(rarity);
+    const isChest = slot === 'chest';
+    const bonuses = kind === 'physical'
+      ? { defense: isChest ? tier * 2 : tier, maxHealth: isChest ? tier * 4 : tier * 2 }
+      : { resistance: isChest ? tier * 2 : tier, ...(isChest ? { magic: tier } : {}) };
+    return definition(
+      id,
+      name,
+      rarity,
+      [slot],
+      bonuses,
+      [],
+      `Frontier ${piece} made for an expedition squad.`
+    );
+  });
+}
+
+function weapon(
+  id: string,
+  name: string,
+  rarity: CatalogRarity,
+  handUsage: 1 | 2,
+  bonuses: EquipmentStatBonuses,
+  skillIds: string[] = []
+): EquipmentDefinition {
+  return {
+    ...definition(id, name, rarity, ['mainHand'], bonuses, skillIds, 'A dependable frontier weapon.'),
+    handUsage,
+  };
+}
+
+function offhand(
+  id: string,
+  name: string,
+  rarity: CatalogRarity,
+  bonuses: EquipmentStatBonuses,
+  skillIds: string[] = []
+): EquipmentDefinition {
+  return {
+    ...definition(id, name, rarity, ['secondary'], bonuses, skillIds, 'A useful companion for the secondary hand.'),
+    handUsage: 1,
+  };
+}
+
+function definition(
+  id: string,
+  name: string,
+  rarity: CatalogRarity,
+  allowedSlots: EquipmentSlot[],
+  bonuses: EquipmentStatBonuses,
+  skillIds: string[],
+  description: string
+): EquipmentDefinition {
+  return {
+    id,
+    name,
+    description,
+    rarity,
+    itemLevel: levelFor(rarity),
+    themeTags: [...FRONTIER],
+    allowedSlots,
+    bonuses,
+    skillIds,
+  };
+}
+
+function tierFor(rarity: CatalogRarity): number {
+  return { common: 1, uncommon: 2, rare: 3, epic: 4 }[rarity];
+}
+
+function levelFor(rarity: CatalogRarity): number {
+  return { common: 1, uncommon: 4, rare: 7, epic: 10 }[rarity];
+}

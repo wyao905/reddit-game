@@ -24,7 +24,7 @@ describe('equipment loadouts', () => {
       availableSkillIds: ['stab', 'taunt'],
     });
     expect(tavi).toMatchObject({
-      magic: 16,
+      magic: 15,
       availableSkillIds: ['heal'],
     });
     expect(oren).toMatchObject({
@@ -47,7 +47,7 @@ describe('equipment loadouts', () => {
       resolveLoadout(
         {
           mainHand: 'copper-longsword',
-          secondary: 'wooden-shield',
+          secondary: 'copper-buckler',
         },
         prototypeEquipmentRegistry
       )
@@ -68,6 +68,9 @@ describe('equipment loadouts', () => {
       id: 'invalid-item',
       name: 'Invalid Item',
       description: 'Invalid test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: {},
       skillIds: ['missing-skill'],
@@ -83,6 +86,9 @@ describe('equipment loadouts', () => {
       id: 'swift-accessory',
       name: 'Swift Accessory',
       description: 'Swift test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: { speed: 2 },
       skillIds: [],
