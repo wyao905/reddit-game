@@ -146,17 +146,28 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .empty-slot { color: #66756f; font-size: 1.4rem; }
 .equipment-slot-wrap.compatible .equipment-slot { border-color: #87b77f; background: rgba(38, 74, 49, 0.62); box-shadow: 0 0 0 2px rgba(135, 183, 127, 0.16); cursor: pointer; }
 .equipment-slot-wrap.drop-target .equipment-slot { border-color: #f5d49a; box-shadow: 0 0 0 3px rgba(245, 212, 154, 0.22); }
-.equipment-tile { display: grid; width: calc(var(--equipment-slot-size, 54px) - 6px); height: calc(var(--equipment-slot-size, 54px) - 6px); min-width: 0; place-items: center; gap: 4px; border: 1px solid #596762; border-radius: 8px; padding: 3px; background: linear-gradient(145deg, #2b3936, #192321); color: #f5d49a; touch-action: none; user-select: none; }
-.equipment-tile:hover { background: linear-gradient(145deg, #364943, #202d2a); }
+.equipment-tile { --tile-background: linear-gradient(145deg, #2b3936, #192321); --tile-hover: linear-gradient(145deg, #364943, #202d2a); display: grid; width: calc(var(--equipment-slot-size, 54px) - 6px); height: calc(var(--equipment-slot-size, 54px) - 6px); min-width: 0; place-items: center; gap: 4px; border: 1px solid #596762; border-radius: 8px; padding: 3px; background: var(--tile-background); color: #f5d49a; touch-action: none; user-select: none; }
+.equipment-tile:hover { background: var(--tile-hover); }
+.equipment-tile.rarity-common { --tile-background: linear-gradient(145deg, #3a403f, #242a29); --tile-hover: linear-gradient(145deg, #48504e, #2d3533); }
+.equipment-tile.rarity-uncommon { --tile-background: linear-gradient(145deg, #42633f, #263d28); --tile-hover: linear-gradient(145deg, #527c4d, #304d32); }
+.equipment-tile.rarity-rare { --tile-background: linear-gradient(145deg, #355f83, #203a56); --tile-hover: linear-gradient(145deg, #4276a2, #294a6c); }
+.equipment-tile.rarity-epic { --tile-background: linear-gradient(145deg, #654486, #3e2858); --tile-hover: linear-gradient(145deg, #7c54a4, #4e326e); }
+.equipment-tile.rarity-legendary { --tile-background: linear-gradient(145deg, #a27125, #61400f); --tile-hover: linear-gradient(145deg, #c58a2c, #795116); }
 .equipment-tile.selected { border-color: #f2c66f; box-shadow: 0 0 0 3px rgba(242, 198, 111, 0.2); }
 .equipment-tile.dragging { opacity: 0.45; }
 .equipment-glyph { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 7px; background: #101817; color: #f2c66f; font-family: Georgia, serif; font-size: 0.72rem; font-weight: 800; }
 .equipment-icon { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 .drag-preview { opacity: 0.96; pointer-events: none; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 0 2px rgba(242, 198, 111, 0.35); }
-.carried-equipment { position: fixed; z-index: 100; border-color: #f2c66f; background: linear-gradient(145deg, #364943, #202d2a); pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.46); }
+.carried-equipment { position: fixed; z-index: 100; border-color: #f2c66f; background: var(--tile-hover); pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.46); }
 .equipment-tooltip { position: fixed; z-index: 120; display: grid; width: min(240px, calc(100vw - 24px)); gap: 5px; padding: 10px; border: 1px solid #6e765f; border-radius: 9px; background: #101817; color: #b7c2bd; font-size: 0.74rem; line-height: 1.35; pointer-events: none; transform: translateX(-50%); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56); }
 .equipment-tooltip.above { transform: translate(-50%, -100%); }
 .equipment-tooltip strong { color: #f5d49a; font-size: 0.82rem; }
+.equipment-tooltip .rarity-label { font-weight: 800; }
+.equipment-tooltip .rarity-common { color: #aeb7b3; }
+.equipment-tooltip .rarity-uncommon { color: #8fd184; }
+.equipment-tooltip .rarity-rare { color: #70b8ed; }
+.equipment-tooltip .rarity-epic { color: #bd8ee8; }
+.equipment-tooltip .rarity-legendary { color: #f4bb4e; }
 .equipment-tooltip small { color: #8fa099; }
 .stat-updated { animation: stat-updated 500ms ease-out; }
 @keyframes stat-updated { 0% { background: rgba(242, 198, 111, 0.58); box-shadow: 0 0 0 2px rgba(242, 198, 111, 0.34); } 100% { background: #151d1d; box-shadow: none; } }

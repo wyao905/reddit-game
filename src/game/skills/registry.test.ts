@@ -22,6 +22,15 @@ describe('prototype skill registry', () => {
         damageType: 'physical',
       },
     });
+    expect(prototypeSkillRegistry.get('spark')).toMatchObject({
+      iconKey: 'spark',
+      cooldownRounds: 2,
+      effect: {
+        kind: 'damage',
+        multiplier: 1.2,
+        damageType: 'magic',
+      },
+    });
   });
 
   it('defines reusable ally targeting and approved healing', () => {

@@ -12,6 +12,7 @@ import { equipSquad, type EquippedCombatant } from '../equipment/loadout.js';
 import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { EquipmentLoadout } from '../equipment/types.js';
+import { migrateEquipmentDefinitionId } from '../equipment/profile.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
 import type { RewardBundle } from '../rewards/types.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
@@ -66,7 +67,7 @@ export interface ExpeditionSession {
   status: ExpeditionStatus;
   squadHealth: Record<string, number>;
   loadouts: Record<string, EquipmentLoadout>;
-  bonusSupplies: number;
+  bonusCrowns: number;
   rareRewards: string[];
   rewardsGranted: boolean;
   activeEncounter: ActiveEncounter | undefined;
@@ -74,7 +75,7 @@ export interface ExpeditionSession {
 }
 
 export interface ExpeditionRewards {
-  supplies: number;
+  crowns: number;
   rare: string[];
 }
 
@@ -104,7 +105,7 @@ export function createPrototypeExpeditionSession(
       equippedSquad.map((member) => [member.id, member.maxHealth])
     ),
     loadouts,
-    bonusSupplies: 0,
+    bonusCrowns: 0,
     rareRewards: [],
     rewardsGranted: false,
     activeEncounter: undefined,
@@ -119,6 +120,8 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
   }
   const stored = value as ExpeditionSession & {
     schemaVersion?: number;
+    bonusCrowns?: number;
+    bonusSupplies?: number;
     loadouts: Record<string, EquipmentLoadout & { offHand?: string }>;
   };
   if (
@@ -127,16 +130,23 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
   ) {
     throw new Error('Unsupported expedition session version.');
   }
+  const { bonusSupplies: legacyBonusCrowns, ...current } = stored;
   return {
-    ...stored,
+    ...current,
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
     loadouts: Object.fromEntries(
       Object.entries(stored.loadouts).map(([memberId, loadout]) => {
         const { offHand: legacySecondary, ...current } = loadout;
         return [memberId, {
-          ...current,
+          ...Object.fromEntries(
+            Object.entries(current).map(([slot, definitionId]) => [
+              slot,
+              migrateEquipmentDefinitionId(definitionId),
+            ])
+          ),
           ...(legacySecondary && current.secondary === undefined
-            ? { secondary: legacySecondary }
+            ? { secondary: migrateEquipmentDefinitionId(legacySecondary) }
             : {}),
         }];
       })
@@ -228,12 +238,12 @@ export function getExpeditionRewards(
   }
 
   if (session.status === 'failure') {
-    return { supplies: prototypeExpeditionRewards.failureSupplies, rare: [] };
+    return { crowns: prototypeExpeditionRewards.failureCrowns, rare: [] };
   }
 
   return {
-    supplies:
-      prototypeExpeditionRewards.successSupplies + session.bonusSupplies,
+    crowns:
+      prototypeExpeditionRewards.successCrowns + session.bonusCrowns,
     rare: [...session.rareRewards],
   };
 }
@@ -246,8 +256,8 @@ export function getExpeditionRewardBundle(
     grants: [
       {
         type: 'resource',
-        resourceId: 'supplies',
-        amount: rewards.supplies,
+        resourceId: 'crowns',
+        amount: rewards.crowns,
       },
     ],
     rareDiscoveries: [...rewards.rare],
@@ -294,12 +304,12 @@ function resolveEventEncounter(
   const effectState: EventEffectState = {
     squad: getEquippedSquad(session),
     squadHealth: session.squadHealth,
-    bonusSupplies: session.bonusSupplies,
+    bonusCrowns: session.bonusCrowns,
     rareRewards: session.rareRewards,
   };
   const effectDetails = applyEventEffects(resolution.effects, effectState);
 
-  session.bonusSupplies = effectState.bonusSupplies;
+  session.bonusCrowns = effectState.bonusCrowns;
   session.summary = {
     title: resolution.title,
     description: resolution.description,
@@ -425,7 +435,7 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     status: session.status,
     squadHealth: { ...session.squadHealth },
     loadouts: cloneLoadouts(session.loadouts ?? prototypeLoadouts),
-    bonusSupplies: session.bonusSupplies,
+    bonusCrowns: session.bonusCrowns,
     rareRewards: [...session.rareRewards],
     rewardsGranted: session.rewardsGranted ?? false,
     activeEncounter:

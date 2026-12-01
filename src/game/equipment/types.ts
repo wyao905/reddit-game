@@ -8,6 +8,13 @@ export type EquipmentSlot =
 
 export type HandUsage = 1 | 2;
 
+export type ItemRarity =
+  | 'common'
+  | 'uncommon'
+  | 'rare'
+  | 'epic'
+  | 'legendary';
+
 export interface EquipmentStatBonuses {
   attack?: number;
   defense?: number;
@@ -24,6 +31,9 @@ export interface EquipmentDefinition {
   id: string;
   name: string;
   description: string;
+  rarity: ItemRarity;
+  itemLevel: number;
+  themeTags: string[];
   allowedSlots: EquipmentSlot[];
   handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;

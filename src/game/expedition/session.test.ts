@@ -19,6 +19,10 @@ import {
 describe('prototype expedition session', () => {
   it('snapshots the selected equipment when an expedition starts', () => {
     const profile = createStarterEquipmentProfile();
+    profile.loadouts.mara = {
+      mainHand: 'starter-short-sword-1',
+      secondary: 'starter-cask-lid-buckler',
+    };
     const session = createPrototypeExpeditionSession(
       123,
       prototypeEventRegistry,
@@ -27,8 +31,8 @@ describe('prototype expedition session', () => {
     profile.loadouts.mara = {};
 
     expect(session.loadouts.mara).toEqual({
-      mainHand: 'copper-short-sword',
-      secondary: 'wooden-shield',
+      mainHand: 'wooden-short-sword',
+      secondary: 'cask-lid-buckler',
     });
   });
 
@@ -46,11 +50,11 @@ describe('prototype expedition session', () => {
     expect(session.loadouts).toEqual({
       mara: {
         mainHand: 'copper-short-sword',
-        secondary: 'wooden-shield',
+        secondary: 'copper-buckler',
       },
       tavi: {
-        mainHand: 'wooden-sceptre',
-        secondary: 'bone-talisman',
+        mainHand: 'gnarled-branch',
+        secondary: 'raven-claw-talisman',
       },
       oren: { mainHand: 'copper-longsword' },
     });
@@ -73,7 +77,7 @@ describe('prototype expedition session', () => {
 
     const migrated = migrateExpeditionSession(legacy);
     expect(migrated.schemaVersion).toBe(1);
-    expect(migrated.loadouts.mara!.secondary).toBe('wooden-shield');
+    expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
     expect('offHand' in migrated.loadouts.mara!).toBe(false);
   });
 
@@ -107,7 +111,7 @@ describe('prototype expedition session', () => {
         'investigate-ruins',
         prototypeEventRegistry
       );
-      outcomes.add(resolved.bonusSupplies > 0 ? 'reward' : 'damage');
+      outcomes.add(resolved.bonusCrowns > 0 ? 'reward' : 'damage');
     }
 
     expect(outcomes).toEqual(new Set(['reward', 'damage']));
@@ -150,17 +154,17 @@ describe('prototype expedition session', () => {
     }
 
     expect(completed?.status).toBe('success');
-    expect(completed && getExpeditionRewards(completed).supplies).toBeGreaterThanOrEqual(100);
+    expect(completed && getExpeditionRewards(completed).crowns).toBeGreaterThanOrEqual(100);
   });
 
   it('keeps only 20% of basic rewards after failure and discards rare rewards', () => {
     const session = createPrototypeExpeditionSession(1, prototypeEventRegistry);
     session.phase = 'complete';
     session.status = 'failure';
-    session.bonusSupplies = 25;
+    session.bonusCrowns = 25;
     session.rareRewards = ['Veiled Relic'];
 
-    expect(getExpeditionRewards(session)).toEqual({ supplies: 20, rare: [] });
+    expect(getExpeditionRewards(session)).toEqual({ crowns: 20, rare: [] });
   });
 
   it('expresses expedition rewards as typed grants', () => {
@@ -170,7 +174,7 @@ describe('prototype expedition session', () => {
 
     expect(getExpeditionRewardBundle(session)).toEqual({
       grants: [
-        { type: 'resource', resourceId: 'supplies', amount: 100 },
+        { type: 'resource', resourceId: 'crowns', amount: 100 },
       ],
       rareDiscoveries: [],
     });

@@ -14,8 +14,8 @@ export const prototypePlanConfig: ExpeditionPlanConfig = {
 };
 
 export const prototypeExpeditionRewards = {
-  successSupplies: 100,
-  failureSupplies: 20,
+  successCrowns: 100,
+  failureCrowns: 20,
 } as const;
 
 export const prototypeWolf: EnemyTemplate = {

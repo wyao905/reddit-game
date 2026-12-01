@@ -1,7 +1,7 @@
 import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
 
-export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 2;
+export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 3;
 export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
@@ -23,23 +23,12 @@ export function createStarterEquipmentProfile(): EquipmentProfile {
     schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
     revision: 0,
     inventory: [
-      instance('starter-short-sword', 'copper-short-sword'),
-      instance('starter-shield', 'wooden-shield'),
-      instance('starter-sceptre', 'wooden-sceptre'),
-      instance('starter-talisman', 'bone-talisman'),
-      instance('starter-longsword', 'copper-longsword'),
+      instance('starter-short-sword-1', 'wooden-short-sword'),
+      instance('starter-short-sword-2', 'wooden-short-sword'),
+      instance('starter-cask-lid-buckler', 'cask-lid-buckler'),
+      instance('starter-gnarled-branch', 'gnarled-branch'),
     ],
-    loadouts: {
-      mara: {
-        mainHand: 'starter-short-sword',
-        secondary: 'starter-shield',
-      },
-      tavi: {
-        mainHand: 'starter-sceptre',
-        secondary: 'starter-talisman',
-      },
-      oren: { mainHand: 'starter-longsword' },
-    },
+    loadouts: { mara: {}, tavi: {}, oren: {} },
   };
 }
 
@@ -47,7 +36,8 @@ export function replaceLoadouts(
   current: EquipmentProfile,
   loadouts: Record<string, InstanceLoadout>,
   memberIds: readonly string[],
-  registry: EquipmentRegistry
+  registry: EquipmentRegistry,
+  squadLevel: number
 ): EquipmentProfile {
   assertProfile(current);
   const expectedMembers = new Set(memberIds);
@@ -70,6 +60,11 @@ export function replaceLoadouts(
     for (const [slot, instanceId] of Object.entries(loadout)) {
       const item = getInstance(profile, instanceId);
       const definition = registry.get(item.definitionId);
+      if (definition.itemLevel > squadLevel) {
+        throw new Error(
+          `${definition.name} requires squad level ${definition.itemLevel}.`
+        );
+      }
       if (!definition.allowedSlots.includes(slot as EquipmentSlot)) {
         throw new Error(`${definition.name} cannot be equipped in ${slot}.`);
       }
@@ -104,6 +99,21 @@ export function createDefinitionLoadoutSnapshot(
       ),
     ])
   );
+}
+
+export function highestEquippedItemLevel(
+  profile: EquipmentProfile,
+  registry: EquipmentRegistry
+): number {
+  assertProfile(profile);
+  const equippedIds = new Set(
+    Object.values(profile.loadouts).flatMap((loadout) => Object.values(loadout))
+  );
+  return profile.inventory.reduce((highest, item) =>
+    equippedIds.has(item.instanceId)
+      ? Math.max(highest, registry.get(item.definitionId).itemLevel)
+      : highest,
+  1);
 }
 
 export function assertProfile(profile: EquipmentProfile): void {
@@ -142,10 +152,11 @@ export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
     schemaVersion: number;
     loadouts: Record<string, InstanceLoadout & { offHand?: string }>;
   };
+  let migrated: EquipmentProfile;
   if (stored.schemaVersion === 1) {
-    const migrated: EquipmentProfile = {
+    migrated = {
       ...stored,
-      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      schemaVersion: 2,
       loadouts: Object.fromEntries(
         Object.entries(stored.loadouts).map(([memberId, loadout]) => {
           const { offHand: legacySecondary, ...current } = loadout;
@@ -158,11 +169,30 @@ export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
         })
       ),
     };
-    assertProfile(migrated);
-    return migrated;
+  } else {
+    migrated = stored;
   }
-  assertProfile(stored);
-  return stored;
+
+  if (migrated.schemaVersion === 2) {
+    migrated = {
+      ...migrated,
+      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      inventory: migrated.inventory.map((item) => ({
+        ...item,
+        definitionId: migrateEquipmentDefinitionId(item.definitionId),
+      })),
+    };
+  }
+  assertProfile(migrated);
+  return migrated;
+}
+
+export function migrateEquipmentDefinitionId(id: string): string {
+  return {
+    'wooden-shield': 'copper-buckler',
+    'wooden-sceptre': 'gnarled-branch',
+    'bone-talisman': 'raven-claw-talisman',
+  }[id] ?? id;
 }
 
 function getInstance(

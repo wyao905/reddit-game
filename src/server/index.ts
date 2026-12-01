@@ -20,6 +20,7 @@ import { prototypeSquad } from '../game/combat/fixtures.js';
 import {
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
+  highestEquippedItemLevel,
   migrateEquipmentProfile,
   replaceLoadouts,
   type EquipmentProfile,
@@ -28,8 +29,8 @@ import {
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import {
-  assertProgressionProfile,
   createProgressionProfile,
+  migrateProgressionProfile,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
 import { grantExpeditionRewards } from '../game/rewards/expedition-grant.js';
@@ -92,10 +93,8 @@ app.post('/api/expeditions/start', async (_request, response) => {
 
 app.get('/api/equipment', async (_request, response) => {
   try {
-    const [equipment, progression] = await Promise.all([
-      loadOrCreateEquipmentProfile(),
-      loadOrCreateProgressionProfile(),
-    ]);
+    const equipment = await loadOrCreateEquipmentProfile();
+    const progression = await loadOrCreateProgressionProfile(equipment);
     response.json(createPreparationView(equipment, progression));
   } catch (error) {
     handleExpeditionError(response, error);
@@ -107,16 +106,19 @@ app.put('/api/equipment/loadout', async (request, response) => {
     const body = request.body as Partial<EquipmentLoadoutRequest>;
     const memberIds = prototypeSquad.map((member) => member.id);
     const loadouts = requireCompleteLoadouts(body.members, memberIds);
+    const currentEquipment = await loadOrCreateEquipmentProfile();
+    const progression = await loadOrCreateProgressionProfile(currentEquipment);
     const profile = await updateEquipmentProfile(body.revision, (current) =>
       replaceLoadouts(
         current,
         loadouts,
         memberIds,
-        prototypeEquipmentRegistry
+        prototypeEquipmentRegistry,
+        progression.squadLevel
       )
     );
     response.json(
-      createPreparationView(profile, await loadOrCreateProgressionProfile())
+      createPreparationView(profile, progression)
     );
   } catch (error) {
     handleExpeditionError(response, error);
@@ -184,7 +186,13 @@ async function saveExpedition(session: ExpeditionSession): Promise<void> {
 async function loadOrCreateEquipmentProfile(): Promise<EquipmentProfile> {
   const key = equipmentProfileKey();
   const existing = await redis.get(key);
-  if (existing) return parseEquipmentProfile(existing);
+  if (existing) {
+    const parsed = parseEquipmentProfile(existing);
+    if (JSON.stringify(parsed) !== existing) {
+      await redis.set(key, JSON.stringify(parsed));
+    }
+    return parsed;
+  }
 
   const starter = createStarterEquipmentProfile();
   await redis.set(key, JSON.stringify(starter), { nx: true });
@@ -243,28 +251,45 @@ function parseEquipmentProfile(stored: string): EquipmentProfile {
   return migrateEquipmentProfile(JSON.parse(stored));
 }
 
-async function loadOrCreateProgressionProfile(): Promise<ProgressionProfile> {
+async function loadOrCreateProgressionProfile(
+  equipment?: EquipmentProfile
+): Promise<ProgressionProfile> {
   const key = progressionProfileKey();
   const existing = await redis.get(key);
-  if (existing) return parseProgressionProfile(existing);
+  if (existing) {
+    const profile = equipment ?? await loadOrCreateEquipmentProfile();
+    const parsed = parseProgressionProfile(existing, profile);
+    if (JSON.stringify(parsed) !== existing) {
+      await redis.set(key, JSON.stringify(parsed));
+    }
+    return parsed;
+  }
 
   const starter = createProgressionProfile();
   await redis.set(key, JSON.stringify(starter), { nx: true });
   const stored = await redis.get(key);
   if (!stored) throw new Error('Unable to create the progression profile.');
-  return parseProgressionProfile(stored);
+  return parseProgressionProfile(
+    stored,
+    equipment ?? await loadOrCreateEquipmentProfile()
+  );
 }
 
-function parseProgressionProfile(stored: string): ProgressionProfile {
-  const profile = JSON.parse(stored) as ProgressionProfile;
-  assertProgressionProfile(profile);
-  return profile;
+function parseProgressionProfile(
+  stored: string,
+  equipment: EquipmentProfile
+): ProgressionProfile {
+  return migrateProgressionProfile(
+    JSON.parse(stored),
+    highestEquippedItemLevel(equipment, prototypeEquipmentRegistry)
+  );
 }
 
 async function advanceExpeditionAndGrantRewards(
   position: number | undefined
 ): Promise<ExpeditionSession> {
-  await loadOrCreateProgressionProfile();
+  const equipment = await loadOrCreateEquipmentProfile();
+  await loadOrCreateProgressionProfile(equipment);
   const activeKey = expeditionKey();
   const progressionKey = progressionProfileKey();
   const transaction = await redis.watch(activeKey, progressionKey);
@@ -284,7 +309,10 @@ async function advanceExpeditionAndGrantRewards(
     }
 
     const advanced = advanceExpedition(expedition, prototypeEventRegistry);
-    const currentProgression = parseProgressionProfile(storedProgression);
+    const currentProgression = parseProgressionProfile(
+      storedProgression,
+      equipment
+    );
     const rewardResult =
       advanced.phase === 'complete'
         ? grantExpeditionRewards(advanced, currentProgression)

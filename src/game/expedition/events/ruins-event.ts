@@ -1,7 +1,7 @@
 import type { RandomSource } from '../../random.js';
 import {
   DamageLivingPartyPercentEffect,
-  GrantSuppliesEffect,
+  GrantCrownsEffect,
 } from './effects.js';
 import { EventModel, type EventResolution } from './event-model.js';
 
@@ -10,13 +10,13 @@ export class RuinsEvent extends EventModel {
   readonly pools = ['risk'];
   readonly title = 'Ruins Off the Trail';
   readonly description =
-    'Half-buried walls emerge from the mist. Searching them may uncover supplies—or danger.';
+    'Half-buried walls emerge from the mist. Searching them may uncover Crowns—or danger.';
   readonly choices = [
     {
       id: 'investigate-ruins',
       label: 'Investigate the ruins',
       description:
-        '50% chance to gain 25 supplies; otherwise each living member loses 15% max HP.',
+        '50% chance to gain 25 Crowns; otherwise each living member loses 15% max HP.',
     },
     {
       id: 'continue-onward',
@@ -41,7 +41,7 @@ export class RuinsEvent extends EventModel {
       ? {
           title: 'Forgotten Supplies',
           description: 'The squad searches the ruins and finds a sealed cache.',
-          effects: [new GrantSuppliesEffect(25)],
+          effects: [new GrantCrownsEffect(25)],
         }
       : {
           title: 'A Ruined Trap',
