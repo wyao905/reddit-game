@@ -43,6 +43,10 @@ import type {
 import { createPrototypeEncounterPreview } from './encounter-preview.js';
 import { createPreparationView } from './equipment-view.js';
 import { createExpeditionView } from './expedition-view.js';
+import {
+  isDevCatalogSubreddit,
+  seedDevCatalogInventory,
+} from './dev-catalog-profile.js';
 
 const app = express();
 app.use(express.json());
@@ -187,14 +191,14 @@ async function loadOrCreateEquipmentProfile(): Promise<EquipmentProfile> {
   const key = equipmentProfileKey();
   const existing = await redis.get(key);
   if (existing) {
-    const parsed = parseEquipmentProfile(existing);
+    const parsed = prepareEquipmentProfile(parseEquipmentProfile(existing));
     if (JSON.stringify(parsed) !== existing) {
       await redis.set(key, JSON.stringify(parsed));
     }
     return parsed;
   }
 
-  const starter = createStarterEquipmentProfile();
+  const starter = prepareEquipmentProfile(createStarterEquipmentProfile());
   await redis.set(key, JSON.stringify(starter), { nx: true });
   const stored = await redis.get(key);
   if (!stored) throw new Error('Unable to create the equipment profile.');
@@ -249,6 +253,14 @@ async function updateEquipmentProfile(
 
 function parseEquipmentProfile(stored: string): EquipmentProfile {
   return migrateEquipmentProfile(JSON.parse(stored));
+}
+
+function prepareEquipmentProfile(
+  profile: EquipmentProfile
+): EquipmentProfile {
+  return isDevCatalogSubreddit(context.subredditName)
+    ? seedDevCatalogInventory(profile)
+    : profile;
 }
 
 async function loadOrCreateProgressionProfile(
