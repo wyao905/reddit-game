@@ -487,24 +487,23 @@ function ExpeditionResults(props: {
       ) : (
         <>
           <div className="reward-heading">
-            <div>
-              <p className="eyebrow">Equipment rewards</p>
-              <h3>Choose what to keep</h3>
+            <p className="eyebrow">Equipment rewards</p>
+            <div className="reward-mode-list">
+              <button
+                aria-label="Trash"
+                aria-pressed={trashMode}
+                className={`reward-mode-button ${trashMode ? 'active' : ''}`}
+                disabled={props.loading}
+                onClick={() => {
+                  setCarriedId(undefined);
+                  setTrashMode((active) => !active);
+                }}
+                title="Mark items to trash"
+                type="button"
+              >
+                <TrashIcon />
+              </button>
             </div>
-            <button
-              aria-label="Trash"
-              aria-pressed={trashMode}
-              className={`reward-mode-button ${trashMode ? 'active' : ''}`}
-              disabled={props.loading}
-              onClick={() => {
-                setCarriedId(undefined);
-                setTrashMode((active) => !active);
-              }}
-              title="Mark items to trash"
-              type="button"
-            >
-              <TrashIcon />
-            </button>
           </div>
           <div className="reward-items">
             {props.stage.equipmentRewards.map((item) => (
@@ -523,9 +522,9 @@ function ExpeditionResults(props: {
             onClick={() => setInventoryOpen((open) => !open)}
             type="button"
           >
-            <span className={`inventory-chevron ${inventoryOpen ? 'open' : ''}`}>▼</span>
+            <span className="inventory-chevron" aria-hidden="true">{inventoryOpen ? '▴' : '▾'}</span>
             {inventoryOpen ? 'Hide Inventory' : 'Show Inventory'}
-            <span>{props.stage.inventory.length} items · {inventoryCapacity - props.stage.inventory.length} spaces open</span>
+            <span className="inventory-count">{props.stage.inventory.length}/{inventoryCapacity}</span>
           </button>
           <div className="results-inventory-list" hidden={!inventoryOpen} ref={inventoryRef}
             onClick={(event) => {
