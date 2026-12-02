@@ -207,6 +207,7 @@ export type ExpeditionStageView =
 
 export interface EquipmentRewardResolutionRequest {
   equipmentRevision: number;
+  inventoryOrder: string[];
   trashRewardInstanceIds: string[];
   trashInventoryInstanceIds: string[];
 }

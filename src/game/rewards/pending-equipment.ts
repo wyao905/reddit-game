@@ -7,6 +7,7 @@ import {
 export type PendingEquipmentReward = EquipmentInstance;
 
 export interface PendingEquipmentResolution {
+  inventoryOrder: readonly string[];
   trashRewardInstanceIds: readonly string[];
   trashInventoryInstanceIds: readonly string[];
 }
@@ -43,14 +44,24 @@ export function resolvePendingEquipmentRewards(
   if ([...trashInventoryIds].some((instanceId) => equippedIds.has(instanceId))) {
     throw new Error('Equipped items cannot be trashed from expedition results.');
   }
+  const remainingIds = current.inventory
+    .filter((item) => !equippedIds.has(item.instanceId) && !trashInventoryIds.has(item.instanceId))
+    .map((item) => item.instanceId);
+  if (
+    resolution.inventoryOrder.length !== remainingIds.length ||
+    new Set(resolution.inventoryOrder).size !== remainingIds.length ||
+    resolution.inventoryOrder.some((id) => !remainingIds.includes(id))
+  ) {
+    throw new Error('Inventory order must contain every kept unequipped item once.');
+  }
+  const byId = new Map(current.inventory.map((item) => [item.instanceId, item]));
 
   const updated: EquipmentProfile = {
     ...current,
     revision: current.revision + 1,
     inventory: [
-      ...current.inventory.filter(
-        (item) => !trashInventoryIds.has(item.instanceId)
-      ),
+      ...resolution.inventoryOrder.map((id) => byId.get(id)!),
+      ...current.inventory.filter((item) => equippedIds.has(item.instanceId)),
       ...pending
         .filter((item) => !trashRewardIds.has(item.instanceId))
         .map((item) => ({ ...item })),

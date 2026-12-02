@@ -187,6 +187,7 @@ app.post('/api/expeditions/rewards/resolve', async (request, response) => {
         body.equipmentRevision,
         'Refresh the results screen and try again.'
       ),
+      inventoryOrder: requireInstanceIds(body.inventoryOrder, 'Inventory order'),
       trashRewardInstanceIds: requireInstanceIds(
         body.trashRewardInstanceIds,
         'Reward trash selection'

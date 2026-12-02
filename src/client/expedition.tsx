@@ -1,7 +1,7 @@
 import './index.css';
 
 import { requestExpandedMode } from '@devvit/web/client';
-import { StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
@@ -366,17 +366,26 @@ function ExpeditionResults(props: {
   const [trashMode, setTrashMode] = useState(false);
   const [trashRewardIds, setTrashRewardIds] = useState<string[]>([]);
   const [trashInventoryIds, setTrashInventoryIds] = useState<string[]>([]);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryOrder, setInventoryOrder] = useState(() =>
+    props.stage.inventory.map((item) => item.instanceId)
+  );
+  const [carriedId, setCarriedId] = useState<string>();
+  const [draggedId, setDraggedId] = useState<string>();
   const [cursor, setCursor] = useState<{ x: number; y: number }>();
+  const [carryOffset, setCarryOffset] = useState({ x: 24, y: 24 });
+  const dragStart = useRef<{ id: string; x: number; y: number } | undefined>(undefined);
+  const suppressClick = useRef(false);
+  const inventoryRef = useRef<HTMLDivElement>(null);
   const hasEquipment = props.stage.equipmentRewards.length > 0;
-  const resolvedCount =
-    props.stage.inventory.length - trashInventoryIds.length +
+  const resolvedCount = props.stage.inventory.length - trashInventoryIds.length +
     props.stage.equipmentRewards.length - trashRewardIds.length;
   const keepAllCount =
     props.stage.inventory.length + props.stage.equipmentRewards.length;
   const inventoryCapacity = 60;
 
   useEffect(() => {
-    if (!trashMode) {
+    if (!trashMode && !carriedId && !draggedId) {
       setCursor(undefined);
       return;
     }
@@ -389,7 +398,43 @@ function ExpeditionResults(props: {
       document.body.classList.remove('reward-trash-active');
       window.removeEventListener('pointermove', follow);
     };
-  }, [trashMode]);
+  }, [trashMode, carriedId, draggedId]);
+
+  function dropInventoryItem(id: string): void {
+    setInventoryOrder((current) => [...current.filter((entry) => entry !== id), id]);
+    setCarriedId(undefined);
+  }
+
+  function finishPointerDrag(event: PointerEvent): void {
+    const start = dragStart.current;
+    dragStart.current = undefined;
+    setDraggedId(undefined);
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
+    suppressClick.current = true;
+    if (inventoryRef.current?.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+      dropInventoryItem(start.id);
+    } else {
+      setCarriedId(start.id);
+    }
+    window.setTimeout(() => { suppressClick.current = false; }, 0);
+  }
+
+  useEffect(() => {
+    window.addEventListener('pointerup', finishPointerDrag);
+    return () => window.removeEventListener('pointerup', finishPointerDrag);
+  });
+
+  useEffect(() => {
+    const follow = (event: PointerEvent) => {
+      const start = dragStart.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6) {
+        setDraggedId(start.id);
+        setCursor({ x: event.clientX, y: event.clientY });
+      }
+    };
+    window.addEventListener('pointermove', follow);
+    return () => window.removeEventListener('pointermove', follow);
+  }, []);
 
   function toggleMarked(
     item: EquipmentInventoryItemView,
@@ -415,6 +460,7 @@ function ExpeditionResults(props: {
     }
     props.onResolve({
       equipmentRevision: props.stage.equipmentRevision,
+      inventoryOrder: inventoryOrder.filter((id) => !inventoryIds.includes(id)),
       trashRewardInstanceIds: rewardIds,
       trashInventoryInstanceIds: inventoryIds,
     });
@@ -446,15 +492,18 @@ function ExpeditionResults(props: {
               <h3>Choose what to keep</h3>
             </div>
             <button
+              aria-label="Trash"
               aria-pressed={trashMode}
               className={`reward-mode-button ${trashMode ? 'active' : ''}`}
               disabled={props.loading}
-              onClick={() => setTrashMode((active) => !active)}
+              onClick={() => {
+                setCarriedId(undefined);
+                setTrashMode((active) => !active);
+              }}
               title="Mark items to trash"
               type="button"
             >
               <TrashIcon />
-              <span>Trash</span>
             </button>
           </div>
           <div className="reward-items">
@@ -468,28 +517,53 @@ function ExpeditionResults(props: {
             ))}
           </div>
 
-          <div className="results-inventory-heading">
-            <div>
-              <p className="eyebrow">Shared inventory</p>
-              <h3>Owned equipment</h3>
-            </div>
-            <strong className={resolvedCount > inventoryCapacity ? 'over-capacity' : ''}>
-              {resolvedCount}/{inventoryCapacity} after confirmation
-            </strong>
-          </div>
-          <p className="inventory-hint">
-            Trash owned, unequipped items here if you need room.
-          </p>
-          <div className="results-inventory-list">
+          <button
+            aria-expanded={inventoryOpen}
+            className="results-inventory-toggle"
+            onClick={() => setInventoryOpen((open) => !open)}
+            type="button"
+          >
+            <span className={`inventory-chevron ${inventoryOpen ? 'open' : ''}`}>▼</span>
+            {inventoryOpen ? 'Hide Inventory' : 'Show Inventory'}
+            <span>{props.stage.inventory.length} items · {inventoryCapacity - props.stage.inventory.length} spaces open</span>
+          </button>
+          <div className="results-inventory-list" hidden={!inventoryOpen} ref={inventoryRef}
+            onClick={(event) => {
+              if (carriedId && event.target === event.currentTarget) {
+                dropInventoryItem(carriedId);
+              }
+            }}
+          >
             {Array.from({ length: inventoryCapacity }, (_, index) => {
-              const item = props.stage.inventory[index];
+              const item = props.stage.inventory.find((candidate) => candidate.instanceId === inventoryOrder[index]);
               return (
-                <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}>
-                  {item && (
+                <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}
+                  aria-label={item?.instanceId === carriedId ? `Reserved inventory slot ${index + 1}` : undefined}
+                  onClick={() => { if (carriedId) dropInventoryItem(carriedId); }}>
+                  {item && item.instanceId !== carriedId && (
                     <ResultEquipmentTile
                       item={item}
                       marked={trashInventoryIds.includes(item.instanceId)}
-                      onClick={() => toggleMarked(item, 'inventory')}
+                      carried={draggedId === item.instanceId}
+                      onPointerDown={(event) => {
+                        if (!trashMode && !props.loading) {
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          setCarryOffset({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+                          dragStart.current = { id: item.instanceId, x: event.clientX, y: event.clientY };
+                        }
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (suppressClick.current) return;
+                        if (trashMode) toggleMarked(item, 'inventory');
+                        else if (carriedId) dropInventoryItem(carriedId);
+                        else {
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          setCarryOffset({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+                          setCarriedId(item.instanceId);
+                          setCursor({ x: event.clientX, y: event.clientY });
+                        }
+                      }}
                     />
                   )}
                 </div>
@@ -498,14 +572,14 @@ function ExpeditionResults(props: {
           </div>
           <div className="reward-resolution-buttons">
             <button
-              disabled={props.loading || keepAllCount > inventoryCapacity}
+              disabled={props.loading || Boolean(carriedId) || keepAllCount > inventoryCapacity}
               onClick={() => resolve(true)}
               type="button"
             >
               Keep All
             </button>
             <button
-              disabled={props.loading || resolvedCount > inventoryCapacity}
+              disabled={props.loading || Boolean(carriedId) || resolvedCount > inventoryCapacity}
               onClick={() => resolve(false)}
               type="button"
             >
@@ -517,13 +591,17 @@ function ExpeditionResults(props: {
           )}
         </>
       )}
-      {trashMode && cursor && (
+      {(trashMode || carriedId || draggedId) && cursor && (
         <span
           aria-hidden="true"
-          className="reward-mode-cursor"
-          style={{ left: cursor.x, top: cursor.y }}
+          className={`reward-mode-cursor ${trashMode ? '' : 'carried-equipment-cursor'}`}
+          style={trashMode
+            ? { left: cursor.x, top: cursor.y }
+            : { left: cursor.x - carryOffset.x, top: cursor.y - carryOffset.y }}
         >
-          <TrashIcon />
+          {trashMode ? <TrashIcon /> : (
+            <EquipmentIcon item={props.stage.inventory.find((item) => item.instanceId === (carriedId ?? draggedId))!} />
+          )}
         </span>
       )}
     </section>
@@ -533,7 +611,9 @@ function ExpeditionResults(props: {
 function ResultEquipmentTile(props: {
   item: EquipmentInventoryItemView;
   marked: boolean;
-  onClick: () => void;
+  carried?: boolean;
+  onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
@@ -544,8 +624,10 @@ function ResultEquipmentTile(props: {
         'result-equipment-tile',
         `rarity-${props.item.rarity}`,
         props.marked ? 'marked-for-trash' : '',
+        props.carried ? 'dragging' : '',
       ].filter(Boolean).join(' ')}
       onClick={props.onClick}
+      onPointerDown={props.onPointerDown}
       title={equipmentTooltipText(props.item)}
       type="button"
     >

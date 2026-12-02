@@ -16,6 +16,7 @@ describe('pending equipment rewards', () => {
         { instanceId: 'reward-2', definitionId: 'copper-buckler' },
       ],
       {
+        inventoryOrder: ['starter-gnarled-branch', 'starter-short-sword-2', 'starter-cask-lid-buckler'],
         trashRewardInstanceIds: ['reward-2'],
         trashInventoryInstanceIds: ['starter-short-sword-1'],
       }
@@ -23,9 +24,9 @@ describe('pending equipment rewards', () => {
 
     expect(updated.revision).toBe(1);
     expect(updated.inventory.map((item) => item.instanceId)).toEqual([
+      'starter-gnarled-branch',
       'starter-short-sword-2',
       'starter-cask-lid-buckler',
-      'starter-gnarled-branch',
       'reward-1',
     ]);
     expect(current.inventory).toHaveLength(4);
@@ -39,13 +40,38 @@ describe('pending equipment rewards', () => {
     ];
 
     expect(() => resolvePendingEquipmentRewards(current, pending, {
+      inventoryOrder: ['starter-short-sword-2', 'starter-cask-lid-buckler', 'starter-gnarled-branch'],
       trashRewardInstanceIds: ['unknown'],
       trashInventoryInstanceIds: [],
     })).toThrow('Trash reward selection is invalid.');
     expect(() => resolvePendingEquipmentRewards(current, pending, {
+      inventoryOrder: ['starter-short-sword-2', 'starter-cask-lid-buckler', 'starter-gnarled-branch'],
       trashRewardInstanceIds: [],
       trashInventoryInstanceIds: ['starter-short-sword-1'],
     })).toThrow('Equipped items cannot be trashed');
+  });
+
+  it('saves the final grid order and appends kept rewards', () => {
+    const current = createStarterEquipmentProfile();
+    const updated = resolvePendingEquipmentRewards(current, [
+      { instanceId: 'reward-1', definitionId: 'copper-short-sword' },
+    ], {
+      inventoryOrder: [
+        'starter-gnarled-branch',
+        'starter-short-sword-1',
+        'starter-short-sword-2',
+        'starter-cask-lid-buckler',
+      ],
+      trashRewardInstanceIds: [],
+      trashInventoryInstanceIds: [],
+    });
+    expect(updated.inventory.map((item) => item.instanceId)).toEqual([
+      'starter-gnarled-branch',
+      'starter-short-sword-1',
+      'starter-short-sword-2',
+      'starter-cask-lid-buckler',
+      'reward-1',
+    ]);
   });
 
   it('atomically enforces the unequipped inventory capacity', () => {
@@ -66,12 +92,19 @@ describe('pending equipment rewards', () => {
     ];
 
     expect(() => resolvePendingEquipmentRewards(full, pending, {
+      inventoryOrder: full.inventory.map((item) => item.instanceId),
       trashRewardInstanceIds: [],
       trashInventoryInstanceIds: [],
     })).toThrow('cannot exceed 60 unequipped items');
     expect(() => resolvePendingEquipmentRewards(full, pending, {
+      inventoryOrder: full.inventory.slice(1).map((item) => item.instanceId),
       trashRewardInstanceIds: [],
       trashInventoryInstanceIds: ['owned-0'],
     })).not.toThrow();
+    expect(() => resolvePendingEquipmentRewards(full, pending, {
+      inventoryOrder: ['owned-0'],
+      trashRewardInstanceIds: [],
+      trashInventoryInstanceIds: [],
+    })).toThrow('Inventory order must contain every kept unequipped item once.');
   });
 });
