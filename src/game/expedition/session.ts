@@ -15,6 +15,7 @@ import type { EquipmentLoadout } from '../equipment/types.js';
 import { migrateEquipmentDefinitionId } from '../equipment/profile.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
 import type { RewardBundle } from '../rewards/types.js';
+import type { PendingEquipmentReward } from '../rewards/pending-equipment.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -38,7 +39,7 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
-export const EXPEDITION_SESSION_SCHEMA_VERSION = 1;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 2;
 
 export type ActiveEncounter =
   | {
@@ -70,6 +71,7 @@ export interface ExpeditionSession {
   bonusCrowns: number;
   rareRewards: string[];
   rewardsGranted: boolean;
+  pendingEquipmentRewards: PendingEquipmentReward[];
   activeEncounter: ActiveEncounter | undefined;
   summary?: EncounterSummary;
 }
@@ -108,6 +110,7 @@ export function createPrototypeExpeditionSession(
     bonusCrowns: 0,
     rareRewards: [],
     rewardsGranted: false,
+    pendingEquipmentRewards: [],
     activeEncounter: undefined,
   };
 
@@ -126,6 +129,7 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
   };
   if (
     stored.schemaVersion !== undefined &&
+    stored.schemaVersion !== 1 &&
     stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
   ) {
     throw new Error('Unsupported expedition session version.');
@@ -135,6 +139,9 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
     ...current,
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
     bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
+    pendingEquipmentRewards: (stored.pendingEquipmentRewards ?? []).map(
+      (item) => ({ ...item })
+    ),
     loadouts: Object.fromEntries(
       Object.entries(stored.loadouts).map(([memberId, loadout]) => {
         const { offHand: legacySecondary, ...current } = loadout;
@@ -438,6 +445,9 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     bonusCrowns: session.bonusCrowns,
     rareRewards: [...session.rareRewards],
     rewardsGranted: session.rewardsGranted ?? false,
+    pendingEquipmentRewards: (session.pendingEquipmentRewards ?? []).map(
+      (item) => ({ ...item })
+    ),
     activeEncounter:
       session.activeEncounter?.kind === 'combat'
         ? {

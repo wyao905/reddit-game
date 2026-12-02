@@ -200,7 +200,17 @@ export type ExpeditionStageView =
       kind: 'complete';
       crowns: number;
       rareRewards: string[];
+      equipmentRewards: EquipmentInventoryItemView[];
+      inventory: EquipmentInventoryItemView[];
+      equipmentRevision?: number;
     };
+
+export interface EquipmentRewardResolutionRequest {
+  equipmentRevision: number;
+  inventoryOrder: string[];
+  trashRewardInstanceIds: string[];
+  trashInventoryInstanceIds: string[];
+}
 
 export interface ExpeditionView {
   status: ExpeditionStatus;

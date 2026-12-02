@@ -76,7 +76,8 @@ describe('prototype expedition session', () => {
     delete mara.secondary;
 
     const migrated = migrateExpeditionSession(legacy);
-    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.pendingEquipmentRewards).toEqual([]);
     expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
     expect('offHand' in migrated.loadouts.mara!).toBe(false);
   });

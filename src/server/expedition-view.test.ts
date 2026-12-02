@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { createPrototypeExpeditionSession } from '../game/expedition/session.js';
 import { createExpeditionView } from './expedition-view.js';
+import { createStarterEquipmentProfile } from '../game/equipment/profile.js';
 
 describe('createExpeditionView', () => {
   it('exposes the active turn without exposing the server seed', () => {
@@ -94,5 +95,33 @@ describe('createExpeditionView', () => {
       },
     ]);
     expect(JSON.stringify(view.playback)).not.toContain('seed');
+  });
+
+  it('exposes pending reward tiles and only unequipped owned inventory', () => {
+    const session = createPrototypeExpeditionSession(7, prototypeEventRegistry);
+    session.phase = 'complete';
+    session.status = 'success';
+    session.pendingEquipmentRewards = [{
+      instanceId: 'reward-1',
+      definitionId: 'copper-short-sword',
+    }];
+    const equipment = createStarterEquipmentProfile();
+    equipment.loadouts.mara = { mainHand: 'starter-short-sword-1' };
+
+    const view = createExpeditionView(session, equipment);
+    expect(view.stage.kind).toBe('complete');
+    if (view.stage.kind !== 'complete') return;
+    expect(view.stage.equipmentRevision).toBe(0);
+    expect(view.stage.equipmentRewards).toEqual([
+      expect.objectContaining({
+        instanceId: 'reward-1',
+        definitionId: 'copper-short-sword',
+        rarity: 'uncommon',
+      }),
+    ]);
+    expect(view.stage.inventory.map((item) => item.instanceId)).not.toContain(
+      'starter-short-sword-1'
+    );
+    expect(JSON.stringify(view)).not.toContain('"seed":');
   });
 });

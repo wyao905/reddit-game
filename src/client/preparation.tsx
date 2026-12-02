@@ -11,6 +11,7 @@ import {
 } from '@dnd-kit/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
+import { EquipmentIcon } from './equipment-icon.js';
 import type {
   EquipmentInventoryItemView,
   EquipmentLoadoutRequest,
@@ -62,11 +63,6 @@ type SelectEquipment = (
 ) => void;
 
 const inventoryCapacity = 60;
-
-const equipmentIcons = import.meta.glob<string>(
-  './assets/equipment/*.png',
-  { eager: true, import: 'default' }
-);
 
 const equipmentPointerSensor = PointerSensor.configure({
   activationConstraints: [
@@ -793,22 +789,6 @@ function EquipmentDragPreview(props: { item: EquipmentInventoryItemView }) {
     >
       <EquipmentIcon item={props.item} />
     </div>
-  );
-}
-
-function EquipmentIcon(props: { item: EquipmentInventoryItemView }) {
-  const icon = equipmentIcons[
-    `./assets/equipment/${props.item.definitionId}.png`
-  ];
-  return icon ? (
-    <img
-      alt=""
-      className="equipment-icon"
-      draggable={false}
-      src={icon}
-    />
-  ) : (
-    <span className="equipment-glyph" aria-hidden="true">?</span>
   );
 }
 

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { prototypeEventRegistry } from '../expedition/events/registry.js';
 import { createPrototypeExpeditionSession } from '../expedition/session.js';
 import { createProgressionProfile } from '../progression/profile.js';
-import { grantExpeditionRewards } from './expedition-grant.js';
+import {
+  grantExpeditionRewards,
+  markEquipmentRewardsResolved,
+} from './expedition-grant.js';
 
 describe('grantExpeditionRewards', () => {
   it('marks a completed expedition and applies its Crowns once', () => {
@@ -44,5 +47,27 @@ describe('grantExpeditionRewards', () => {
     );
 
     expect(result.progression.resources.crowns).toBe(20);
+  });
+
+  it('stores equipment as pending without granting it to progression', () => {
+    const expedition = createPrototypeExpeditionSession(
+      1,
+      prototypeEventRegistry
+    );
+    expedition.phase = 'complete';
+    expedition.status = 'success';
+    const reward = {
+      instanceId: 'reward-1',
+      definitionId: 'copper-short-sword',
+    };
+
+    const result = grantExpeditionRewards(
+      expedition,
+      createProgressionProfile(),
+      [reward]
+    );
+    expect(result.expedition.pendingEquipmentRewards).toEqual([reward]);
+    expect(markEquipmentRewardsResolved(result.expedition)
+      .pendingEquipmentRewards).toEqual([]);
   });
 });

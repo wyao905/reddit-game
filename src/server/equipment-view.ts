@@ -2,6 +2,7 @@ import { prototypeSquad } from '../game/combat/fixtures.js';
 import { equipSquad } from '../game/equipment/loadout.js';
 import {
   createDefinitionLoadoutSnapshot,
+  type EquipmentInstance,
   type EquipmentProfile,
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
@@ -71,37 +72,50 @@ export function createPreparationView(
         };
       }),
     })),
-    inventory: profile.inventory.map((instance) => {
-      const definition = prototypeEquipmentRegistry.get(instance.definitionId);
-      const equipped = equippedLocations.get(instance.instanceId);
+    inventory: profile.inventory.map((instance) =>
+      createEquipmentInventoryItemView(
+        instance,
+        equippedLocations.get(instance.instanceId)
+      )
+    ),
+  };
+}
+
+export function createEquipmentInventoryItemView(
+  instance: EquipmentInstance,
+  equipped?: {
+    memberId: string;
+    memberName: string;
+    slot: EquipmentSlot;
+  }
+) {
+  const definition = prototypeEquipmentRegistry.get(instance.definitionId);
+  return {
+    instanceId: instance.instanceId,
+    definitionId: definition.id,
+    name: definition.name,
+    description: definition.description,
+    rarity: definition.rarity,
+    itemLevel: definition.itemLevel,
+    themeTags: [...definition.themeTags],
+    allowedSlots: [...definition.allowedSlots],
+    ...(definition.handUsage === undefined
+      ? {}
+      : { handUsage: definition.handUsage }),
+    bonuses: Object.fromEntries(
+      Object.entries(definition.bonuses).filter(
+        (entry): entry is [string, number] => entry[1] !== undefined
+      )
+    ),
+    skills: definition.skillIds.map((skillId) => {
+      const skill = prototypeSkillRegistry.get(skillId);
       return {
-        instanceId: instance.instanceId,
-        definitionId: definition.id,
-        name: definition.name,
-        description: definition.description,
-        rarity: definition.rarity,
-        itemLevel: definition.itemLevel,
-        themeTags: [...definition.themeTags],
-        allowedSlots: [...definition.allowedSlots],
-        ...(definition.handUsage === undefined
-          ? {}
-          : { handUsage: definition.handUsage }),
-        bonuses: Object.fromEntries(
-          Object.entries(definition.bonuses).filter(
-            (entry): entry is [string, number] => entry[1] !== undefined
-          )
-        ),
-        skills: definition.skillIds.map((skillId) => {
-          const skill = prototypeSkillRegistry.get(skillId);
-          return {
-            id: skill.id,
-            name: skill.name,
-            description: skill.description,
-          };
-        }),
-        ...(equipped ? { equipped } : {}),
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
       };
     }),
+    ...(equipped ? { equipped } : {}),
   };
 }
 
