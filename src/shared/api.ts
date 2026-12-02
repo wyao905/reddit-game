@@ -115,6 +115,20 @@ export interface PreparationView {
   inventory: EquipmentInventoryItemView[];
 }
 
+export interface WorldView {
+  factionChoice: { status: 'unselected' } | { status: 'selected'; factionId: string };
+  factions: Array<{ id: string; name: string; description: string }>;
+  areas: Array<{
+    id: string;
+    name: string;
+    description: string;
+    available: boolean;
+    playable: boolean;
+    missing: string[];
+  }>;
+  canSwitchFaction: boolean;
+}
+
 export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;

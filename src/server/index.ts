@@ -6,6 +6,7 @@ import {
   getServerPort,
   reddit,
   redis,
+  settings,
 } from '@devvit/web/server';
 import { randomInt, randomUUID } from 'node:crypto';
 import {
@@ -32,6 +33,7 @@ import type { EquipmentSlot } from '../game/equipment/types.js';
 import {
   createProgressionProfile,
   migrateProgressionProfile,
+  chooseFaction,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
 import {
@@ -41,12 +43,15 @@ import {
 import { rollEquipmentDrops } from '../game/rewards/equipment-drop.js';
 import { resolvePendingEquipmentRewards } from '../game/rewards/pending-equipment.js';
 import { createSeededRandom, deriveSeed } from '../game/random.js';
+import { factions, getArea, isFactionId, type FactionId } from '../game/world/areas.js';
+import { createFactionProgress, listFactionAreas, type FactionProgress } from '../game/world/access.js';
 import type {
   ApiErrorResponse,
   EquipmentLoadoutRequest,
   EquipmentRewardResolutionRequest,
   ExpeditionActionRequest,
   ExpeditionAdvanceRequest,
+  WorldView,
 } from '../shared/api.js';
 import { createPrototypeEncounterPreview } from './encounter-preview.js';
 import { createPreparationView } from './equipment-view.js';
@@ -58,6 +63,52 @@ import {
 
 const app = express();
 app.use(express.json());
+
+app.get('/api/world', async (_request, response) => {
+  try {
+    const equipment = await loadOrCreateEquipmentProfile();
+    const profile = await loadOrCreateProgressionProfile(equipment);
+    response.json(await createWorldView(profile));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.post('/api/faction/choose', async (request, response) => {
+  try {
+    const factionId: unknown = request.body?.factionId;
+    if (!isFactionId(factionId)) throw new Error('Choose a valid faction.');
+    const equipment = await loadOrCreateEquipmentProfile();
+    await loadOrCreateProgressionProfile(equipment);
+    const profileKey = progressionProfileKey();
+    const activeKey = expeditionKey();
+    const transaction = await redis.watch(profileKey, activeKey);
+    try {
+      const [storedProfile, storedExpedition, devSwitch] = await Promise.all([
+        redis.get(profileKey), redis.get(activeKey), canSwitchFaction(),
+      ]);
+      if (!storedProfile) throw new Error('Progression profile is missing.');
+      const profile = parseProgressionProfile(storedProfile, equipment);
+      const active = storedExpedition
+        ? migrateExpeditionSession(JSON.parse(storedExpedition))
+        : undefined;
+      if (active && (active.phase !== 'complete' || active.pendingEquipmentRewards.length > 0)) {
+        throw new Error('Finish the expedition and resolve rewards first.');
+      }
+      const updated = chooseFaction(profile, factionId, devSwitch);
+      await transaction.multi();
+      await transaction.set(profileKey, JSON.stringify(updated));
+      const result = await transaction.exec();
+      if (result.length === 0) throw new Error('Faction changed. Refresh and try again.');
+      response.json(await createWorldView(updated));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
 
 app.post('/api/encounters/preview', (_request, response) => {
   try {
@@ -87,23 +138,50 @@ app.post('/api/expeditions/current', async (_request, response) => {
   }
 });
 
-app.post('/api/expeditions/start', async (_request, response) => {
+app.post('/api/expeditions/start', async (request, response) => {
   try {
-    const profile = await loadOrCreateEquipmentProfile();
-    const existing = await loadExpedition();
-    if (existing && existing.phase !== 'complete') {
-      throw new Error('Finish the active expedition first.');
+    const areaId: unknown = request.body?.areaId;
+    if (typeof areaId !== 'string') throw new Error('Choose an expedition area.');
+    const area = getArea(areaId);
+    const initialEquipment = await loadOrCreateEquipmentProfile();
+    await loadOrCreateProgressionProfile(initialEquipment);
+    const activeKey = expeditionKey();
+    const progressionKey = progressionProfileKey();
+    const equipmentKey = equipmentProfileKey();
+    const transaction = await redis.watch(activeKey, progressionKey, equipmentKey);
+    try {
+      const [storedExpedition, storedProgression, storedEquipment] = await Promise.all([
+        redis.get(activeKey), redis.get(progressionKey), redis.get(equipmentKey),
+      ]);
+      if (!storedProgression) throw new Error('Progression profile is missing.');
+      if (!storedEquipment) throw new Error('Equipment profile is missing.');
+      const profile = parseEquipmentProfile(storedEquipment);
+      const progression = parseProgressionProfile(storedProgression, profile);
+      if (progression.factionChoice.status !== 'selected') throw new Error('Choose a faction first.');
+      const progress = await loadOrCreateFactionProgress(progression.factionChoice.factionId);
+      const access = listFactionAreas(progression, progress).find((entry) => entry.area.id === area.id);
+      if (!access?.available) throw new Error('This area is not accessible yet.');
+      if (!('planConfig' in area)) throw new Error('This area is not ready for expeditions yet.');
+      const existing = storedExpedition
+        ? migrateExpeditionSession(JSON.parse(storedExpedition))
+        : undefined;
+      if (existing && existing.phase !== 'complete') throw new Error('Finish the active expedition first.');
+      if (existing && existing.pendingEquipmentRewards.length > 0) throw new Error('Resolve pending equipment rewards first.');
+      const session = createPrototypeExpeditionSession(
+        randomInt(0, 2 ** 31),
+        prototypeEventRegistry,
+        createDefinitionLoadoutSnapshot(profile),
+        area
+      );
+      await transaction.multi();
+      await transaction.set(activeKey, JSON.stringify(session));
+      const result = await transaction.exec();
+      if (result.length === 0) throw new Error('Expedition changed. Refresh and try again.');
+      response.json(createExpeditionView(session, profile));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
     }
-    if (existing && existing.pendingEquipmentRewards.length > 0) {
-      throw new Error('Resolve pending equipment rewards first.');
-    }
-    const session = createPrototypeExpeditionSession(
-      randomInt(0, 2 ** 31),
-      prototypeEventRegistry,
-      createDefinitionLoadoutSnapshot(profile)
-    );
-    await saveExpedition(session);
-    response.json(createExpeditionView(session, profile));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -227,8 +305,43 @@ async function loadExpedition(): Promise<ExpeditionSession | undefined> {
   return stored ? migrateExpeditionSession(JSON.parse(stored)) : undefined;
 }
 
-async function saveExpedition(session: ExpeditionSession): Promise<void> {
-  await redis.set(expeditionKey(), JSON.stringify(session));
+async function canSwitchFaction(): Promise<boolean> {
+  if (context.subredditName !== 'veiled_frontier_dev' || !context.userId) return false;
+  const devUserId = await settings.get<string>('devRedditUserId');
+  return !!devUserId && context.userId === devUserId;
+}
+
+async function loadOrCreateFactionProgress(factionId: FactionId): Promise<FactionProgress> {
+  const key = `faction:progress:${factionId}`;
+  let stored = await redis.get(key);
+  if (!stored) {
+    await redis.set(key, JSON.stringify(createFactionProgress(factionId)), { nx: true });
+    stored = await redis.get(key);
+  }
+  if (!stored) throw new Error('Faction progress is unavailable.');
+  const progress = JSON.parse(stored) as FactionProgress;
+  if (progress.factionId !== factionId || !Array.isArray(progress.completedProjectIds)) {
+    throw new Error('Faction progress is invalid.');
+  }
+  return progress;
+}
+
+async function createWorldView(profile: ProgressionProfile): Promise<WorldView> {
+  const factionId = profile.factionChoice.status === 'selected'
+    ? profile.factionChoice.factionId
+    : undefined;
+  const progress = factionId ? await loadOrCreateFactionProgress(factionId) : undefined;
+  return {
+    factionChoice: profile.factionChoice,
+    factions: Object.entries(factions).map(([id, faction]) => ({ id, ...faction })),
+    areas: progress
+      ? listFactionAreas(profile, progress).map(({ area, available, missing }) => ({
+          id: area.id, name: area.name, description: area.description,
+          available, playable: 'planConfig' in area, missing,
+        }))
+      : [],
+    canSwitchFaction: await canSwitchFaction(),
+  };
 }
 
 async function loadOrCreateEquipmentProfile(): Promise<EquipmentProfile> {
@@ -415,7 +528,7 @@ function createPendingEquipmentRewards(
   return rollEquipmentDrops(
     {
       expeditionSucceeded: expedition.status === 'success',
-      area: prototypeEquipmentDropArea,
+      area: expedition.area?.equipmentDrops ?? prototypeEquipmentDropArea,
     },
     createSeededRandom(deriveSeed(expedition.seed, 'equipment-drops')),
     prototypeEquipmentRegistry

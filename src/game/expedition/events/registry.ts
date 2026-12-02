@@ -20,9 +20,9 @@ export class EventRegistry {
     return model;
   }
 
-  select(pool: string, random: RandomSource): EventModel {
+  select(pool: string, random: RandomSource, excludedIds: readonly string[] = []): EventModel {
     const eligible = [...this.models.values()].filter((model) =>
-      model.pools.includes(pool)
+      model.pools.includes(pool) && !excludedIds.includes(model.id)
     );
     if (eligible.length === 0) {
       throw new Error(`No event models are registered for pool "${pool}".`);

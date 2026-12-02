@@ -18,6 +18,7 @@ import type {
   EquipmentSlotView,
   PreparationMemberView,
   PreparationView,
+  WorldView,
 } from '../shared/api.js';
 import {
   canEquipItem,
@@ -72,11 +73,14 @@ const equipmentPointerSensor = PointerSensor.configure({
 
 export function PreparationScreen(props: {
   preparation: PreparationView;
+  world?: WorldView | undefined;
   loading: boolean;
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
-  onStart: () => void;
+  onStart: (areaId: string) => void;
+  onSwitchFaction: () => void;
 }) {
+  const [selectedAreaId, setSelectedAreaId] = useState<string>();
   const [selectedItemId, setSelectedItemId] = useState<string>();
   const [draggedItemId, setDraggedItemId] = useState<string>();
   const [carryPointer, setCarryPointer] = useState<EquipmentCarryPointer>({
@@ -323,11 +327,39 @@ export function PreparationScreen(props: {
             >
               {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
             </button>
-            <button disabled={props.loading} onClick={props.onStart} type="button">
+            <button
+              disabled={props.loading || !selectedAreaId && !props.world?.areas.some((area) => area.available && area.playable)}
+              onClick={() => {
+                const areaId = selectedAreaId ?? props.world?.areas.find((area) => area.available && area.playable)?.id;
+                if (areaId) props.onStart(areaId);
+              }}
+              type="button"
+            >
               {props.loading ? 'Preparing...' : 'Begin expedition'}
             </button>
           </div>
         </header>
+        {props.world?.factionChoice.status === 'selected' && (
+          <section className="area-selection">
+            <h2>Choose an area</h2>
+            {props.world.areas.map((area) => (
+              <button
+                aria-pressed={(selectedAreaId ?? props.world?.areas.find((candidate) => candidate.available && candidate.playable)?.id) === area.id}
+                disabled={!area.available || !area.playable || props.loading}
+                key={area.id}
+                onClick={() => setSelectedAreaId(area.id)}
+                type="button"
+              >
+                <strong>{area.name}</strong> — {area.description}
+                {!area.available && <span> Locked: {area.missing.join(' and ')}</span>}
+                {area.available && !area.playable && <span> Coming later</span>}
+              </button>
+            ))}
+            {props.world.canSwitchFaction && (
+              <button disabled={props.loading} onClick={props.onSwitchFaction} type="button">Change faction (dev)</button>
+            )}
+          </section>
+        )}
         <p className="preparation-intro">
           Drag equipment into a compatible slot, or select an item and then a
           slot. Save the complete loadout when you are satisfied with the draft.

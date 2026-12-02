@@ -20,6 +20,7 @@ import type {
   ExpeditionStageView,
   ExpeditionView,
   PreparationView,
+  WorldView,
 } from '../shared/api.js';
 
 interface CombatantDetails {
@@ -39,7 +40,10 @@ function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [preparation, setPreparation] = useState<PreparationView>();
   const [preparing, setPreparing] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [world, setWorld] = useState<WorldView>();
+  const [choosingFaction, setChoosingFaction] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [details, setDetails] = useState<CombatantDetails>();
@@ -47,24 +51,47 @@ function App() {
   const [selectedSkillId, setSelectedSkillId] = useState<string>();
   const [skipAnimations, setSkipAnimations] = useState(loadSkipAnimations);
 
-  useEffect(() => { void loadCurrent(); }, []);
-
   async function loadCurrent(): Promise<void> {
+    setChecking(true);
+    setError(undefined);
     try {
-      const [expeditionResponse, equipmentResponse] = await Promise.all([
+      const [expeditionResponse, equipmentResponse, worldResponse] = await Promise.all([
         fetch('/api/expeditions/current', { method: 'POST' }),
         fetch('/api/equipment'),
+        fetch('/api/world'),
       ]);
+      const nextWorld = await readWorld(worldResponse);
+      setWorld(nextWorld);
       if (expeditionResponse.status !== 404) {
         setExpedition(await readExpedition(expeditionResponse));
       } else {
         setPreparing(true);
+        setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
       }
       setPreparation(await readPreparation(equipmentResponse));
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function chooseFaction(factionId: string): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/faction/choose', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ factionId }),
+      });
+      setWorld(await readWorld(response));
+      setChoosingFaction(false);
+      setPreparing(true);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -85,11 +112,15 @@ function App() {
     }
   }
 
-  async function startExpedition(): Promise<void> {
+  async function startExpedition(areaId: string): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
-      const response = await fetch('/api/expeditions/start', { method: 'POST' });
+      const response = await fetch('/api/expeditions/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ areaId }),
+      });
       setExpedition(await readExpedition(response));
       setPreparing(false);
     } catch (requestError) {
@@ -105,6 +136,9 @@ function App() {
     try {
       const response = await fetch('/api/equipment');
       setPreparation(await readPreparation(response));
+      const nextWorld = await readWorld(await fetch('/api/world'));
+      setWorld(nextWorld);
+      setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
       setPreparing(true);
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -125,6 +159,9 @@ function App() {
         body: JSON.stringify(body),
       });
       setPreparation(await readPreparation(response));
+      const nextWorld = await readWorld(await fetch('/api/world'));
+      setWorld(nextWorld);
+      setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
       setPreparing(true);
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -195,15 +232,39 @@ function App() {
     setSelectedSkillId(undefined);
   }, [currentActorId, currentCombatVersion]);
 
+  if (!entered) {
+    return <main className="game-shell"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={() => { setEntered(true); void loadCurrent(); }} type="button">Play</button></main>;
+  }
   if (checking) return <Landing message="Checking for an active expedition…" />;
+  if (choosingFaction && world) {
+    return (
+      <main className="game-shell">
+        <h1>Choose your faction</h1>
+        <p>Each faction explores a different frontier. Your choice is permanent.</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="faction-choices">
+          {world.factions.map((faction) => (
+            <section className="faction-choice" key={faction.id}>
+              <h2>{faction.name}</h2><p>{faction.description}</p>
+              <button disabled={loading} onClick={() => void chooseFaction(faction.id)} type="button">
+                Join {faction.name}
+              </button>
+            </section>
+          ))}
+        </div>
+      </main>
+    );
+  }
   if (preparing && preparation) {
     return (
       <PreparationScreen
         preparation={preparation}
+        world={world}
         loading={loading}
         error={error}
         onSave={(request) => void updateEquipment(request)}
-        onStart={() => void startExpedition()}
+        onStart={(areaId) => void startExpedition(areaId)}
+        onSwitchFaction={() => setChoosingFaction(true)}
       />
     );
   }
@@ -1061,6 +1122,14 @@ async function readExpedition(response: Response): Promise<ExpeditionView> {
 
 async function readPreparation(response: Response): Promise<PreparationView> {
   const body = (await response.json()) as PreparationView | ApiErrorResponse;
+  if (!response.ok || 'message' in body) {
+    throw new Error('message' in body ? body.message : 'Request failed.');
+  }
+  return body;
+}
+
+async function readWorld(response: Response): Promise<WorldView> {
+  const body = (await response.json()) as WorldView | ApiErrorResponse;
   if (!response.ok || 'message' in body) {
     throw new Error('message' in body ? body.message : 'Request failed.');
   }

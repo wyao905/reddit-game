@@ -4,6 +4,7 @@ import {
   createStarterEquipmentProfile,
 } from '../equipment/profile.js';
 import { prototypeEventRegistry } from './events/registry.js';
+import { getArea, type PlayableArea } from '../world/areas.js';
 import {
   advanceExpedition,
   createPrototypeExpeditionSession,
@@ -17,6 +18,29 @@ import {
 } from './session.js';
 
 describe('prototype expedition session', () => {
+  it('uses area combat pools and draws two different prototype events', () => {
+    const expected = {
+      'argent-frontier': ['wolf-ambush', 'goblin-scouts'],
+      'ironborne-frontier': ['badland-hyenas', 'gnoll-scouts'],
+      'aether-frontier': ['snow-wolves', 'snow-troll-scouts'],
+    } as const;
+    for (const [areaId, modelIds] of Object.entries(expected)) {
+      for (let seed = 0; seed < 12; seed += 1) {
+        let session = createPrototypeExpeditionSession(
+          seed, prototypeEventRegistry, undefined, getArea(areaId) as PlayableArea
+        );
+        while (session.currentIndex < session.plan.encounters.length - 1) {
+          if (session.activeEncounter?.kind === 'combat') {
+            expect(modelIds.some((id) => session.activeEncounter?.kind === 'combat' && session.activeEncounter.state.encounterId.endsWith(id))).toBe(true);
+          }
+          session.phase = 'summary';
+          session = advanceExpedition(session, prototypeEventRegistry);
+        }
+        expect(new Set(session.seenEventIds).size).toBe(session.seenEventIds.length);
+        expect(session.seenEventIds.filter((id) => id !== 'veiled-discovery').sort()).toEqual(['camp', 'ruins']);
+      }
+    }
+  });
   it('snapshots the selected equipment when an expedition starts', () => {
     const profile = createStarterEquipmentProfile();
     profile.loadouts.mara = {
@@ -76,7 +100,7 @@ describe('prototype expedition session', () => {
     delete mara.secondary;
 
     const migrated = migrateExpeditionSession(legacy);
-    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.schemaVersion).toBe(3);
     expect(migrated.pendingEquipmentRewards).toEqual([]);
     expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
     expect('offHand' in migrated.loadouts.mara!).toBe(false);

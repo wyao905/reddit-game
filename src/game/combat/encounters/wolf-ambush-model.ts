@@ -5,6 +5,7 @@ import type {
 
 export class WolfAmbushModel implements CombatEncounterModel {
   readonly id = 'wolf-ambush';
+  readonly pools = ['prototype', 'argent-frontier'];
 
   supportsLevel(level: number): boolean {
     return level >= 4 && level <= 5;

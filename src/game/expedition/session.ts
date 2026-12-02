@@ -16,6 +16,7 @@ import { migrateEquipmentDefinitionId } from '../equipment/profile.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
 import type { RewardBundle } from '../rewards/types.js';
 import type { PendingEquipmentReward } from '../rewards/pending-equipment.js';
+import type { PlayableArea } from '../world/areas.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -39,7 +40,7 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
-export const EXPEDITION_SESSION_SCHEMA_VERSION = 2;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 3;
 
 export type ActiveEncounter =
   | {
@@ -62,6 +63,8 @@ export interface EncounterSummary {
 export interface ExpeditionSession {
   schemaVersion: number;
   seed: number;
+  area?: PlayableArea;
+  seenEventIds: string[];
   plan: ExpeditionPlan;
   currentIndex: number;
   phase: ExpeditionPhase;
@@ -84,7 +87,8 @@ export interface ExpeditionRewards {
 export function createPrototypeExpeditionSession(
   seed: number,
   eventRegistry: EventRegistry,
-  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts
+  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts,
+  area?: PlayableArea
 ): ExpeditionSession {
   const loadouts = cloneLoadouts(equipmentLoadouts);
   const equippedSquad = equipSquad(
@@ -95,10 +99,12 @@ export function createPrototypeExpeditionSession(
   const session: ExpeditionSession = {
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
     seed,
+    ...(area ? { area: cloneArea(area) } : {}),
+    seenEventIds: [],
     plan: generateExpeditionPlan(
       seed,
-      prototypeAreaLevels,
-      prototypePlanConfig
+      area?.levelRange ?? prototypeAreaLevels,
+      area?.planConfig ?? prototypePlanConfig
     ),
     currentIndex: 0,
     phase: 'encounter',
@@ -130,6 +136,7 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
   if (
     stored.schemaVersion !== undefined &&
     stored.schemaVersion !== 1 &&
+    stored.schemaVersion !== 2 &&
     stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
   ) {
     throw new Error('Unsupported expedition session version.');
@@ -138,6 +145,7 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
   return {
     ...current,
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    seenEventIds: [...(stored.seenEventIds ?? [])],
     bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
     pendingEquipmentRewards: (stored.pendingEquipmentRewards ?? []).map(
       (item) => ({ ...item })
@@ -342,7 +350,8 @@ function enterCurrentEncounter(
     session.activeEncounter = createActiveEvent(
       planned.eventPool,
       planned.seed,
-      eventRegistry
+      eventRegistry,
+      session
     );
     return session;
   }
@@ -352,7 +361,8 @@ function enterCurrentEncounter(
     session.activeEncounter = createActiveEvent(
       planned.rareEventPool,
       deriveSeed(planned.seed, 'rare-event'),
-      eventRegistry
+      eventRegistry,
+      session
     );
     return session;
   }
@@ -380,7 +390,8 @@ function createActiveCombat(
     planned,
     equippedSquad,
     prototypeCombatEncounterRegistry,
-    prototypeEnemyRegistry
+    prototypeEnemyRegistry,
+    session.area?.combatPool
   );
   encounter.startingHealth = { ...session.squadHealth };
   return {
@@ -396,10 +407,12 @@ function createActiveCombat(
 function createActiveEvent(
   pool: string,
   seed: number,
-  eventRegistry: EventRegistry
+  eventRegistry: EventRegistry,
+  session: ExpeditionSession
 ): ActiveEncounter {
   const selectionRandom = createSeededRandom(deriveSeed(seed, 'event-selection'));
-  const model = eventRegistry.select(pool, selectionRandom);
+  const model = eventRegistry.select(pool, selectionRandom, session.seenEventIds);
+  session.seenEventIds.push(model.id);
   return {
     kind: 'event',
     modelId: model.id,
@@ -433,6 +446,8 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
   const clone: ExpeditionSession = {
     schemaVersion: session.schemaVersion,
     seed: session.seed,
+    ...(session.area ? { area: cloneArea(session.area) } : {}),
+    seenEventIds: [...(session.seenEventIds ?? [])],
     plan: {
       ...session.plan,
       encounters: session.plan.encounters.map((encounter) => ({ ...encounter })),
@@ -501,4 +516,19 @@ function cloneLoadouts(
       { ...loadout },
     ])
   );
+}
+
+function cloneArea(area: PlayableArea): PlayableArea {
+  return {
+    ...area,
+    levelRange: { ...area.levelRange },
+    planConfig: {
+      ...area.planConfig,
+      normalEventPools: [...area.planConfig.normalEventPools],
+    },
+    equipmentDrops: {
+      ...area.equipmentDrops,
+      themeTags: [...area.equipmentDrops.themeTags],
+    },
+  };
 }

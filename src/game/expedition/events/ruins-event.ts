@@ -7,7 +7,7 @@ import { EventModel, type EventResolution } from './event-model.js';
 
 export class RuinsEvent extends EventModel {
   readonly id = 'ruins';
-  readonly pools = ['risk'];
+  readonly pools = ['risk', 'frontier'];
   readonly title = 'Ruins Off the Trail';
   readonly description =
     'Half-buried walls emerge from the mist. Searching them may uncover Crowns—or danger.';
