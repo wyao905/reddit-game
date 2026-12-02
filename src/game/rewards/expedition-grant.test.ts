@@ -69,5 +69,7 @@ describe('grantExpeditionRewards', () => {
     expect(result.expedition.pendingEquipmentRewards).toEqual([reward]);
     expect(markEquipmentRewardsResolved(result.expedition)
       .pendingEquipmentRewards).toEqual([]);
+    expect(markEquipmentRewardsResolved(result.expedition)
+      .resultsAcknowledged).toBe(true);
   });
 });

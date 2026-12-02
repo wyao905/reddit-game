@@ -10,7 +10,7 @@ class FrontierEncounterModel implements CombatEncounterModel {
   ) {}
 
   supportsLevel(level: number): boolean {
-    return level >= 4 && level <= 5;
+    return level >= 1 && level <= 5;
   }
 
   create(level: number): CombatEncounterContent {

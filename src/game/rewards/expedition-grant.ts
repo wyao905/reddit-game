@@ -48,5 +48,5 @@ export function markEquipmentRewardsResolved(
   if (expedition.pendingEquipmentRewards.length === 0) {
     throw new Error('There are no equipment rewards to resolve.');
   }
-  return { ...expedition, pendingEquipmentRewards: [] };
+  return { ...expedition, pendingEquipmentRewards: [], resultsAcknowledged: true };
 }

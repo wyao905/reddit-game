@@ -47,18 +47,31 @@ body.equipment-carry-active, body.equipment-carry-active * { cursor: none !impor
 body.reward-trash-active, body.reward-trash-active * { cursor: none !important; }
 
 .game-shell { max-width: 1400px; margin: 0 auto; padding: 20px; }
+.title-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.title-screen h1 { font-size: clamp(2.5rem, 8vw, 5rem); }
+.title-screen button { min-width: 180px; margin-top: 18px; }
+.main-menu { max-width: 680px; }
+.main-menu-actions { display: grid; gap: 10px; margin-top: 22px; }
+.main-menu-actions button { text-align: left; }
+.main-menu-actions button:disabled { cursor: default; background: #263331; color: #aab5ae; }
+.area-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.area-card { border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
+.area-card.selected { border-color: #e8b768; box-shadow: 0 0 0 2px rgba(232, 183, 104, 0.16); }
+.area-card.locked { opacity: 0.58; }
+.area-card > button { display: grid; width: 100%; gap: 8px; padding: 18px; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
+.area-card > button:hover:not(:disabled) { background: #2b3835; }
+.area-card > button:disabled { cursor: default; opacity: 1; }
+.area-card-heading { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; color: #f5d49a; }
+.area-project { color: #b6c6ad; }
+.area-lock-reason { color: #e8b768; }
+.area-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 18px; }
+.area-card.undiscovered { display: grid; min-height: 190px; place-items: center; border-style: dashed; background: #0c1112; color: #66716b; font-family: Georgia, serif; font-size: 2rem; letter-spacing: 0.3em; }
 .faction-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
 .faction-choice { padding: 20px; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; }
 .faction-choice h2 { color: #f5d49a; }
 .faction-choice p { min-height: 5em; color: #cdd8c5; }
-.area-selection { display: grid; gap: 8px; margin-bottom: 18px; }
-.area-selection h2 { margin: 0; color: #f5d49a; font-size: 1rem; }
-.area-selection button { text-align: left; background: #263331; }
-.area-selection button[aria-pressed="true"] { border-color: #ffe2aa; background: #5b3a20; }
-.area-selection button:disabled { cursor: default; opacity: 0.55; }
-.area-selection button span { display: block; margin-top: 4px; color: #f5d49a; font-size: 0.8rem; }
 .game-shell > header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-@media (max-width: 720px) { .faction-choices { grid-template-columns: 1fr; } .faction-choice p { min-height: 0; } }
+@media (max-width: 720px) { .faction-choices, .area-card-list { grid-template-columns: 1fr; } .faction-choice p { min-height: 0; } }
 .header-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .animation-toggle { display: flex; align-items: center; gap: 6px; color: #b6c6ad; font-size: 0.78rem; }
 .expand-button { padding: 7px 11px; font-size: 0.78rem; }

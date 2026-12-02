@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
 import { PreparationScreen } from './preparation.js';
+import { AreaSelectionScreen, MainMenu } from './menu.js';
+import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 import type {
   ApiErrorResponse,
   CombatActionView,
@@ -36,14 +38,16 @@ interface PlaybackState {
   actions: CombatActionView[];
 }
 
+type GameScreen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'expedition';
+type SquadOrigin = 'menu' | 'areas';
+
 function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [preparation, setPreparation] = useState<PreparationView>();
-  const [preparing, setPreparing] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [entered, setEntered] = useState(false);
+  const [screen, setScreen] = useState<GameScreen>('title');
+  const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
+  const [selectedAreaId, setSelectedAreaId] = useState<string>();
   const [world, setWorld] = useState<WorldView>();
-  const [choosingFaction, setChoosingFaction] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [details, setDetails] = useState<CombatantDetails>();
@@ -52,7 +56,7 @@ function App() {
   const [skipAnimations, setSkipAnimations] = useState(loadSkipAnimations);
 
   async function loadCurrent(): Promise<void> {
-    setChecking(true);
+    setScreen('loading');
     setError(undefined);
     try {
       const [expeditionResponse, equipmentResponse, worldResponse] = await Promise.all([
@@ -63,16 +67,15 @@ function App() {
       const nextWorld = await readWorld(worldResponse);
       setWorld(nextWorld);
       if (expeditionResponse.status !== 404) {
-        setExpedition(await readExpedition(expeditionResponse));
+        const current = await readExpedition(expeditionResponse);
+        setExpedition(current);
+        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected', current));
       } else {
-        setPreparing(true);
-        setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
+        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected'));
       }
       setPreparation(await readPreparation(equipmentResponse));
     } catch (requestError) {
       setError(errorMessage(requestError));
-    } finally {
-      setChecking(false);
     }
   }
 
@@ -86,8 +89,8 @@ function App() {
         body: JSON.stringify({ factionId }),
       });
       setWorld(await readWorld(response));
-      setChoosingFaction(false);
-      setPreparing(true);
+      setSelectedAreaId(undefined);
+      setScreen('menu');
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -122,7 +125,7 @@ function App() {
         body: JSON.stringify({ areaId }),
       });
       setExpedition(await readExpedition(response));
-      setPreparing(false);
+      setScreen('expedition');
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -130,16 +133,28 @@ function App() {
     }
   }
 
-  async function openPreparation(): Promise<void> {
+  async function openSquad(origin: SquadOrigin): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
       const response = await fetch('/api/equipment');
       setPreparation(await readPreparation(response));
-      const nextWorld = await readWorld(await fetch('/api/world'));
-      setWorld(nextWorld);
-      setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
-      setPreparing(true);
+      setSquadOrigin(origin);
+      setScreen('squad');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openAreas(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      setWorld(await readWorld(await fetch('/api/world')));
+      setSelectedAreaId(undefined);
+      setScreen('areas');
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -159,10 +174,24 @@ function App() {
         body: JSON.stringify(body),
       });
       setPreparation(await readPreparation(response));
-      const nextWorld = await readWorld(await fetch('/api/world'));
-      setWorld(nextWorld);
-      setChoosingFaction(nextWorld.factionChoice.status === 'unselected');
-      setPreparing(true);
+      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function closeResults(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/expeditions/results/close', { method: 'POST' });
+      const body = (await response.json()) as { closed?: boolean } | ApiErrorResponse;
+      if (!response.ok || 'message' in body) {
+        throw new Error('message' in body ? body.message : 'Unable to close results.');
+      }
+      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -232,15 +261,17 @@ function App() {
     setSelectedSkillId(undefined);
   }, [currentActorId, currentCombatVersion]);
 
-  if (!entered) {
-    return <main className="game-shell"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={() => { setEntered(true); void loadCurrent(); }} type="button">Play</button></main>;
+  if (screen === 'title') {
+    return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={() => void loadCurrent()} type="button">Play</button></main>;
   }
-  if (checking) return <Landing message="Checking for an active expedition…" />;
-  if (choosingFaction && world) {
+  if (screen === 'loading') return <Landing message="Checking for an active expedition…" error={error} />;
+  if (screen === 'faction' && world) {
     return (
       <main className="game-shell">
         <h1>Choose your faction</h1>
-        <p>Each faction explores a different frontier. Your choice is permanent.</p>
+        <p>{world.factionChoice.status === 'selected'
+          ? 'Development account: choose a faction to test.'
+          : 'Each faction explores a different frontier. Your choice is permanent.'}</p>
         {error && <p role="alert">{error}</p>}
         <div className="faction-choices">
           {world.factions.map((faction) => (
@@ -252,24 +283,52 @@ function App() {
             </section>
           ))}
         </div>
+        {world.factionChoice.status === 'selected' && (
+          <button disabled={loading} onClick={() => setScreen('menu')} type="button">Back</button>
+        )}
       </main>
     );
   }
-  if (preparing && preparation) {
+  if (screen === 'menu' && world) {
+    return <MainMenu
+      world={world}
+      loading={loading}
+      error={error}
+      onSquad={() => void openSquad('menu')}
+      onAreas={() => void openAreas()}
+      onSwitchFaction={() => setScreen('faction')}
+    />;
+  }
+  if (screen === 'areas' && world) {
+    return <AreaSelectionScreen
+      world={world}
+      selectedAreaId={selectedAreaId}
+      loading={loading}
+      error={error}
+      onSelect={setSelectedAreaId}
+      onStart={(areaId) => void startExpedition(areaId)}
+      onPrepare={() => void openSquad('areas')}
+      onBack={() => setScreen('menu')}
+    />;
+  }
+  if (screen === 'squad' && preparation) {
+    const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return (
       <PreparationScreen
         preparation={preparation}
-        world={world}
+        areaName={squadOrigin === 'areas' ? area?.name : undefined}
         loading={loading}
         error={error}
         onSave={(request) => void updateEquipment(request)}
-        onStart={(areaId) => void startExpedition(areaId)}
-        onSwitchFaction={() => setChoosingFaction(true)}
+        onStart={squadOrigin === 'areas' && area
+          ? () => void startExpedition(area.id)
+          : undefined}
+        onBack={() => setScreen(squadOrigin)}
       />
     );
   }
-  if (!expedition) {
-    return <Landing message="Unable to load expedition preparation." error={error} />;
+  if (screen !== 'expedition' || !expedition) {
+    return <Landing message="Unable to load the game." error={error} />;
   }
 
   const stage = expedition.stage;
@@ -400,7 +459,7 @@ function App() {
       {stage.kind === 'complete' && (
         <ExpeditionResults
           loading={loading}
-          onContinue={() => void openPreparation()}
+          onContinue={() => void closeResults()}
           onResolve={(request) => void resolveEquipmentRewards(request)}
           stage={stage}
           status={expedition.status}
@@ -543,7 +602,7 @@ function ExpeditionResults(props: {
 
       {!hasEquipment ? (
         <button disabled={props.loading} onClick={props.onContinue}>
-          {props.loading ? 'Loading…' : 'Prepare next expedition'}
+          {props.loading ? 'Closing…' : 'Return to main menu'}
         </button>
       ) : (
         <>

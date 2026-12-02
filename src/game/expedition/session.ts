@@ -40,7 +40,7 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
-export const EXPEDITION_SESSION_SCHEMA_VERSION = 3;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 4;
 
 export type ActiveEncounter =
   | {
@@ -74,6 +74,7 @@ export interface ExpeditionSession {
   bonusCrowns: number;
   rareRewards: string[];
   rewardsGranted: boolean;
+  resultsAcknowledged: boolean;
   pendingEquipmentRewards: PendingEquipmentReward[];
   activeEncounter: ActiveEncounter | undefined;
   summary?: EncounterSummary;
@@ -116,6 +117,7 @@ export function createPrototypeExpeditionSession(
     bonusCrowns: 0,
     rareRewards: [],
     rewardsGranted: false,
+    resultsAcknowledged: false,
     pendingEquipmentRewards: [],
     activeEncounter: undefined,
   };
@@ -137,6 +139,7 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
     stored.schemaVersion !== undefined &&
     stored.schemaVersion !== 1 &&
     stored.schemaVersion !== 2 &&
+    stored.schemaVersion !== 3 &&
     stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
   ) {
     throw new Error('Unsupported expedition session version.');
@@ -147,6 +150,7 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
     seenEventIds: [...(stored.seenEventIds ?? [])],
     bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
+    resultsAcknowledged: stored.resultsAcknowledged ?? false,
     pendingEquipmentRewards: (stored.pendingEquipmentRewards ?? []).map(
       (item) => ({ ...item })
     ),
@@ -173,6 +177,18 @@ export function getCurrentEncounter(
   session: ExpeditionSession
 ): PlannedEncounter | undefined {
   return session.plan.encounters[session.currentIndex];
+}
+
+export function acknowledgeExpeditionResults(
+  current: ExpeditionSession
+): ExpeditionSession {
+  if (current.phase !== 'complete' || !current.rewardsGranted) {
+    throw new Error('Expedition results are not ready to close.');
+  }
+  if (current.pendingEquipmentRewards.length > 0) {
+    throw new Error('Resolve pending equipment rewards first.');
+  }
+  return { ...current, resultsAcknowledged: true };
 }
 
 export function getEquippedSquad(
@@ -460,6 +476,7 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     bonusCrowns: session.bonusCrowns,
     rareRewards: [...session.rareRewards],
     rewardsGranted: session.rewardsGranted ?? false,
+    resultsAcknowledged: session.resultsAcknowledged ?? false,
     pendingEquipmentRewards: (session.pendingEquipmentRewards ?? []).map(
       (item) => ({ ...item })
     ),

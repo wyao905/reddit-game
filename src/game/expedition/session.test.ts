@@ -6,6 +6,7 @@ import {
 import { prototypeEventRegistry } from './events/registry.js';
 import { getArea, type PlayableArea } from '../world/areas.js';
 import {
+  acknowledgeExpeditionResults,
   advanceExpedition,
   createPrototypeExpeditionSession,
   getEquippedSquad,
@@ -18,6 +19,16 @@ import {
 } from './session.js';
 
 describe('prototype expedition session', () => {
+  it('closes only granted results with no pending equipment', () => {
+    const session = createPrototypeExpeditionSession(44, prototypeEventRegistry);
+    expect(() => acknowledgeExpeditionResults(session)).toThrow('not ready');
+    session.phase = 'complete';
+    session.rewardsGranted = true;
+    session.pendingEquipmentRewards = [{ instanceId: 'drop-1', definitionId: 'copper-short-sword' }];
+    expect(() => acknowledgeExpeditionResults(session)).toThrow('Resolve pending');
+    session.pendingEquipmentRewards = [];
+    expect(acknowledgeExpeditionResults(session).resultsAcknowledged).toBe(true);
+  });
   it('uses area combat pools and draws two different prototype events', () => {
     const expected = {
       'argent-frontier': ['wolf-ambush', 'goblin-scouts'],
@@ -29,6 +40,10 @@ describe('prototype expedition session', () => {
         let session = createPrototypeExpeditionSession(
           seed, prototypeEventRegistry, undefined, getArea(areaId) as PlayableArea
         );
+        expect(session.area?.levelRange).toEqual({ minimum: 1, maximum: 5 });
+        expect(session.plan.encounters.filter((entry) => entry.kind === 'combat').every((entry) =>
+          entry.level >= 1 && entry.level <= 5
+        )).toBe(true);
         while (session.currentIndex < session.plan.encounters.length - 1) {
           if (session.activeEncounter?.kind === 'combat') {
             expect(modelIds.some((id) => session.activeEncounter?.kind === 'combat' && session.activeEncounter.state.encounterId.endsWith(id))).toBe(true);
@@ -100,7 +115,8 @@ describe('prototype expedition session', () => {
     delete mara.secondary;
 
     const migrated = migrateExpeditionSession(legacy);
-    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.schemaVersion).toBe(4);
+    expect(migrated.resultsAcknowledged).toBe(false);
     expect(migrated.pendingEquipmentRewards).toEqual([]);
     expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
     expect('offHand' in migrated.loadouts.mara!).toBe(false);

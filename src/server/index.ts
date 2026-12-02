@@ -11,6 +11,7 @@ import {
 import { randomInt, randomUUID } from 'node:crypto';
 import {
   advanceExpedition,
+  acknowledgeExpeditionResults,
   createPrototypeExpeditionSession,
   migrateExpeditionSession,
   resolveExpeditionEncounter,
@@ -92,7 +93,7 @@ app.post('/api/faction/choose', async (request, response) => {
       const active = storedExpedition
         ? migrateExpeditionSession(JSON.parse(storedExpedition))
         : undefined;
-      if (active && (active.phase !== 'complete' || active.pendingEquipmentRewards.length > 0)) {
+      if (active && (active.phase !== 'complete' || !active.resultsAcknowledged || active.pendingEquipmentRewards.length > 0)) {
         throw new Error('Finish the expedition and resolve rewards first.');
       }
       const updated = chooseFaction(profile, factionId, devSwitch);
@@ -166,6 +167,7 @@ app.post('/api/expeditions/start', async (request, response) => {
         ? migrateExpeditionSession(JSON.parse(storedExpedition))
         : undefined;
       if (existing && existing.phase !== 'complete') throw new Error('Finish the active expedition first.');
+      if (existing && !existing.resultsAcknowledged) throw new Error('Close expedition results first.');
       if (existing && existing.pendingEquipmentRewards.length > 0) throw new Error('Resolve pending equipment rewards first.');
       const session = createPrototypeExpeditionSession(
         randomInt(0, 2 ** 31),
@@ -282,6 +284,34 @@ app.post('/api/expeditions/rewards/resolve', async (request, response) => {
   }
 });
 
+app.post('/api/expeditions/results/close', async (_request, response) => {
+  try {
+    const key = expeditionKey();
+    const transaction = await redis.watch(key);
+    try {
+      const stored = await redis.get(key);
+      if (!stored) throw new Error('Expedition results are missing.');
+      const current = migrateExpeditionSession(JSON.parse(stored));
+      const closed = acknowledgeExpeditionResults(current);
+      if (current.resultsAcknowledged) {
+        await transaction.unwatch();
+        response.json({ closed: true });
+        return;
+      }
+      await transaction.multi();
+      await transaction.set(key, JSON.stringify(closed));
+      const result = await transaction.exec();
+      if (result.length === 0) throw new Error('Expedition changed. Refresh and try again.');
+      response.json({ closed: true });
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
 app.post('/internal/menu/post-create', async (_request, response) => {
   try {
     const post = await reddit.submitCustomPost({
@@ -337,6 +367,13 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
     areas: progress
       ? listFactionAreas(profile, progress).map(({ area, available, missing }) => ({
           id: area.id, name: area.name, description: area.description,
+          levelRange: area.levelRange,
+          ...('unlockProjectName' in area ? {
+            project: {
+              name: area.unlockProjectName,
+              percent: progress.completedProjectIds.includes(area.unlockProjectId) ? 100 : 0,
+            },
+          } : {}),
           available, playable: 'planConfig' in area, missing,
         }))
       : [],

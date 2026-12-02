@@ -122,6 +122,8 @@ export interface WorldView {
     id: string;
     name: string;
     description: string;
+    levelRange: { minimum: number; maximum: number };
+    project?: { name: string; percent: number };
     available: boolean;
     playable: boolean;
     missing: string[];
@@ -228,6 +230,7 @@ export interface EquipmentRewardResolutionRequest {
 
 export interface ExpeditionView {
   status: ExpeditionStatus;
+  resultsAcknowledged: boolean;
   position: number;
   encounterCount: number;
   squad: ExpeditionMemberView[];

@@ -9,12 +9,12 @@ interface AreaBase {
   factionId: FactionId;
   name: string;
   description: string;
+  levelRange: AreaLevelRange;
 }
 
 export interface PlayableArea extends AreaBase {
   unlockProjectId?: never;
   requiredBossClearId?: never;
-  levelRange: AreaLevelRange;
   planConfig: ExpeditionPlanConfig;
   equipmentDrops: EquipmentDropArea;
   combatPool: string;
@@ -22,6 +22,7 @@ export interface PlayableArea extends AreaBase {
 
 export interface LockedArea extends AreaBase {
   unlockProjectId: string;
+  unlockProjectName: string;
   requiredBossClearId: string;
 }
 
@@ -42,7 +43,8 @@ export const factions: Record<FactionId, { name: string; description: string }> 
   },
 };
 
-const frontierLevels = { minimum: 4, maximum: 5 };
+const frontierLevels = { minimum: 1, maximum: 5 };
+const secondAreaLevels = { minimum: 3, maximum: 6 };
 const frontierPlan: ExpeditionPlanConfig = {
   normalCombatCount: 4,
   normalEventPools: ['frontier', 'frontier'],
@@ -65,7 +67,9 @@ export const areas: readonly AreaDefinition[] = [
   {
     id: 'hollowroot-pass', factionId: 'argent-vanguard', name: 'Hollowroot Pass',
     description: 'A wooded mountain trail reached by a stone bridge over the gorge.',
-    unlockProjectId: 'stone-bridge', requiredBossClearId: 'argent-frontier',
+    levelRange: secondAreaLevels,
+    unlockProjectId: 'stone-bridge', unlockProjectName: 'Rebuild the Hollowroot Bridge',
+    requiredBossClearId: 'argent-frontier',
   },
   {
     id: 'ironborne-frontier', factionId: 'ironborne', name: 'Frontier',
@@ -75,8 +79,10 @@ export const areas: readonly AreaDefinition[] = [
   },
   {
     id: 'split-ravine', factionId: 'ironborne', name: 'The Split Ravine',
-    description: 'A deep crevice with an old switchback path down and up its sides.',
-    unlockProjectId: 'ravine-switchback', requiredBossClearId: 'ironborne-frontier',
+    description: 'A deep crevice crossed by a new route down and up its sides.',
+    levelRange: secondAreaLevels,
+    unlockProjectId: 'ravine-pathway', unlockProjectName: 'Forge a Ravine Pathway',
+    requiredBossClearId: 'ironborne-frontier',
   },
   {
     id: 'aether-frontier', factionId: 'aether-corps', name: 'Frontier',
@@ -87,7 +93,9 @@ export const areas: readonly AreaDefinition[] = [
   {
     id: 'glacierfall-basin', factionId: 'aether-corps', name: 'Glacierfall Basin',
     description: 'A former glacier lake feeding rivers down the mountains.',
-    unlockProjectId: 'ice-block', requiredBossClearId: 'aether-frontier',
+    levelRange: secondAreaLevels,
+    unlockProjectId: 'ice-block', unlockProjectName: 'Break the Glacierfall Iceblock',
+    requiredBossClearId: 'aether-frontier',
   },
 ];
 
