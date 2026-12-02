@@ -21,14 +21,16 @@ import type {
 import {
   canEquipItem,
   changedPreviewStats,
-  countUnequippedItems,
+  createDraftInventoryOrder,
   createDraftLoadouts,
   createLoadoutRequest,
   createMemberPreview,
   draftsEqual,
-  findDraftLocation,
   findPrimaryDisplacedItem,
+  inventoryOrdersEqual,
   moveDraftItem,
+  updateDraftInventoryOrder,
+  type DraftInventoryOrder,
   type DraftLoadouts,
   type EquipmentDestination,
   type MemberEquipmentPreview,
@@ -97,7 +99,14 @@ export function PreparationScreen(props: {
     () => createDraftLoadouts(props.preparation),
     [props.preparation]
   );
+  const savedInventoryOrder = useMemo(
+    () => createDraftInventoryOrder(props.preparation),
+    [props.preparation]
+  );
   const [draft, setDraft] = useState<DraftLoadouts>(savedDraft);
+  const [inventoryOrder, setInventoryOrder] = useState<DraftInventoryOrder>(
+    savedInventoryOrder
+  );
   const [flashingStats, setFlashingStats] = useState<
     Record<string, PreviewStat[]>
   >({});
@@ -119,17 +128,20 @@ export function PreparationScreen(props: {
   const draggedItem = draggedItemId
     ? inventoryById.get(draggedItemId)
     : undefined;
-  const dirty = !draftsEqual(savedDraft, draft, memberIds);
+  const dirty =
+    !draftsEqual(savedDraft, draft, memberIds) ||
+    !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
     setDraft(savedDraft);
+    setInventoryOrder(savedInventoryOrder);
     setSelectedItemId(undefined);
     setCarryVisible(false);
     setTooltip(undefined);
     setInteractionError(undefined);
     setFlashingStats({});
-  }, [savedDraft]);
+  }, [savedDraft, savedInventoryOrder]);
 
   useEffect(() => {
     function followPointer(event: PointerEvent) {
@@ -165,11 +177,27 @@ export function PreparationScreen(props: {
       destination,
       props.preparation.inventory
     );
-    if (next === draft) return;
+    const displacedItemId = carryDisplaced
+      ? findPrimaryDisplacedItem(
+          draft,
+          item,
+          destination,
+          props.preparation.inventory
+        )
+      : undefined;
+    const nextInventoryOrder = updateDraftInventoryOrder(
+      inventoryOrder,
+      draft,
+      next,
+      item.instanceId,
+      destination,
+      displacedItemId
+    );
     if (
-      countUnequippedItems(next, props.preparation.inventory) >
-      inventoryCapacity
-    ) {
+      next === draft &&
+      inventoryOrdersEqual(inventoryOrder, nextInventoryOrder)
+    ) return;
+    if (nextInventoryOrder.length > inventoryCapacity) {
       setInteractionError('Inventory is full. Free a slot before unequipping another item.');
       return;
     }
@@ -190,15 +218,8 @@ export function PreparationScreen(props: {
         return stats.length > 0 ? [[member.id, stats]] : [];
       }
     ));
-    const displacedItemId = carryDisplaced
-      ? findPrimaryDisplacedItem(
-          draft,
-          item,
-          destination,
-          props.preparation.inventory
-        )
-      : undefined;
     setDraft(next);
+    setInventoryOrder(nextInventoryOrder);
     setInteractionError(undefined);
     setSelectedItemId(displacedItemId);
     setCarryVisible(Boolean(displacedItemId));
@@ -295,10 +316,11 @@ export function PreparationScreen(props: {
             </strong>
             <button
               className="save-loadout-button"
-              disabled={props.loading || !dirty}
+              disabled={props.loading || !dirty || carrying}
               onClick={() => props.onSave(createLoadoutRequest(
                 props.preparation.revision,
                 draft,
+                inventoryOrder,
                 memberIds
               ))}
               type="button"
@@ -354,6 +376,7 @@ export function PreparationScreen(props: {
         </section>
         <InventoryPanel
           inventory={props.preparation.inventory}
+          inventoryOrder={inventoryOrder}
           loadouts={draft}
           loading={props.loading}
           onMove={moveItem}
@@ -577,6 +600,7 @@ function EquipmentSlot(props: {
 
 function InventoryPanel(props: {
   inventory: EquipmentInventoryItemView[];
+  inventoryOrder: DraftInventoryOrder;
   loadouts: DraftLoadouts;
   selectedItem?: EquipmentInventoryItemView | undefined;
   selectedItemId?: string | undefined;
@@ -591,14 +615,11 @@ function InventoryPanel(props: {
   onReturnSelected: () => void;
 }) {
   const destination: EquipmentDestination = { kind: 'inventory' };
-  const unequipped = props.inventory.filter(
-    (item) => !findDraftLocation(props.loadouts, item.instanceId)
-  );
   const canStowSelected = Boolean(
     props.selectedItem &&
     (
-      !findDraftLocation(props.loadouts, props.selectedItem.instanceId) ||
-      unequipped.length < inventoryCapacity
+      props.inventoryOrder.includes(props.selectedItem.instanceId) ||
+      props.inventoryOrder.length < inventoryCapacity
     )
   );
   const { isDropTarget, ref } = useDroppable({
@@ -608,15 +629,15 @@ function InventoryPanel(props: {
     collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
-      const location = findDraftLocation(props.loadouts, data.instanceId);
-      return !location || unequipped.length < inventoryCapacity;
+      return props.inventoryOrder.includes(data.instanceId) ||
+        props.inventoryOrder.length < inventoryCapacity;
     },
   });
-  const visibleUnequipped = unequipped.filter(
-    (item) => item.instanceId !== props.selectedItemId
+  const inventoryById = new Map(
+    props.inventory.map((item) => [item.instanceId, item])
   );
   const cells = Array.from({ length: inventoryCapacity }, (_, index) =>
-    visibleUnequipped[index]
+    inventoryById.get(props.inventoryOrder[index] ?? '')
   );
 
   return (
@@ -626,7 +647,7 @@ function InventoryPanel(props: {
     >
       <div className="inventory-heading">
         <div><p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2></div>
-        <strong>{unequipped.length}/{inventoryCapacity}</strong>
+        <strong>{props.inventoryOrder.length}/{inventoryCapacity}</strong>
       </div>
       <p className="inventory-hint">
         Drop or place carried equipment into the shared inventory.
@@ -634,7 +655,13 @@ function InventoryPanel(props: {
       <div className="inventory-list">
         {cells.map((item, index) => (
           <div
-            aria-label={item ? undefined : `Empty inventory slot ${index + 1}`}
+            aria-label={
+              item?.instanceId === props.selectedItemId
+                ? `Reserved inventory slot ${index + 1}`
+                : item
+                  ? undefined
+                  : `Empty inventory slot ${index + 1}`
+            }
             className={[
               'inventory-slot',
               canStowSelected ? 'can-stow' : '',
@@ -644,7 +671,7 @@ function InventoryPanel(props: {
               if (canStowSelected) props.onReturnSelected();
             }}
           >
-            {item && (
+            {item && item.instanceId !== props.selectedItemId && (
               <EquipmentTile
                 item={item}
                 loading={props.loading}

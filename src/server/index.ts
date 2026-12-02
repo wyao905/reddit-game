@@ -110,6 +110,7 @@ app.put('/api/equipment/loadout', async (request, response) => {
     const body = request.body as Partial<EquipmentLoadoutRequest>;
     const memberIds = prototypeSquad.map((member) => member.id);
     const loadouts = requireCompleteLoadouts(body.members, memberIds);
+    const inventoryOrder = requireInventoryOrder(body.inventoryOrder);
     const currentEquipment = await loadOrCreateEquipmentProfile();
     const progression = await loadOrCreateProgressionProfile(currentEquipment);
     const profile = await updateEquipmentProfile(body.revision, (current) =>
@@ -118,7 +119,8 @@ app.put('/api/equipment/loadout', async (request, response) => {
         loadouts,
         memberIds,
         prototypeEquipmentRegistry,
-        progression.squadLevel
+        progression.squadLevel,
+        inventoryOrder
       )
     );
     response.json(
@@ -469,6 +471,16 @@ function requireCompleteLoadouts(
   }
 
   return loadouts;
+}
+
+function requireInventoryOrder(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.some((instanceId) => typeof instanceId !== 'string' || !instanceId)
+  ) {
+    throw new Error('A valid inventory order is required.');
+  }
+  return value;
 }
 
 function handleExpeditionError(

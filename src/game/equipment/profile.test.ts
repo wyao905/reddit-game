@@ -40,7 +40,8 @@ describe('equipment profile', () => {
       },
       members,
       prototypeEquipmentRegistry,
-      1
+      1,
+      []
     );
     expect(profile.revision).toBe(1);
     expect(profile.inventory).toHaveLength(4);
@@ -53,7 +54,12 @@ describe('equipment profile', () => {
   it('rejects invalid or over-level loadouts', () => {
     const starter = withLongsword(createStarterEquipmentProfile());
     expect(() => replaceLoadouts(
-      starter, { mara: {}, oren: {} }, members, prototypeEquipmentRegistry, 4
+      starter,
+      { mara: {}, oren: {} },
+      members,
+      prototypeEquipmentRegistry,
+      4,
+      []
     )).toThrow('complete squad loadout');
     expect(() => replaceLoadouts(
       starter,
@@ -64,7 +70,13 @@ describe('equipment profile', () => {
       },
       members,
       prototypeEquipmentRegistry,
-      4
+      4,
+      [
+        'starter-short-sword-2',
+        'starter-cask-lid-buckler',
+        'starter-gnarled-branch',
+        'test-longsword',
+      ]
     )).toThrow('cannot be equipped twice');
     expect(() => replaceLoadouts(
       starter,
@@ -77,29 +89,64 @@ describe('equipment profile', () => {
       },
       members,
       prototypeEquipmentRegistry,
-      4
+      4,
+      []
     )).toThrow('two-handed weapon and secondary equipment');
     expect(() => replaceLoadouts(
       starter,
       { mara: { secondary: 'test-longsword' }, oren: {}, tavi: {} },
       members,
       prototypeEquipmentRegistry,
-      4
+      4,
+      []
     )).toThrow('cannot be equipped in secondary');
     expect(() => replaceLoadouts(
       starter,
       { mara: { mainHand: 'not-owned' }, oren: {}, tavi: {} },
       members,
       prototypeEquipmentRegistry,
-      4
+      4,
+      []
     )).toThrow('not owned');
     expect(() => replaceLoadouts(
       starter,
       { mara: { mainHand: 'test-longsword' }, oren: {}, tavi: {} },
       members,
       prototypeEquipmentRegistry,
-      1
+      1,
+      []
     )).toThrow('requires squad level 4');
+  });
+
+  it('persists an exact client-provided order for unequipped items', () => {
+    const starter = createStarterEquipmentProfile();
+    const reordered = replaceLoadouts(
+      starter,
+      { mara: {}, oren: {}, tavi: {} },
+      members,
+      prototypeEquipmentRegistry,
+      1,
+      [
+        'starter-gnarled-branch',
+        'starter-short-sword-1',
+        'starter-cask-lid-buckler',
+        'starter-short-sword-2',
+      ]
+    );
+    expect(reordered.inventory.map((item) => item.instanceId)).toEqual([
+      'starter-gnarled-branch',
+      'starter-short-sword-1',
+      'starter-cask-lid-buckler',
+      'starter-short-sword-2',
+    ]);
+    expect(() => replaceLoadouts(
+      starter,
+      { mara: {}, oren: {}, tavi: {} },
+      members,
+      prototypeEquipmentRegistry,
+      1,
+      ['starter-short-sword-1']
+    )).toThrow('Inventory order must contain every unequipped item once.');
   });
 
   it('enforces 60 unequipped inventory slots without counting equipped items', () => {

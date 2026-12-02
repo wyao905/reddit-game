@@ -127,6 +127,7 @@ export interface EquipmentMemberLoadoutRequest {
 
 export interface EquipmentLoadoutRequest {
   revision: number;
+  inventoryOrder: string[];
   members: EquipmentMemberLoadoutRequest[];
 }
 

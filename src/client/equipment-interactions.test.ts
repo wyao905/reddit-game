@@ -7,12 +7,15 @@ import {
   canEquipItem,
   changedPreviewStats,
   countUnequippedItems,
+  createDraftInventoryOrder,
   createLoadoutRequest,
   createMemberPreview,
   draftsEqual,
   findDraftLocation,
   findPrimaryDisplacedItem,
+  inventoryOrdersEqual,
   moveDraftItem,
+  updateDraftInventoryOrder,
   type DraftLoadouts,
 } from './equipment-interactions.js';
 
@@ -61,6 +64,43 @@ describe('equipment draft interactions', () => {
     expect(findDraftLocation(next, 'sword-1')).toBeUndefined();
   });
 
+  it('reorders only when an item is dropped back into inventory', () => {
+    const order = ['sword-1', 'shield-1', 'longsword-1'];
+    const heldOrder = [...order];
+    expect(heldOrder).toEqual(order);
+
+    const dropped = updateDraftInventoryOrder(
+      heldOrder,
+      { mara: {}, oren: {}, tavi: {} },
+      { mara: {}, oren: {}, tavi: {} },
+      'shield-1',
+      { kind: 'inventory' }
+    );
+    expect(dropped).toEqual(['sword-1', 'longsword-1', 'shield-1']);
+    expect(order).toEqual(['sword-1', 'shield-1', 'longsword-1']);
+  });
+
+  it('compacts equipped items and appends automatically displaced gear', () => {
+    const after = moveDraftItem(saved, longsword, {
+      kind: 'slot', memberId: 'mara', slot: 'mainHand',
+    }, inventory);
+    expect(updateDraftInventoryOrder(
+      ['longsword-1'],
+      saved,
+      after,
+      'longsword-1',
+      { kind: 'slot', memberId: 'mara', slot: 'mainHand' }
+    )).toEqual(['sword-1', 'shield-1']);
+    expect(updateDraftInventoryOrder(
+      ['longsword-1'],
+      saved,
+      after,
+      'longsword-1',
+      { kind: 'slot', memberId: 'mara', slot: 'mainHand' },
+      'sword-1'
+    )).toEqual(['shield-1']);
+  });
+
   it('identifies the item handed back after click-to-equip replacement', () => {
     expect(findPrimaryDisplacedItem(saved, longsword, {
       kind: 'slot', memberId: 'mara', slot: 'mainHand',
@@ -94,15 +134,41 @@ describe('equipment draft interactions', () => {
     }, inventory);
     expect(draftsEqual(saved, { ...saved }, ['mara', 'oren', 'tavi'])).toBe(true);
     expect(draftsEqual(saved, next, ['mara', 'oren', 'tavi'])).toBe(false);
-    expect(createLoadoutRequest(4, next, ['mara', 'oren', 'tavi']))
+    expect(createLoadoutRequest(
+      4,
+      next,
+      ['longsword-1'],
+      ['mara', 'oren', 'tavi']
+    ))
       .toMatchObject({
         revision: 4,
+        inventoryOrder: ['longsword-1'],
         members: [
           { memberId: 'mara', equipment: [{ slot: 'secondary', instanceId: 'shield-1' }] },
           { memberId: 'oren', equipment: [{ slot: 'mainHand', instanceId: 'sword-1' }] },
           { memberId: 'tavi', equipment: [] },
         ],
       });
+  });
+
+  it('derives and compares the visible inventory order', () => {
+    const preparation = {
+      revision: 0,
+      crowns: 0,
+      squadLevel: 1,
+      members: [],
+      inventory: [
+        { ...sword, equipped: { memberId: 'mara', memberName: 'Mara', slot: 'mainHand' as const } },
+        shield,
+        longsword,
+      ],
+    };
+    expect(createDraftInventoryOrder(preparation)).toEqual([
+      'shield-1',
+      'longsword-1',
+    ]);
+    expect(inventoryOrdersEqual(['a', 'b'], ['a', 'b'])).toBe(true);
+    expect(inventoryOrdersEqual(['a', 'b'], ['b', 'a'])).toBe(false);
   });
 });
 

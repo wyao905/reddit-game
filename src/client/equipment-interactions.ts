@@ -20,6 +20,7 @@ export type DraftLoadout = Partial<
   Record<EquipmentSlotView['slot'], string>
 >;
 export type DraftLoadouts = Record<string, DraftLoadout>;
+export type DraftInventoryOrder = string[];
 
 export interface MemberEquipmentPreview {
   stats: EquipmentPreviewStats;
@@ -68,6 +69,41 @@ export function createDraftLoadouts(
       )
     ),
   ]));
+}
+
+export function createDraftInventoryOrder(
+  preparation: PreparationView
+): DraftInventoryOrder {
+  return preparation.inventory.flatMap((item) =>
+    item.equipped ? [] : [item.instanceId]
+  );
+}
+
+export function updateDraftInventoryOrder(
+  current: DraftInventoryOrder,
+  before: DraftLoadouts,
+  after: DraftLoadouts,
+  itemId: string,
+  destination: EquipmentDestination,
+  carriedDisplacedItemId?: string
+): DraftInventoryOrder {
+  if (destination.kind === 'inventory') {
+    return [...current.filter((id) => id !== itemId), itemId];
+  }
+
+  const equippedBefore = equippedIds(before);
+  const equippedAfter = equippedIds(after);
+  const next = current.filter((id) => id !== itemId);
+  for (const id of equippedBefore) {
+    if (
+      !equippedAfter.has(id) &&
+      id !== carriedDisplacedItemId &&
+      !next.includes(id)
+    ) {
+      next.push(id);
+    }
+  }
+  return next;
 }
 
 export function moveDraftItem(
@@ -202,13 +238,23 @@ export function draftsEqual(
   ));
 }
 
+export function inventoryOrdersEqual(
+  left: readonly string[],
+  right: readonly string[]
+): boolean {
+  return left.length === right.length &&
+    left.every((instanceId, index) => instanceId === right[index]);
+}
+
 export function createLoadoutRequest(
   revision: number,
   loadouts: DraftLoadouts,
+  inventoryOrder: readonly string[],
   memberIds: readonly string[]
 ): EquipmentLoadoutRequest {
   return {
     revision,
+    inventoryOrder: [...inventoryOrder],
     members: memberIds.map((memberId) => ({
       memberId,
       equipment: equipmentSlots.flatMap((slot) => {
@@ -217,6 +263,12 @@ export function createLoadoutRequest(
       }),
     })),
   };
+}
+
+function equippedIds(loadouts: DraftLoadouts): Set<string> {
+  return new Set(
+    Object.values(loadouts).flatMap((loadout) => Object.values(loadout))
+  );
 }
 
 function cloneDraft(loadouts: DraftLoadouts): DraftLoadouts {
