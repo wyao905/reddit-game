@@ -115,6 +115,22 @@ export interface PreparationView {
   inventory: EquipmentInventoryItemView[];
 }
 
+export interface WorldView {
+  factionChoice: { status: 'unselected' } | { status: 'selected'; factionId: string };
+  factions: Array<{ id: string; name: string; description: string }>;
+  areas: Array<{
+    id: string;
+    name: string;
+    description: string;
+    levelRange: { minimum: number; maximum: number };
+    project?: { name: string; percent: number };
+    available: boolean;
+    playable: boolean;
+    missing: string[];
+  }>;
+  canSwitchFaction: boolean;
+}
+
 export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;
@@ -214,6 +230,7 @@ export interface EquipmentRewardResolutionRequest {
 
 export interface ExpeditionView {
   status: ExpeditionStatus;
+  resultsAcknowledged: boolean;
   position: number;
   encounterCount: number;
   squad: ExpeditionMemberView[];

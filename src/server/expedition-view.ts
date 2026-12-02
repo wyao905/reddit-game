@@ -29,6 +29,7 @@ export function createExpeditionView(
       : undefined;
   return {
     status: session.status,
+    resultsAcknowledged: session.resultsAcknowledged,
     position: Math.min(
       session.currentIndex + 1,
       session.plan.encounters.length

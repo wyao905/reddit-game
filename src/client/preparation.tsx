@@ -72,10 +72,12 @@ const equipmentPointerSensor = PointerSensor.configure({
 
 export function PreparationScreen(props: {
   preparation: PreparationView;
+  areaName?: string | undefined;
   loading: boolean;
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
-  onStart: () => void;
+  onStart?: (() => void) | undefined;
+  onBack: () => void;
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
   const [draggedItemId, setDraggedItemId] = useState<string>();
@@ -303,8 +305,8 @@ export function PreparationScreen(props: {
       <main className="game-shell preparation-shell">
         <header>
           <div>
-            <p className="eyebrow">Expedition preparation</p>
-            <h1>Veiled Frontier</h1>
+            <p className="eyebrow">Squad setup</p>
+            <h1>{props.areaName ? `Prepare for ${props.areaName}` : 'Your squad'}</h1>
           </div>
           <div className="preparation-header-actions">
             <strong>
@@ -323,9 +325,12 @@ export function PreparationScreen(props: {
             >
               {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
             </button>
-            <button disabled={props.loading} onClick={props.onStart} type="button">
-              {props.loading ? 'Preparing...' : 'Begin expedition'}
-            </button>
+            {props.onStart && (
+              <button disabled={props.loading} onClick={props.onStart} type="button">
+                {props.loading ? 'Preparing...' : 'Begin expedition'}
+              </button>
+            )}
+            <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
           </div>
         </header>
         <p className="preparation-intro">

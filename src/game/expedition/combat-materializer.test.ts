@@ -37,15 +37,44 @@ describe('materializeCombatEncounter', () => {
     ]);
   });
 
-  it('scales enemy stats from the template base level', () => {
+  it('uses explicit per-level gains for early enemies while preserving level 5 stats', () => {
+    const early = createEncounter({ ...plannedCombat, level: 1 });
     const encounter = createEncounter({ ...plannedCombat, level: 5 });
 
+    expect(early.enemies[0]).toMatchObject({
+      maxHealth: 12,
+      attack: 3,
+      defense: 0,
+      resistance: 0,
+    });
     expect(encounter.enemies[0]).toMatchObject({
       maxHealth: 28,
       attack: 11,
       defense: 3,
       resistance: 3,
     });
+  });
+
+  it('keeps every frontier enemy valid from levels 1 to 5', () => {
+    const levelFour = [
+      ['grey-wolf', 24, 9, 2],
+      ['goblin-scout', 20, 9, 2],
+      ['badland-hyena', 22, 9, 2],
+      ['gnoll-scout', 27, 10, 2],
+      ['snow-wolf', 26, 9, 3],
+      ['snow-troll-scout', 32, 11, 2],
+    ] as const;
+    for (const [id, health, attack, resistance] of levelFour) {
+      const model = prototypeEnemyRegistry.get(id);
+      for (let level = 1; level <= 5; level += 1) {
+        const enemy = model.create(id, level);
+        expect(enemy.maxHealth).toBeGreaterThan(0);
+        expect(enemy.attack).toBeGreaterThanOrEqual(0);
+        expect(enemy.defense).toBeGreaterThanOrEqual(0);
+        expect(enemy.resistance).toBeGreaterThanOrEqual(0);
+      }
+      expect(model.create(id, 4)).toMatchObject({ maxHealth: health, attack, resistance });
+    }
   });
 
   it('uses the approved shallow enemy inheritance chain', () => {

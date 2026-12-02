@@ -17,13 +17,14 @@ export function materializeCombatEncounter(
   planned: PlannedCombatEncounter,
   squad: readonly CombatantDefinition[],
   combatRegistry: CombatEncounterRegistry,
-  enemyRegistry: EnemyRegistry
+  enemyRegistry: EnemyRegistry,
+  pool?: string
 ): MaterializedCombatEncounter {
   assertPlannedCombat(planned);
   const selectionRandom = createSeededRandom(
     deriveSeed(planned.seed, 'combat-model-selection')
   );
-  const model = combatRegistry.select(planned.level, selectionRandom);
+  const model = combatRegistry.select(planned.level, selectionRandom, pool);
   const content = model.create(planned.level);
   const enemies = content.enemies.flatMap((spawn) => {
     const enemyModel = enemyRegistry.get(spawn.modelId);
