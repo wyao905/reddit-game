@@ -7,7 +7,7 @@ import {
   reddit,
   redis,
 } from '@devvit/web/server';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   advanceExpedition,
   createPrototypeExpeditionSession,
@@ -16,6 +16,7 @@ import {
   type ExpeditionSession,
 } from '../game/expedition/session.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
+import { prototypeEquipmentDropArea } from '../game/expedition/prototype-content.js';
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import {
   createDefinitionLoadoutSnapshot,
@@ -33,10 +34,17 @@ import {
   migrateProgressionProfile,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
-import { grantExpeditionRewards } from '../game/rewards/expedition-grant.js';
+import {
+  grantExpeditionRewards,
+  markEquipmentRewardsResolved,
+} from '../game/rewards/expedition-grant.js';
+import { rollEquipmentDrops } from '../game/rewards/equipment-drop.js';
+import { resolvePendingEquipmentRewards } from '../game/rewards/pending-equipment.js';
+import { createSeededRandom, deriveSeed } from '../game/random.js';
 import type {
   ApiErrorResponse,
   EquipmentLoadoutRequest,
+  EquipmentRewardResolutionRequest,
   ExpeditionActionRequest,
   ExpeditionAdvanceRequest,
 } from '../shared/api.js';
@@ -70,7 +78,10 @@ app.post('/api/expeditions/current', async (_request, response) => {
       return;
     }
 
-    response.json(createExpeditionView(session));
+    const equipment = session.phase === 'complete'
+      ? await loadOrCreateEquipmentProfile()
+      : undefined;
+    response.json(createExpeditionView(session, equipment));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -83,13 +94,16 @@ app.post('/api/expeditions/start', async (_request, response) => {
     if (existing && existing.phase !== 'complete') {
       throw new Error('Finish the active expedition first.');
     }
+    if (existing && existing.pendingEquipmentRewards.length > 0) {
+      throw new Error('Resolve pending equipment rewards first.');
+    }
     const session = createPrototypeExpeditionSession(
       randomInt(0, 2 ** 31),
       prototypeEventRegistry,
       createDefinitionLoadoutSnapshot(profile)
     );
     await saveExpedition(session);
-    response.json(createExpeditionView(session));
+    response.json(createExpeditionView(session, profile));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -156,7 +170,34 @@ app.post('/api/expeditions/advance', async (request, response) => {
   try {
     const body = request.body as Partial<ExpeditionAdvanceRequest>;
     const updated = await advanceExpeditionAndGrantRewards(body.position);
-    response.json(createExpeditionView(updated));
+    const equipment = updated.phase === 'complete'
+      ? await loadOrCreateEquipmentProfile()
+      : undefined;
+    response.json(createExpeditionView(updated, equipment));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.post('/api/expeditions/rewards/resolve', async (request, response) => {
+  try {
+    const body = request.body as Partial<EquipmentRewardResolutionRequest>;
+    const result = await resolvePendingRewards({
+      equipmentRevision: requireNonNegativeInteger(
+        body.equipmentRevision,
+        'Refresh the results screen and try again.'
+      ),
+      trashRewardInstanceIds: requireInstanceIds(
+        body.trashRewardInstanceIds,
+        'Reward trash selection'
+      ),
+      trashInventoryInstanceIds: requireInstanceIds(
+        body.trashInventoryInstanceIds,
+        'Inventory trash selection'
+      ),
+    });
+    const progression = await loadOrCreateProgressionProfile(result.equipment);
+    response.json(createPreparationView(result.equipment, progression));
   } catch (error) {
     handleExpeditionError(response, error);
   }
@@ -232,6 +273,9 @@ async function updateEquipmentProfile(
       const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
       if (expedition.phase !== 'complete') {
         throw new Error('Equipment cannot change during an expedition.');
+      }
+      if (expedition.pendingEquipmentRewards.length > 0) {
+        throw new Error('Resolve pending equipment rewards first.');
       }
     }
 
@@ -329,7 +373,11 @@ async function advanceExpeditionAndGrantRewards(
     );
     const rewardResult =
       advanced.phase === 'complete'
-        ? grantExpeditionRewards(advanced, currentProgression)
+        ? grantExpeditionRewards(
+            advanced,
+            currentProgression,
+            createPendingEquipmentRewards(advanced)
+          )
         : {
             expedition: advanced,
             progression: currentProgression,
@@ -349,6 +397,68 @@ async function advanceExpeditionAndGrantRewards(
       throw new Error('The expedition changed. Refresh and try again.');
     }
     return rewardResult.expedition;
+  } catch (error) {
+    try {
+      await transaction.unwatch();
+    } catch {
+      // The transaction was already closed by exec or a Redis failure.
+    }
+    throw error;
+  }
+}
+
+function createPendingEquipmentRewards(
+  expedition: ExpeditionSession
+) {
+  if (expedition.rewardsGranted) return [];
+  return rollEquipmentDrops(
+    {
+      expeditionSucceeded: expedition.status === 'success',
+      area: prototypeEquipmentDropArea,
+    },
+    createSeededRandom(deriveSeed(expedition.seed, 'equipment-drops')),
+    prototypeEquipmentRegistry
+  ).map((definitionId) => ({
+    instanceId: randomUUID(),
+    definitionId,
+  }));
+}
+
+async function resolvePendingRewards(
+  resolution: EquipmentRewardResolutionRequest
+): Promise<{ equipment: EquipmentProfile; expedition: ExpeditionSession }> {
+  await loadOrCreateEquipmentProfile();
+  const equipmentKey = equipmentProfileKey();
+  const activeKey = expeditionKey();
+  const transaction = await redis.watch(equipmentKey, activeKey);
+  try {
+    const [storedEquipment, storedExpedition] = await Promise.all([
+      redis.get(equipmentKey),
+      redis.get(activeKey),
+    ]);
+    if (!storedEquipment) throw new Error('Equipment profile is missing.');
+    if (!storedExpedition) throw new Error('Expedition results are missing.');
+
+    const equipment = parseEquipmentProfile(storedEquipment);
+    const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
+    if (equipment.revision !== resolution.equipmentRevision) {
+      throw new Error('Equipment changed. Refresh the results screen.');
+    }
+    const updatedEquipment = resolvePendingEquipmentRewards(
+      equipment,
+      expedition.pendingEquipmentRewards,
+      resolution
+    );
+    const updatedExpedition = markEquipmentRewardsResolved(expedition);
+
+    await transaction.multi();
+    await transaction.set(equipmentKey, JSON.stringify(updatedEquipment));
+    await transaction.set(activeKey, JSON.stringify(updatedExpedition));
+    const results = await transaction.exec();
+    if (results.length === 0) {
+      throw new Error('Rewards changed. Refresh and try again.');
+    }
+    return { equipment: updatedEquipment, expedition: updatedExpedition };
   } catch (error) {
     try {
       await transaction.unwatch();
@@ -479,6 +589,23 @@ function requireInventoryOrder(value: unknown): string[] {
     value.some((instanceId) => typeof instanceId !== 'string' || !instanceId)
   ) {
     throw new Error('A valid inventory order is required.');
+  }
+  return value;
+}
+
+function requireNonNegativeInteger(value: unknown, message: string): number {
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    throw new Error(message);
+  }
+  return value as number;
+}
+
+function requireInstanceIds(value: unknown, label: string): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.some((instanceId) => typeof instanceId !== 'string' || !instanceId)
+  ) {
+    throw new Error(`${label} is invalid.`);
   }
   return value;
 }

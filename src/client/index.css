@@ -44,6 +44,7 @@ button {
 button:hover { background: #ce7d37; }
 button:disabled { cursor: wait; opacity: 0.65; }
 body.equipment-carry-active, body.equipment-carry-active * { cursor: none !important; }
+body.reward-trash-active, body.reward-trash-active * { cursor: none !important; }
 
 .game-shell { max-width: 1400px; margin: 0 auto; padding: 20px; }
 .game-shell > header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
@@ -120,6 +121,22 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .result { margin-top: 18px; padding: 14px; border-radius: 12px; text-align: center; }
 .result-victory, .result-success { background: #234a36; } .result-defeat, .result-failure { background: #5a2929; } .result-stalemate { background: #4c4430; }
 .button-row { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+.expedition-results { text-align: left; }
+.reward-heading, .results-inventory-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 22px; }
+.reward-heading h3, .results-inventory-heading h3 { margin: 2px 0 0; color: #f5d49a; }
+.reward-mode-button { display: inline-flex; min-width: 72px; align-items: center; justify-content: center; gap: 6px; }
+.reward-mode-button svg, .reward-mode-cursor svg, .trash-mark svg { width: 20px; height: 20px; fill: currentColor; }
+.reward-mode-button.active { border-color: #e2aa8c; background: #653a31; color: #fff0e8; }
+.reward-items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.result-equipment-tile { position: relative; }
+.result-equipment-tile.marked-for-trash { border-color: #f08f7e; box-shadow: inset 0 0 0 2px rgba(240, 100, 80, 0.65); filter: saturate(0.55); }
+.trash-mark { position: absolute; right: -5px; bottom: -5px; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: #7e2d28; color: #fff4ee; }
+.trash-mark svg { width: 14px; height: 14px; }
+.results-inventory-list { display: grid; grid-template-columns: repeat(10, var(--equipment-slot-size)); justify-content: center; gap: 6px; }
+.reward-resolution-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.reward-resolution-buttons button { min-height: 46px; }
+.over-capacity { color: #ff9d8d; }
+.reward-mode-cursor { position: fixed; z-index: 100; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #e2aa8c; border-radius: 8px; background: #653a31; color: #fff0e8; pointer-events: none; transform: translate(-50%, -50%); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45); }
 .error { margin: 12px 0 0; color: #ff9c8d; text-align: center; }
 
 .preparation-intro { color: #b7c2bd; }
@@ -196,6 +213,7 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .preparation-grid .loadout-card { display: none; }
   .preparation-grid .loadout-card.mobile-active { display: block; }
   .inventory-list { grid-template-columns: repeat(5, var(--equipment-slot-size)); gap: 5px; }
+  .results-inventory-list { grid-template-columns: repeat(5, var(--equipment-slot-size)); gap: 5px; }
 }
 
 @media (max-width: 350px) {

@@ -4,6 +4,7 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
+import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
 import { PreparationScreen } from './preparation.js';
 import type {
   ApiErrorResponse,
@@ -11,9 +12,12 @@ import type {
   CombatActionRequest,
   CombatantView,
   CombatSkillView,
+  EquipmentInventoryItemView,
   EquipmentLoadoutRequest,
+  EquipmentRewardResolutionRequest,
   EquipmentSlotView,
   ExpeditionMemberView,
+  ExpeditionStageView,
   ExpeditionView,
   PreparationView,
 } from '../shared/api.js';
@@ -100,6 +104,26 @@ function App() {
     setError(undefined);
     try {
       const response = await fetch('/api/equipment');
+      setPreparation(await readPreparation(response));
+      setPreparing(true);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resolveEquipmentRewards(
+    body: EquipmentRewardResolutionRequest
+  ): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/expeditions/rewards/resolve', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
       setPreparation(await readPreparation(response));
       setPreparing(true);
     } catch (requestError) {
@@ -313,16 +337,13 @@ function App() {
       )}
 
       {stage.kind === 'complete' && (
-        <section className={`story-card result-${expedition.status}`}>
-          <p className="eyebrow">Expedition complete</p>
-          <h2>{expedition.status === 'success' ? 'The squad returned victorious' : 'The expedition was forced to retreat'}</h2>
-          <p>Rewards earned: {stage.crowns} Crowns</p>
-          {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
-          {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic Crowns were recovered.</p>}
-          <button disabled={loading} onClick={() => void openPreparation()}>
-            {loading ? 'Loading Crowns…' : 'Prepare next expedition'}
-          </button>
-        </section>
+        <ExpeditionResults
+          loading={loading}
+          onContinue={() => void openPreparation()}
+          onResolve={(request) => void resolveEquipmentRewards(request)}
+          stage={stage}
+          status={expedition.status}
+        />
       )}
 
       {error && <p className="error">{error}</p>}
@@ -330,6 +351,215 @@ function App() {
         <DetailsModal details={details} onClose={() => setDetails(undefined)} />
       )}
     </main>
+  );
+}
+
+type CompleteStage = Extract<ExpeditionStageView, { kind: 'complete' }>;
+
+function ExpeditionResults(props: {
+  stage: CompleteStage;
+  status: ExpeditionView['status'];
+  loading: boolean;
+  onContinue: () => void;
+  onResolve: (request: EquipmentRewardResolutionRequest) => void;
+}) {
+  const [trashMode, setTrashMode] = useState(false);
+  const [trashRewardIds, setTrashRewardIds] = useState<string[]>([]);
+  const [trashInventoryIds, setTrashInventoryIds] = useState<string[]>([]);
+  const [cursor, setCursor] = useState<{ x: number; y: number }>();
+  const hasEquipment = props.stage.equipmentRewards.length > 0;
+  const resolvedCount =
+    props.stage.inventory.length - trashInventoryIds.length +
+    props.stage.equipmentRewards.length - trashRewardIds.length;
+  const keepAllCount =
+    props.stage.inventory.length + props.stage.equipmentRewards.length;
+  const inventoryCapacity = 60;
+
+  useEffect(() => {
+    if (!trashMode) {
+      setCursor(undefined);
+      return;
+    }
+    document.body.classList.add('reward-trash-active');
+    const follow = (event: PointerEvent) => {
+      setCursor({ x: event.clientX, y: event.clientY });
+    };
+    window.addEventListener('pointermove', follow);
+    return () => {
+      document.body.classList.remove('reward-trash-active');
+      window.removeEventListener('pointermove', follow);
+    };
+  }, [trashMode]);
+
+  function toggleMarked(
+    item: EquipmentInventoryItemView,
+    source: 'reward' | 'inventory'
+  ): void {
+    if (!trashMode) return;
+    const update = source === 'reward'
+      ? setTrashRewardIds
+      : setTrashInventoryIds;
+    update((current) => current.includes(item.instanceId)
+      ? current.filter((instanceId) => instanceId !== item.instanceId)
+      : [...current, item.instanceId]
+    );
+  }
+
+  function resolve(keepAll: boolean): void {
+    if (props.stage.equipmentRevision === undefined) return;
+    const rewardIds = keepAll ? [] : trashRewardIds;
+    const inventoryIds = keepAll ? [] : trashInventoryIds;
+    if (keepAll) {
+      setTrashRewardIds([]);
+      setTrashInventoryIds([]);
+    }
+    props.onResolve({
+      equipmentRevision: props.stage.equipmentRevision,
+      trashRewardInstanceIds: rewardIds,
+      trashInventoryInstanceIds: inventoryIds,
+    });
+  }
+
+  return (
+    <section className={`story-card expedition-results result-${props.status}`}>
+      <p className="eyebrow">Expedition complete</p>
+      <h2>{props.status === 'success'
+        ? 'The squad returned victorious'
+        : 'The expedition was forced to retreat'}</h2>
+      <p>Rewards earned: {props.stage.crowns} Crowns</p>
+      {props.stage.rareRewards.length > 0 && (
+        <p>Rare discoveries: {props.stage.rareRewards.join(', ')}</p>
+      )}
+      {props.status === 'failure' && (
+        <p>Rare rewards were lost; 20% of basic Crowns were recovered.</p>
+      )}
+
+      {!hasEquipment ? (
+        <button disabled={props.loading} onClick={props.onContinue}>
+          {props.loading ? 'Loading…' : 'Prepare next expedition'}
+        </button>
+      ) : (
+        <>
+          <div className="reward-heading">
+            <div>
+              <p className="eyebrow">Equipment rewards</p>
+              <h3>Choose what to keep</h3>
+            </div>
+            <button
+              aria-pressed={trashMode}
+              className={`reward-mode-button ${trashMode ? 'active' : ''}`}
+              disabled={props.loading}
+              onClick={() => setTrashMode((active) => !active)}
+              title="Mark items to trash"
+              type="button"
+            >
+              <TrashIcon />
+              <span>Trash</span>
+            </button>
+          </div>
+          <div className="reward-items">
+            {props.stage.equipmentRewards.map((item) => (
+              <ResultEquipmentTile
+                item={item}
+                key={item.instanceId}
+                marked={trashRewardIds.includes(item.instanceId)}
+                onClick={() => toggleMarked(item, 'reward')}
+              />
+            ))}
+          </div>
+
+          <div className="results-inventory-heading">
+            <div>
+              <p className="eyebrow">Shared inventory</p>
+              <h3>Owned equipment</h3>
+            </div>
+            <strong className={resolvedCount > inventoryCapacity ? 'over-capacity' : ''}>
+              {resolvedCount}/{inventoryCapacity} after confirmation
+            </strong>
+          </div>
+          <p className="inventory-hint">
+            Trash owned, unequipped items here if you need room.
+          </p>
+          <div className="results-inventory-list">
+            {Array.from({ length: inventoryCapacity }, (_, index) => {
+              const item = props.stage.inventory[index];
+              return (
+                <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}>
+                  {item && (
+                    <ResultEquipmentTile
+                      item={item}
+                      marked={trashInventoryIds.includes(item.instanceId)}
+                      onClick={() => toggleMarked(item, 'inventory')}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="reward-resolution-buttons">
+            <button
+              disabled={props.loading || keepAllCount > inventoryCapacity}
+              onClick={() => resolve(true)}
+              type="button"
+            >
+              Keep All
+            </button>
+            <button
+              disabled={props.loading || resolvedCount > inventoryCapacity}
+              onClick={() => resolve(false)}
+              type="button"
+            >
+              Confirm
+            </button>
+          </div>
+          {resolvedCount > inventoryCapacity && (
+            <p className="error">Trash enough equipment to fit the 60-slot inventory.</p>
+          )}
+        </>
+      )}
+      {trashMode && cursor && (
+        <span
+          aria-hidden="true"
+          className="reward-mode-cursor"
+          style={{ left: cursor.x, top: cursor.y }}
+        >
+          <TrashIcon />
+        </span>
+      )}
+    </section>
+  );
+}
+
+function ResultEquipmentTile(props: {
+  item: EquipmentInventoryItemView;
+  marked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-label={`${props.item.name}${props.marked ? ', marked for trash' : ''}`}
+      aria-pressed={props.marked}
+      className={[
+        'equipment-tile',
+        'result-equipment-tile',
+        `rarity-${props.item.rarity}`,
+        props.marked ? 'marked-for-trash' : '',
+      ].filter(Boolean).join(' ')}
+      onClick={props.onClick}
+      title={equipmentTooltipText(props.item)}
+      type="button"
+    >
+      <EquipmentIcon item={props.item} />
+      {props.marked && <span className="trash-mark"><TrashIcon /></span>}
+    </button>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M8 3h8l1 2h4v2H3V5h4l1-2Zm-2 6h12l-1 12H7L6 9Zm3 2v7h2v-7H9Zm4 0v7h2v-7h-2Z" />
+    </svg>
   );
 }
 

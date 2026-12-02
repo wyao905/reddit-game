@@ -18,6 +18,12 @@ export const prototypeExpeditionRewards = {
   failureCrowns: 20,
 } as const;
 
+export const prototypeEquipmentDropArea = {
+  minimumItemLevel: 1,
+  maximumItemLevel: 10,
+  themeTags: ['frontier'],
+} as const;
+
 export const prototypeWolf: EnemyTemplate = {
   id: 'grey-wolf',
   name: 'Grey Wolf',
