@@ -37,7 +37,8 @@ export function replaceLoadouts(
   loadouts: Record<string, InstanceLoadout>,
   memberIds: readonly string[],
   registry: EquipmentRegistry,
-  squadLevel: number
+  squadLevel: number,
+  inventoryOrder: readonly string[]
 ): EquipmentProfile {
   assertProfile(current);
   const expectedMembers = new Set(memberIds);
@@ -53,9 +54,7 @@ export function replaceLoadouts(
   profile.loadouts = Object.fromEntries(
     memberIds.map((memberId) => [memberId, { ...loadouts[memberId] }])
   );
-  profile.revision += 1;
   assertProfile(profile);
-
   for (const [memberId, loadout] of Object.entries(profile.loadouts)) {
     for (const [slot, instanceId] of Object.entries(loadout)) {
       const item = getInstance(profile, instanceId);
@@ -81,7 +80,38 @@ export function replaceLoadouts(
     }
   }
 
+  profile.inventory = reorderInventory(profile, inventoryOrder);
+  profile.revision += 1;
+  assertProfile(profile);
+
   return profile;
+}
+
+function reorderInventory(
+  profile: EquipmentProfile,
+  inventoryOrder: readonly string[]
+): EquipmentInstance[] {
+  const equippedIds = new Set(
+    Object.values(profile.loadouts).flatMap((loadout) => Object.values(loadout))
+  );
+  const expectedIds = profile.inventory
+    .filter((item) => !equippedIds.has(item.instanceId))
+    .map((item) => item.instanceId);
+  if (
+    inventoryOrder.length !== expectedIds.length ||
+    new Set(inventoryOrder).size !== inventoryOrder.length ||
+    inventoryOrder.some((instanceId) => !expectedIds.includes(instanceId))
+  ) {
+    throw new Error('Inventory order must contain every unequipped item once.');
+  }
+
+  const byId = new Map(
+    profile.inventory.map((item) => [item.instanceId, item])
+  );
+  return [
+    ...inventoryOrder.map((instanceId) => byId.get(instanceId)!),
+    ...profile.inventory.filter((item) => equippedIds.has(item.instanceId)),
+  ];
 }
 
 export function createDefinitionLoadoutSnapshot(
