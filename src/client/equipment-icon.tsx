@@ -6,8 +6,12 @@ const equipmentIcons = import.meta.glob<string>(
 );
 
 export function EquipmentIcon(props: { item: EquipmentInventoryItemView }) {
+  return <EquipmentSprite definitionId={props.item.definitionId} />;
+}
+
+export function EquipmentSprite(props: { definitionId: string }) {
   const icon = equipmentIcons[
-    `./assets/equipment/${props.item.definitionId}.png`
+    `./assets/equipment/${props.definitionId}.png`
   ];
   return icon ? (
     <img
