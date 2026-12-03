@@ -85,7 +85,7 @@ describe('prototype expedition session', () => {
     expect(
       session.plan.encounters.filter((encounter) => encounter.kind === 'event')
     ).toHaveLength(2);
-    expect(session.squadHealth).toEqual({ mara: 56, oren: 38, tavi: 42 });
+    expect(session.squadHealth).toEqual({ mara: 48, oren: 48, tavi: 48 });
     expect(session.loadouts).toEqual({
       mara: {
         mainHand: 'copper-short-sword',
@@ -98,9 +98,9 @@ describe('prototype expedition session', () => {
       oren: { mainHand: 'copper-longsword' },
     });
     expect(getEquippedSquad(session).map((member) => member.attack)).toEqual([
-      12,
-      20,
-      6,
+      11,
+      13,
+      9,
     ]);
   });
 
@@ -110,16 +110,31 @@ describe('prototype expedition session', () => {
       loadouts: Record<string, Record<string, string>>;
     };
     delete legacy.schemaVersion;
+    delete legacy.baseStatsVersion;
     const mara = legacy.loadouts.mara!;
     mara.offHand = mara.secondary!;
     delete mara.secondary;
 
     const migrated = migrateExpeditionSession(legacy);
-    expect(migrated.schemaVersion).toBe(4);
+    expect(migrated.schemaVersion).toBe(5);
+    expect(migrated.baseStatsVersion).toBe('legacy');
+    expect(getEquippedSquad(migrated).map((member) => member.attack)).toEqual([12, 20, 6]);
     expect(migrated.resultsAcknowledged).toBe(false);
     expect(migrated.pendingEquipmentRewards).toEqual([]);
     expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
     expect('offHand' in migrated.loadouts.mara!).toBe(false);
+  });
+
+  it('keeps the original stats for an expedition already in progress', () => {
+    const stored = createPrototypeExpeditionSession(123, prototypeEventRegistry);
+    stored.schemaVersion = 4;
+    const migrated = migrateExpeditionSession(stored);
+
+    expect(migrated.baseStatsVersion).toBe('legacy');
+    expect(getEquippedSquad(migrated).map((member) => member.maxHealth))
+      .toEqual([56, 38, 42]);
+    expect(createPrototypeExpeditionSession(123, prototypeEventRegistry).baseStatsVersion)
+      .toBe('equal');
   });
 
   it('uses the second normal event as a camp that revives and heals the squad', () => {
@@ -133,7 +148,7 @@ describe('prototype expedition session', () => {
       prototypeEventRegistry
     );
 
-    expect(rested.squadHealth).toEqual({ mara: 28, oren: 29, tavi: 42 });
+    expect(rested.squadHealth).toEqual({ mara: 24, oren: 34, tavi: 48 });
     expect(rested.phase).toBe('summary');
     expect(rested.summary?.title).toBe('Campfire Rest');
   });
@@ -172,11 +187,44 @@ describe('prototype expedition session', () => {
     expect(enteredCombat.activeEncounter?.kind).toBe('combat');
   });
 
+  it('summarizes defeat when enemies finish a weakened squad as combat opens', () => {
+    let defeated: ExpeditionSession | undefined;
+    for (let seed = 0; seed < 50 && !defeated; seed += 1) {
+      const session = createPrototypeExpeditionSession(seed, prototypeEventRegistry);
+      const nextIndex = session.plan.encounters.findIndex((encounter, index) =>
+        index > 0 && encounter.kind === 'combat'
+      );
+      if (nextIndex < 0) continue;
+      session.currentIndex = nextIndex - 1;
+      session.phase = 'summary';
+      session.squadHealth = { mara: 1, oren: 1, tavi: 1 };
+      const entered = advanceExpedition(session, prototypeEventRegistry);
+      if (entered.status === 'failure') defeated = entered;
+    }
+
+    expect(defeated?.phase).toBe('summary');
+    expect(defeated?.summary?.title).toBe('Expedition Defeated');
+    expect(defeated?.squadHealth).toEqual({ mara: 0, oren: 0, tavi: 0 });
+  });
+
   it('can play a complete expedition through the same state transitions as the UI', () => {
     let completed: ExpeditionSession | undefined;
 
     for (let seed = 0; seed < 100 && !completed; seed += 1) {
-      let session = createPrototypeExpeditionSession(seed, prototypeEventRegistry);
+      let session = createPrototypeExpeditionSession(seed, prototypeEventRegistry, {
+        mara: {
+          mainHand: 'mythril-short-sword', secondary: 'mythril-buckler',
+          head: 'steel-helmet', chest: 'steel-chestplate', leggings: 'steel-leggings',
+        },
+        oren: {
+          mainHand: 'steel-longsword',
+          head: 'steel-helmet', chest: 'steel-chestplate', leggings: 'steel-leggings',
+        },
+        tavi: {
+          mainHand: 'steel-sceptre', secondary: 'wolf-claw-talisman',
+          head: 'runeweave-hood', chest: 'runeweave-robe', leggings: 'runeweave-pants',
+        },
+      });
 
       while (session.phase !== 'complete') {
         if (session.phase === 'summary') {
@@ -228,7 +276,7 @@ function actionFor(session: ExpeditionSession): ExpeditionAction {
   if (active.kind === 'combat') {
     const target = active.state.enemies.find((enemy) => enemy.health > 0);
     if (!target || !active.state.currentActorId) {
-      throw new Error('Missing active combat turn.');
+      throw new Error(`Missing active combat turn: ${active.state.result}, ${session.currentIndex}, ${session.seed}.`);
     }
     return {
       kind: 'basic-attack',

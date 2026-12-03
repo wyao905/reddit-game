@@ -15,7 +15,7 @@ describe('event models', () => {
     const details = applyEventEffects(resolution.effects, state);
 
     expect(model.title).toBe('Campfire Rest');
-    expect(state.squadHealth).toEqual({ mara: 28, oren: 29, tavi: 42 });
+    expect(state.squadHealth).toEqual({ mara: 24, oren: 34, tavi: 48 });
     expect(details).toHaveLength(3);
   });
 
@@ -34,7 +34,7 @@ describe('event models', () => {
     );
 
     expect(rewardState.bonusCrowns).toBe(25);
-    expect(damageState.squadHealth).toEqual({ mara: 48, oren: 32, tavi: 36 });
+    expect(damageState.squadHealth).toEqual({ mara: 41, oren: 41, tavi: 41 });
   });
 
   it('looks up and selects event models through a registry', () => {
@@ -50,7 +50,7 @@ describe('event models', () => {
 });
 
 function eventState(
-  health: Record<string, number> = { mara: 56, oren: 38, tavi: 42 }
+  health: Record<string, number> = { mara: 48, oren: 48, tavi: 48 }
 ): EventEffectState {
   return {
     squad: prototypeSquad,

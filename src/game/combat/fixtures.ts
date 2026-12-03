@@ -1,18 +1,12 @@
 import type { CombatantDefinition, EncounterDefinition } from './types.js';
+import { squadBaseStats } from './squad-base-stats.js';
 
 export const prototypeSquad: CombatantDefinition[] = [
   {
     id: 'mara',
     name: 'Mara',
     side: 'squad',
-    maxHealth: 56,
-    attack: 10,
-    defense: 9,
-    magic: 3,
-    resistance: 7,
-    speed: 12,
-    criticalChance: 0.05,
-    criticalDamage: 1.5,
+    ...squadBaseStats,
     basicAttackType: 'physical',
     skill: {
       kind: 'taunt',
@@ -25,14 +19,7 @@ export const prototypeSquad: CombatantDefinition[] = [
     id: 'oren',
     name: 'Oren',
     side: 'squad',
-    maxHealth: 38,
-    attack: 16,
-    defense: 3,
-    magic: 2,
-    resistance: 3,
-    speed: 14,
-    criticalChance: 0.2,
-    criticalDamage: 1.75,
+    ...squadBaseStats,
     basicAttackType: 'physical',
     skill: {
       kind: 'damage',
@@ -45,14 +32,7 @@ export const prototypeSquad: CombatantDefinition[] = [
     id: 'tavi',
     name: 'Tavi',
     side: 'squad',
-    maxHealth: 42,
-    attack: 6,
-    defense: 4,
-    magic: 12,
-    resistance: 8,
-    speed: 10,
-    criticalChance: 0.05,
-    criticalDamage: 1.5,
+    ...squadBaseStats,
     basicAttackType: 'magic',
     skill: {
       kind: 'heal',

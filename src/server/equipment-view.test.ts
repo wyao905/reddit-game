@@ -19,8 +19,11 @@ describe('createPreparationView', () => {
     expect(view.revision).toBe(0);
     expect(view.crowns).toBe(240);
     expect(view.squadLevel).toBe(1);
-    expect(mara).toMatchObject({ attack: 10, defense: 9 });
-    expect(mara?.baseStats).toMatchObject({ attack: 10, defense: 9 });
+    expect(mara).toMatchObject({ attack: 9, defense: 4 });
+    expect(mara?.baseStats).toMatchObject({ attack: 9, defense: 4 });
+    expect(view.members.map((member) => member.baseStats)).toEqual([
+      mara?.baseStats, mara?.baseStats, mara?.baseStats,
+    ]);
     expect(mara?.skills).toEqual([]);
     expect(sword?.skills.map((skill) => skill.id)).toEqual(['stab']);
     expect(sword).toMatchObject({

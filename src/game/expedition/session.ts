@@ -7,7 +7,7 @@ import {
   type PlayerCombatAction,
   type TurnCombatState,
 } from '../combat/turn-engine.js';
-import type { CombatantState } from '../combat/types.js';
+import type { CombatantDefinition, CombatantState } from '../combat/types.js';
 import { equipSquad, type EquippedCombatant } from '../equipment/loadout.js';
 import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
@@ -40,7 +40,16 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
-export const EXPEDITION_SESSION_SCHEMA_VERSION = 4;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 5;
+
+const legacyBaseStats: Record<string, Partial<CombatantDefinition>> = {
+  mara: { maxHealth: 56, attack: 10, defense: 9, magic: 3, resistance: 7, speed: 12,
+    criticalChance: 0.05, criticalDamage: 1.5 },
+  oren: { maxHealth: 38, attack: 16, defense: 3, magic: 2, resistance: 3, speed: 14,
+    criticalChance: 0.2, criticalDamage: 1.75 },
+  tavi: { maxHealth: 42, attack: 6, defense: 4, magic: 12, resistance: 8, speed: 10,
+    criticalChance: 0.05, criticalDamage: 1.5 },
+};
 
 export type ActiveEncounter =
   | {
@@ -62,6 +71,7 @@ export interface EncounterSummary {
 
 export interface ExpeditionSession {
   schemaVersion: number;
+  baseStatsVersion: 'legacy' | 'equal';
   seed: number;
   area?: PlayableArea;
   seenEventIds: string[];
@@ -99,6 +109,7 @@ export function createPrototypeExpeditionSession(
   );
   const session: ExpeditionSession = {
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    baseStatsVersion: 'equal',
     seed,
     ...(area ? { area: cloneArea(area) } : {}),
     seenEventIds: [],
@@ -140,14 +151,22 @@ export function migrateExpeditionSession(value: unknown): ExpeditionSession {
     stored.schemaVersion !== 1 &&
     stored.schemaVersion !== 2 &&
     stored.schemaVersion !== 3 &&
+    stored.schemaVersion !== 4 &&
     stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
   ) {
     throw new Error('Unsupported expedition session version.');
+  }
+  if (stored.schemaVersion === EXPEDITION_SESSION_SCHEMA_VERSION &&
+    stored.baseStatsVersion !== 'equal' && stored.baseStatsVersion !== 'legacy') {
+    throw new Error('Expedition squad stats version is invalid.');
   }
   const { bonusSupplies: legacyBonusCrowns, ...current } = stored;
   return {
     ...current,
     schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    baseStatsVersion: stored.schemaVersion === EXPEDITION_SESSION_SCHEMA_VERSION
+      ? stored.baseStatsVersion
+      : 'legacy',
     seenEventIds: [...(stored.seenEventIds ?? [])],
     bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
     resultsAcknowledged: stored.resultsAcknowledged ?? false,
@@ -194,8 +213,11 @@ export function acknowledgeExpeditionResults(
 export function getEquippedSquad(
   session: ExpeditionSession
 ): EquippedCombatant[] {
+  const baseSquad = session.baseStatsVersion === 'legacy'
+    ? prototypeSquad.map((member) => ({ ...member, ...legacyBaseStats[member.id] }))
+    : prototypeSquad;
   return equipSquad(
-    prototypeSquad,
+    baseSquad,
     session.loadouts ?? prototypeLoadouts,
     prototypeEquipmentRegistry
   );
@@ -309,7 +331,15 @@ function resolveCombatEncounter(
   session.squadHealth = Object.fromEntries(
     active.state.squad.map((member) => [member.id, member.health])
   );
-  if (active.state.result === 'active') return;
+  finishResolvedCombat(session);
+}
+
+function finishResolvedCombat(session: ExpeditionSession): void {
+  const active = session.activeEncounter;
+  if (active?.kind !== 'combat' || active.state.result === 'active') return;
+  session.squadHealth = Object.fromEntries(
+    active.state.squad.map((member) => [member.id, member.health])
+  );
 
   const defeated = active.state.result === 'defeat';
   if (defeated) session.status = 'failure';
@@ -359,6 +389,7 @@ function enterCurrentEncounter(
 
   if (planned.kind === 'combat') {
     session.activeEncounter = createActiveCombat(planned, session);
+    finishResolvedCombat(session);
     return session;
   }
 
@@ -394,6 +425,7 @@ function enterCurrentEncounter(
     },
     session
   );
+  finishResolvedCombat(session);
   return session;
 }
 
@@ -461,6 +493,7 @@ function assertEncounterPhase(session: ExpeditionSession): void {
 function cloneSession(session: ExpeditionSession): ExpeditionSession {
   const clone: ExpeditionSession = {
     schemaVersion: session.schemaVersion,
+    baseStatsVersion: session.baseStatsVersion,
     seed: session.seed,
     ...(session.area ? { area: cloneArea(session.area) } : {}),
     seenEventIds: [...(session.seenEventIds ?? [])],

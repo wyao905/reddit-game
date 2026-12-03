@@ -1,19 +1,16 @@
 import type { CombatantDefinition } from '../combat/types.js';
-import { prototypeEquipmentRegistry } from '../equipment/registry.js';
-import type { EquipmentStatBonuses } from '../equipment/types.js';
 import { createSeededRandom, type RandomSource } from '../random.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import type { SkillModel } from '../skills/skill-model.js';
-import { getPracticeFight, practiceBaseStats, practiceMemberNames } from './content.js';
+import { getPracticeFight } from './content.js';
 import { activePracticeBuffs } from './buff-models.js';
 import type {
   PracticeAction,
   PracticeBuffRanks,
   PracticeFight,
-  PracticeLoadout,
+  PracticeSquadMember,
   PracticeUnit,
 } from '../../shared/practice.js';
-import { PRACTICE_MAIN_HANDS, PRACTICE_SECONDARY_HANDS } from '../../shared/practice.js';
 
 export const PRACTICE_FIGHT_LIMIT_MS = 180_000;
 const TAUNT_DURATION_MS = 3_000;
@@ -28,41 +25,9 @@ interface Fighter extends PracticeUnit {
   basicAttackType: 'physical' | 'magic';
 }
 
-export function validatePracticeLoadout(value: unknown): PracticeLoadout[] {
-  if (!Array.isArray(value) || value.length !== 3) {
-    throw new Error('Choose a loadout for all three squad members.');
-  }
-  const expected = new Set(Object.keys(practiceMemberNames));
-  const seen = new Set<string>();
-  return value.map((raw) => {
-    if (!raw || typeof raw !== 'object') throw new Error('Invalid practice loadout.');
-    const entry = raw as Record<string, unknown>;
-    if (typeof entry.memberId !== 'string' || !expected.has(entry.memberId) || seen.has(entry.memberId)) {
-      throw new Error('Choose each squad member once.');
-    }
-    seen.add(entry.memberId);
-    const mainHand = entry.mainHand;
-    const secondary = entry.secondary;
-    if (mainHand !== null && (typeof mainHand !== 'string' || !(PRACTICE_MAIN_HANDS as readonly string[]).includes(mainHand))) {
-      throw new Error('Choose a practice main-hand weapon or leave it empty.');
-    }
-    if (secondary !== null && (typeof secondary !== 'string' || !(PRACTICE_SECONDARY_HANDS as readonly string[]).includes(secondary))) {
-      throw new Error('Choose a practice secondary item or leave it empty.');
-    }
-    if (mainHand === 'wooden-longsword' && secondary !== null) {
-      throw new Error('A longsword needs both hands.');
-    }
-    return {
-      memberId: entry.memberId as PracticeLoadout['memberId'],
-      mainHand: mainHand as PracticeLoadout['mainHand'],
-      secondary: secondary as PracticeLoadout['secondary'],
-    };
-  });
-}
-
 export function resolvePracticeFight(
   number: number,
-  loadout: PracticeLoadout[],
+  squadSnapshot: PracticeSquadMember[],
   buffs: PracticeBuffRanks,
   startingHealth: Record<string, number> | undefined,
   seed: number
@@ -70,7 +35,7 @@ export function resolvePracticeFight(
   const definition = getPracticeFight(number);
   const random = createSeededRandom(seed);
   const activeBuffs = activePracticeBuffs(buffs);
-  const squad = loadout.map((entry) => createSquadFighter(entry, buffs, startingHealth));
+  const squad = squadSnapshot.map((entry) => createSquadFighter(entry, buffs, startingHealth));
   const enemies = definition.enemies.map(createEnemyFighter);
   const initialUnits = [...squad, ...enemies].map(toUnit);
   const actions: PracticeAction[] = [];
@@ -132,28 +97,23 @@ export function resolvePracticeFight(
 }
 
 function createSquadFighter(
-  loadout: PracticeLoadout,
+  snapshot: PracticeSquadMember,
   buffs: PracticeBuffRanks,
   startingHealth: Record<string, number> | undefined
 ): Fighter {
-  const name = practiceMemberNames[loadout.memberId];
-  if (!name) throw new Error('Unknown squad member.');
   const base: PracticeUnit = {
-    id: loadout.memberId, name, side: 'squad', health: practiceBaseStats.maxHealth,
-    ...practiceBaseStats,
+    ...snapshot,
+    side: 'squad',
+    health: snapshot.maxHealth,
   };
-  const main = loadout.mainHand ? prototypeEquipmentRegistry.get(loadout.mainHand) : undefined;
-  const secondary = loadout.secondary ? prototypeEquipmentRegistry.get(loadout.secondary) : undefined;
-  applyBonuses(base, main?.bonuses);
-  applyBonuses(base, secondary?.bonuses);
   for (const { model, rank } of activePracticeBuffs(buffs)) model.applyStats?.(base, rank);
   base.health = Math.min(base.maxHealth, startingHealth?.[base.id] ?? base.maxHealth);
   return {
     ...base,
     nextAt: interval(base.speed), tauntUntil: 0, tauntOrder: 0,
     basicAttackType: 'physical',
-    ...(main?.skillIds[0] ? { mainSkill: prototypeSkillRegistry.get(main.skillIds[0]) } : {}),
-    ...(secondary?.skillIds[0] ? { secondarySkill: prototypeSkillRegistry.get(secondary.skillIds[0]) } : {}),
+    ...(snapshot.mainSkillId ? { mainSkill: prototypeSkillRegistry.get(snapshot.mainSkillId) } : {}),
+    ...(snapshot.secondarySkillId ? { secondarySkill: prototypeSkillRegistry.get(snapshot.secondarySkillId) } : {}),
   };
 }
 
@@ -170,17 +130,6 @@ function createEnemyFighter(source: CombatantDefinition): Fighter {
     ...unit, nextAt: interval(unit.speed), tauntUntil: 0, tauntOrder: 0,
     basicAttackType: source.basicAttackType,
   };
-}
-
-function applyBonuses(unit: PracticeUnit, bonuses: EquipmentStatBonuses | undefined): void {
-  if (!bonuses) return;
-  for (const [key, value] of Object.entries(bonuses)) {
-    if (value === undefined) continue;
-    const stat = key as keyof EquipmentStatBonuses;
-    if (stat in unit) {
-      (unit as unknown as Record<string, number>)[stat] += value;
-    }
-  }
 }
 
 function useMain(

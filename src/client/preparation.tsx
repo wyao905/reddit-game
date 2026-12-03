@@ -77,6 +77,7 @@ export function PreparationScreen(props: {
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
   onStart?: (() => void) | undefined;
+  startLabel?: string | undefined;
   onBack: () => void;
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
@@ -327,7 +328,7 @@ export function PreparationScreen(props: {
             </button>
             {props.onStart && (
               <button disabled={props.loading} onClick={props.onStart} type="button">
-                {props.loading ? 'Preparing...' : 'Begin expedition'}
+                {props.loading ? 'Preparing...' : props.startLabel ?? 'Begin expedition'}
               </button>
             )}
             <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>

@@ -18,17 +18,17 @@ describe('equipment loadouts', () => {
     const oren = squad.find((member) => member.id === 'oren');
 
     expect(mara).toMatchObject({
-      attack: 12,
-      defense: 11,
+      attack: 11,
+      defense: 6,
       blockChance: 0.05,
       availableSkillIds: ['stab', 'taunt'],
     });
     expect(tavi).toMatchObject({
-      magic: 15,
+      magic: 12,
       availableSkillIds: ['heal'],
     });
     expect(oren).toMatchObject({
-      attack: 20,
+      attack: 13,
       availableSkillIds: ['slice'],
     });
   });

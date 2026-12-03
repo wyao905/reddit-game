@@ -7,7 +7,7 @@ import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
 import { PreparationScreen } from './preparation.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
-import { PracticeScreen } from './practice.js';
+import { PracticeScreen, readPracticeRun } from './practice.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 import type {
   ApiErrorResponse,
@@ -25,6 +25,7 @@ import type {
   PreparationView,
   WorldView,
 } from '../shared/api.js';
+import type { PracticeRun } from '../shared/practice.js';
 
 interface CombatantDetails {
   combatant: CombatantView;
@@ -40,11 +41,12 @@ interface PlaybackState {
 }
 
 type GameScreen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'practice' | 'expedition';
-type SquadOrigin = 'menu' | 'areas';
+type SquadOrigin = 'menu' | 'areas' | 'practice';
 
 function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [preparation, setPreparation] = useState<PreparationView>();
+  const [practiceRun, setPracticeRun] = useState<PracticeRun>();
   const [screen, setScreen] = useState<GameScreen>('title');
   const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
   const [selectedAreaId, setSelectedAreaId] = useState<string>();
@@ -127,6 +129,20 @@ function App() {
       });
       setExpedition(await readExpedition(response));
       setScreen('expedition');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function startPractice(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/practice/start', { method: 'POST' });
+      setPracticeRun(await readPracticeRun(response));
+      setScreen('practice');
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -297,12 +313,13 @@ function App() {
       error={error}
       onSquad={() => void openSquad('menu')}
       onAreas={() => void openAreas()}
-      onPractice={() => setScreen('practice')}
+      onPractice={() => void openSquad('practice')}
       onSwitchFaction={() => setScreen('faction')}
     />;
   }
-  if (screen === 'practice') {
-    return <PracticeScreen onBack={() => setScreen('menu')} />;
+  if (screen === 'practice' && practiceRun) {
+    return <PracticeScreen initialRun={practiceRun} onBack={() => setScreen('menu')}
+      onPrepare={() => void openSquad('practice')} />;
   }
   if (screen === 'areas' && world) {
     return <AreaSelectionScreen
@@ -325,10 +342,13 @@ function App() {
         loading={loading}
         error={error}
         onSave={(request) => void updateEquipment(request)}
-        onStart={squadOrigin === 'areas' && area
-          ? () => void startExpedition(area.id)
-          : undefined}
-        onBack={() => setScreen(squadOrigin)}
+        onStart={squadOrigin === 'practice'
+          ? () => void startPractice()
+          : squadOrigin === 'areas' && area
+            ? () => void startExpedition(area.id)
+            : undefined}
+        startLabel={squadOrigin === 'practice' ? 'Start practice run' : undefined}
+        onBack={() => setScreen(squadOrigin === 'practice' ? 'menu' : squadOrigin)}
       />
     );
   }
