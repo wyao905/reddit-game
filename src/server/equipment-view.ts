@@ -2,20 +2,23 @@ import { prototypeSquad } from '../game/combat/fixtures.js';
 import { equipSquad } from '../game/equipment/loadout.js';
 import {
   createDefinitionLoadoutSnapshot,
+  type EquipmentInstance,
   type EquipmentProfile,
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import { prototypeSkillRegistry } from '../game/skills/registry.js';
+import type { ProgressionProfile } from '../game/progression/profile.js';
 import type {
   CombatantView,
+  EquipmentPreviewStats,
   EquipmentSlotView,
   PreparationView,
 } from '../shared/api.js';
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
-  { slot: 'mainHand', label: 'Main Hand' },
-  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'mainHand', label: 'Main' },
+  { slot: 'secondary', label: 'Secondary' },
   { slot: 'head', label: 'Head' },
   { slot: 'chest', label: 'Chest' },
   { slot: 'leggings', label: 'Leggings' },
@@ -23,7 +26,8 @@ const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
 ];
 
 export function createPreparationView(
-  profile: EquipmentProfile
+  profile: EquipmentProfile,
+  progression: ProgressionProfile
 ): PreparationView {
   const definitionLoadouts = createDefinitionLoadoutSnapshot(profile);
   const equippedSquad = equipSquad(
@@ -50,9 +54,14 @@ export function createPreparationView(
 
   return {
     revision: profile.revision,
+    crowns: progression.resources.crowns,
+    squadLevel: progression.squadLevel,
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       blockChance: member.blockChance,
+      baseStats: toPreviewStats(
+        prototypeSquad.find((candidate) => candidate.id === member.id)!
+      ),
       equipment: createEquipmentView(profile, member.id),
       skills: member.availableSkillIds.map((skillId) => {
         const skill = prototypeSkillRegistry.get(skillId);
@@ -63,25 +72,66 @@ export function createPreparationView(
         };
       }),
     })),
-    inventory: profile.inventory.map((instance) => {
-      const definition = prototypeEquipmentRegistry.get(instance.definitionId);
-      const equipped = equippedLocations.get(instance.instanceId);
+    inventory: profile.inventory.map((instance) =>
+      createEquipmentInventoryItemView(
+        instance,
+        equippedLocations.get(instance.instanceId)
+      )
+    ),
+  };
+}
+
+export function createEquipmentInventoryItemView(
+  instance: EquipmentInstance,
+  equipped?: {
+    memberId: string;
+    memberName: string;
+    slot: EquipmentSlot;
+  }
+) {
+  const definition = prototypeEquipmentRegistry.get(instance.definitionId);
+  return {
+    instanceId: instance.instanceId,
+    definitionId: definition.id,
+    name: definition.name,
+    description: definition.description,
+    rarity: definition.rarity,
+    itemLevel: definition.itemLevel,
+    themeTags: [...definition.themeTags],
+    allowedSlots: [...definition.allowedSlots],
+    ...(definition.handUsage === undefined
+      ? {}
+      : { handUsage: definition.handUsage }),
+    bonuses: Object.fromEntries(
+      Object.entries(definition.bonuses).filter(
+        (entry): entry is [string, number] => entry[1] !== undefined
+      )
+    ),
+    skills: definition.skillIds.map((skillId) => {
+      const skill = prototypeSkillRegistry.get(skillId);
       return {
-        instanceId: instance.instanceId,
-        definitionId: definition.id,
-        name: definition.name,
-        allowedSlots: [...definition.allowedSlots],
-        ...(definition.handUsage === undefined
-          ? {}
-          : { handUsage: definition.handUsage }),
-        bonuses: Object.fromEntries(
-          Object.entries(definition.bonuses).filter(
-            (entry): entry is [string, number] => entry[1] !== undefined
-          )
-        ),
-        ...(equipped ? { equipped } : {}),
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
       };
     }),
+    ...(equipped ? { equipped } : {}),
+  };
+}
+
+function toPreviewStats(
+  combatant: (typeof prototypeSquad)[number]
+): EquipmentPreviewStats {
+  return {
+    maxHealth: combatant.maxHealth,
+    attack: combatant.attack,
+    defense: combatant.defense,
+    magic: combatant.magic,
+    resistance: combatant.resistance,
+    speed: combatant.speed,
+    criticalChance: combatant.criticalChance,
+    criticalDamage: combatant.criticalDamage,
+    blockChance: combatant.blockChance ?? 0,
   };
 }
 

@@ -24,7 +24,7 @@ describe('equipment loadouts', () => {
       availableSkillIds: ['stab', 'taunt'],
     });
     expect(tavi).toMatchObject({
-      magic: 16,
+      magic: 15,
       availableSkillIds: ['heal'],
     });
     expect(oren).toMatchObject({
@@ -47,11 +47,11 @@ describe('equipment loadouts', () => {
       resolveLoadout(
         {
           mainHand: 'copper-longsword',
-          offHand: 'wooden-shield',
+          secondary: 'copper-buckler',
         },
         prototypeEquipmentRegistry
       )
-    ).toThrow('Copper Longsword requires both hands and blocks Off Hand.');
+    ).toThrow('Copper Longsword requires both hands and blocks Secondary.');
   });
 
   it('rejects equipment placed in an unsupported slot', () => {
@@ -67,6 +67,10 @@ describe('equipment loadouts', () => {
     const invalid: EquipmentDefinition = {
       id: 'invalid-item',
       name: 'Invalid Item',
+      description: 'Invalid test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: {},
       skillIds: ['missing-skill'],
@@ -81,6 +85,10 @@ describe('equipment loadouts', () => {
     const swiftAccessory: EquipmentDefinition = {
       id: 'swift-accessory',
       name: 'Swift Accessory',
+      description: 'Swift test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: { speed: 2 },
       skillIds: [],

@@ -1,20 +1,29 @@
 import './index.css';
 
 import { requestExpandedMode } from '@devvit/web/client';
-import { StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
+import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
 import { PreparationScreen } from './preparation.js';
+import { AreaSelectionScreen, MainMenu } from './menu.js';
+import { PracticeScreen } from './practice.js';
+import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 import type {
   ApiErrorResponse,
   CombatActionView,
   CombatActionRequest,
   CombatantView,
   CombatSkillView,
+  EquipmentInventoryItemView,
+  EquipmentLoadoutRequest,
+  EquipmentRewardResolutionRequest,
   EquipmentSlotView,
   ExpeditionMemberView,
+  ExpeditionStageView,
   ExpeditionView,
   PreparationView,
+  WorldView,
 } from '../shared/api.js';
 
 interface CombatantDetails {
@@ -30,11 +39,16 @@ interface PlaybackState {
   actions: CombatActionView[];
 }
 
+type GameScreen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'practice' | 'expedition';
+type SquadOrigin = 'menu' | 'areas';
+
 function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [preparation, setPreparation] = useState<PreparationView>();
-  const [preparing, setPreparing] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const [screen, setScreen] = useState<GameScreen>('title');
+  const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
+  const [selectedAreaId, setSelectedAreaId] = useState<string>();
+  const [world, setWorld] = useState<WorldView>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [details, setDetails] = useState<CombatantDetails>();
@@ -42,28 +56,50 @@ function App() {
   const [selectedSkillId, setSelectedSkillId] = useState<string>();
   const [skipAnimations, setSkipAnimations] = useState(loadSkipAnimations);
 
-  useEffect(() => { void loadCurrent(); }, []);
-
   async function loadCurrent(): Promise<void> {
+    setScreen('loading');
+    setError(undefined);
     try {
-      const [expeditionResponse, equipmentResponse] = await Promise.all([
+      const [expeditionResponse, equipmentResponse, worldResponse] = await Promise.all([
         fetch('/api/expeditions/current', { method: 'POST' }),
         fetch('/api/equipment'),
+        fetch('/api/world'),
       ]);
+      const nextWorld = await readWorld(worldResponse);
+      setWorld(nextWorld);
       if (expeditionResponse.status !== 404) {
-        setExpedition(await readExpedition(expeditionResponse));
+        const current = await readExpedition(expeditionResponse);
+        setExpedition(current);
+        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected', current));
       } else {
-        setPreparing(true);
+        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected'));
       }
       setPreparation(await readPreparation(equipmentResponse));
     } catch (requestError) {
       setError(errorMessage(requestError));
-    } finally {
-      setChecking(false);
     }
   }
 
-  async function updateEquipment(body: object): Promise<void> {
+  async function chooseFaction(factionId: string): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/faction/choose', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ factionId }),
+      });
+      setWorld(await readWorld(response));
+      setSelectedAreaId(undefined);
+      setScreen('menu');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function updateEquipment(body: EquipmentLoadoutRequest): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
@@ -80,13 +116,83 @@ function App() {
     }
   }
 
-  async function startExpedition(): Promise<void> {
+  async function startExpedition(areaId: string): Promise<void> {
     setLoading(true);
     setError(undefined);
     try {
-      const response = await fetch('/api/expeditions/start', { method: 'POST' });
+      const response = await fetch('/api/expeditions/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ areaId }),
+      });
       setExpedition(await readExpedition(response));
-      setPreparing(false);
+      setScreen('expedition');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openSquad(origin: SquadOrigin): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/equipment');
+      setPreparation(await readPreparation(response));
+      setSquadOrigin(origin);
+      setScreen('squad');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openAreas(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      setWorld(await readWorld(await fetch('/api/world')));
+      setSelectedAreaId(undefined);
+      setScreen('areas');
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resolveEquipmentRewards(
+    body: EquipmentRewardResolutionRequest
+  ): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/expeditions/rewards/resolve', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      setPreparation(await readPreparation(response));
+      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function closeResults(): Promise<void> {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await fetch('/api/expeditions/results/close', { method: 'POST' });
+      const body = (await response.json()) as { closed?: boolean } | ApiErrorResponse;
+      if (!response.ok || 'message' in body) {
+        throw new Error('message' in body ? body.message : 'Unable to close results.');
+      }
+      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -156,34 +262,78 @@ function App() {
     setSelectedSkillId(undefined);
   }, [currentActorId, currentCombatVersion]);
 
-  if (checking) return <Landing message="Checking for an active expedition…" />;
-  if (preparing && preparation) {
+  if (screen === 'title') {
+    return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={() => void loadCurrent()} type="button">Play</button></main>;
+  }
+  if (screen === 'loading') return <Landing message="Checking for an active expedition…" error={error} />;
+  if (screen === 'faction' && world) {
+    return (
+      <main className="game-shell">
+        <h1>Choose your faction</h1>
+        <p>{world.factionChoice.status === 'selected'
+          ? 'Development account: choose a faction to test.'
+          : 'Each faction explores a different frontier. Your choice is permanent.'}</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="faction-choices">
+          {world.factions.map((faction) => (
+            <section className="faction-choice" key={faction.id}>
+              <h2>{faction.name}</h2><p>{faction.description}</p>
+              <button disabled={loading} onClick={() => void chooseFaction(faction.id)} type="button">
+                Join {faction.name}
+              </button>
+            </section>
+          ))}
+        </div>
+        {world.factionChoice.status === 'selected' && (
+          <button disabled={loading} onClick={() => setScreen('menu')} type="button">Back</button>
+        )}
+      </main>
+    );
+  }
+  if (screen === 'menu' && world) {
+    return <MainMenu
+      world={world}
+      loading={loading}
+      error={error}
+      onSquad={() => void openSquad('menu')}
+      onAreas={() => void openAreas()}
+      onPractice={() => setScreen('practice')}
+      onSwitchFaction={() => setScreen('faction')}
+    />;
+  }
+  if (screen === 'practice') {
+    return <PracticeScreen onBack={() => setScreen('menu')} />;
+  }
+  if (screen === 'areas' && world) {
+    return <AreaSelectionScreen
+      world={world}
+      selectedAreaId={selectedAreaId}
+      loading={loading}
+      error={error}
+      onSelect={setSelectedAreaId}
+      onStart={(areaId) => void startExpedition(areaId)}
+      onPrepare={() => void openSquad('areas')}
+      onBack={() => setScreen('menu')}
+    />;
+  }
+  if (screen === 'squad' && preparation) {
+    const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return (
       <PreparationScreen
         preparation={preparation}
+        areaName={squadOrigin === 'areas' ? area?.name : undefined}
         loading={loading}
         error={error}
-        onEquip={(memberId, slot, instanceId) =>
-          void updateEquipment({
-            action: 'equip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-            instanceId,
-          })}
-        onStart={() => void startExpedition()}
-        onUnequip={(memberId, slot) =>
-          void updateEquipment({
-            action: 'unequip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-          })}
+        onSave={(request) => void updateEquipment(request)}
+        onStart={squadOrigin === 'areas' && area
+          ? () => void startExpedition(area.id)
+          : undefined}
+        onBack={() => setScreen(squadOrigin)}
       />
     );
   }
-  if (!expedition) {
-    return <Landing message="Unable to load expedition preparation." error={error} />;
+  if (screen !== 'expedition' || !expedition) {
+    return <Landing message="Unable to load the game." error={error} />;
   }
 
   const stage = expedition.stage;
@@ -312,16 +462,13 @@ function App() {
       )}
 
       {stage.kind === 'complete' && (
-        <section className={`story-card result-${expedition.status}`}>
-          <p className="eyebrow">Expedition complete</p>
-          <h2>{expedition.status === 'success' ? 'The squad returned victorious' : 'The expedition was forced to retreat'}</h2>
-          <p>Rewards earned: {stage.supplies} supplies</p>
-          {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
-          {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic supplies were recovered.</p>}
-          <button disabled={loading} onClick={() => setPreparing(true)}>
-            Prepare next expedition
-          </button>
-        </section>
+        <ExpeditionResults
+          loading={loading}
+          onContinue={() => void closeResults()}
+          onResolve={(request) => void resolveEquipmentRewards(request)}
+          stage={stage}
+          status={expedition.status}
+        />
       )}
 
       {error && <p className="error">{error}</p>}
@@ -329,6 +476,296 @@ function App() {
         <DetailsModal details={details} onClose={() => setDetails(undefined)} />
       )}
     </main>
+  );
+}
+
+type CompleteStage = Extract<ExpeditionStageView, { kind: 'complete' }>;
+
+function ExpeditionResults(props: {
+  stage: CompleteStage;
+  status: ExpeditionView['status'];
+  loading: boolean;
+  onContinue: () => void;
+  onResolve: (request: EquipmentRewardResolutionRequest) => void;
+}) {
+  const [trashMode, setTrashMode] = useState(false);
+  const [trashRewardIds, setTrashRewardIds] = useState<string[]>([]);
+  const [trashInventoryIds, setTrashInventoryIds] = useState<string[]>([]);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryOrder, setInventoryOrder] = useState(() =>
+    props.stage.inventory.map((item) => item.instanceId)
+  );
+  const [carriedId, setCarriedId] = useState<string>();
+  const [draggedId, setDraggedId] = useState<string>();
+  const [cursor, setCursor] = useState<{ x: number; y: number }>();
+  const [carryOffset, setCarryOffset] = useState({ x: 24, y: 24 });
+  const dragStart = useRef<{ id: string; x: number; y: number } | undefined>(undefined);
+  const suppressClick = useRef(false);
+  const inventoryRef = useRef<HTMLDivElement>(null);
+  const hasEquipment = props.stage.equipmentRewards.length > 0;
+  const resolvedCount = props.stage.inventory.length - trashInventoryIds.length +
+    props.stage.equipmentRewards.length - trashRewardIds.length;
+  const keepAllCount =
+    props.stage.inventory.length + props.stage.equipmentRewards.length;
+  const inventoryCapacity = 60;
+
+  useEffect(() => {
+    if (!trashMode && !carriedId && !draggedId) {
+      setCursor(undefined);
+      return;
+    }
+    document.body.classList.add('reward-trash-active');
+    const follow = (event: PointerEvent) => {
+      setCursor({ x: event.clientX, y: event.clientY });
+    };
+    window.addEventListener('pointermove', follow);
+    return () => {
+      document.body.classList.remove('reward-trash-active');
+      window.removeEventListener('pointermove', follow);
+    };
+  }, [trashMode, carriedId, draggedId]);
+
+  function dropInventoryItem(id: string): void {
+    setInventoryOrder((current) => [...current.filter((entry) => entry !== id), id]);
+    setCarriedId(undefined);
+  }
+
+  function finishPointerDrag(event: PointerEvent): void {
+    const start = dragStart.current;
+    dragStart.current = undefined;
+    setDraggedId(undefined);
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return;
+    suppressClick.current = true;
+    if (inventoryRef.current?.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+      dropInventoryItem(start.id);
+    } else {
+      setCarriedId(start.id);
+    }
+    window.setTimeout(() => { suppressClick.current = false; }, 0);
+  }
+
+  useEffect(() => {
+    window.addEventListener('pointerup', finishPointerDrag);
+    return () => window.removeEventListener('pointerup', finishPointerDrag);
+  });
+
+  useEffect(() => {
+    const follow = (event: PointerEvent) => {
+      const start = dragStart.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 6) {
+        setDraggedId(start.id);
+        setCursor({ x: event.clientX, y: event.clientY });
+      }
+    };
+    window.addEventListener('pointermove', follow);
+    return () => window.removeEventListener('pointermove', follow);
+  }, []);
+
+  function toggleMarked(
+    item: EquipmentInventoryItemView,
+    source: 'reward' | 'inventory'
+  ): void {
+    if (!trashMode) return;
+    const update = source === 'reward'
+      ? setTrashRewardIds
+      : setTrashInventoryIds;
+    update((current) => current.includes(item.instanceId)
+      ? current.filter((instanceId) => instanceId !== item.instanceId)
+      : [...current, item.instanceId]
+    );
+  }
+
+  function resolve(keepAll: boolean): void {
+    if (props.stage.equipmentRevision === undefined) return;
+    const rewardIds = keepAll ? [] : trashRewardIds;
+    const inventoryIds = keepAll ? [] : trashInventoryIds;
+    if (keepAll) {
+      setTrashRewardIds([]);
+      setTrashInventoryIds([]);
+    }
+    props.onResolve({
+      equipmentRevision: props.stage.equipmentRevision,
+      inventoryOrder: inventoryOrder.filter((id) => !inventoryIds.includes(id)),
+      trashRewardInstanceIds: rewardIds,
+      trashInventoryInstanceIds: inventoryIds,
+    });
+  }
+
+  return (
+    <section className={`story-card expedition-results result-${props.status}`}>
+      <p className="eyebrow">Expedition complete</p>
+      <h2>{props.status === 'success'
+        ? 'The squad returned victorious'
+        : 'The expedition was forced to retreat'}</h2>
+      <p>Rewards earned: {props.stage.crowns} Crowns</p>
+      {props.stage.rareRewards.length > 0 && (
+        <p>Rare discoveries: {props.stage.rareRewards.join(', ')}</p>
+      )}
+      {props.status === 'failure' && (
+        <p>Rare rewards were lost; 20% of basic Crowns were recovered.</p>
+      )}
+
+      {!hasEquipment ? (
+        <button disabled={props.loading} onClick={props.onContinue}>
+          {props.loading ? 'Closing…' : 'Return to main menu'}
+        </button>
+      ) : (
+        <>
+          <div className="reward-heading">
+            <p className="eyebrow">Equipment rewards</p>
+            <div className="reward-mode-list">
+              <button
+                aria-label="Trash"
+                aria-pressed={trashMode}
+                className={`reward-mode-button ${trashMode ? 'active' : ''}`}
+                disabled={props.loading}
+                onClick={() => {
+                  setCarriedId(undefined);
+                  setTrashMode((active) => !active);
+                }}
+                title="Mark items to trash"
+                type="button"
+              >
+                <TrashIcon />
+              </button>
+            </div>
+          </div>
+          <div className="reward-items">
+            {props.stage.equipmentRewards.map((item) => (
+              <ResultEquipmentTile
+                item={item}
+                key={item.instanceId}
+                marked={trashRewardIds.includes(item.instanceId)}
+                onClick={() => toggleMarked(item, 'reward')}
+              />
+            ))}
+          </div>
+
+          <button
+            aria-expanded={inventoryOpen}
+            className="results-inventory-toggle"
+            onClick={() => setInventoryOpen((open) => !open)}
+            type="button"
+          >
+            <span className="inventory-chevron" aria-hidden="true">{inventoryOpen ? '▴' : '▾'}</span>
+            {inventoryOpen ? 'Hide Inventory' : 'Show Inventory'}
+            <span className="inventory-count">{props.stage.inventory.length}/{inventoryCapacity}</span>
+          </button>
+          <div className="results-inventory-list" hidden={!inventoryOpen} ref={inventoryRef}
+            onClick={(event) => {
+              if (carriedId && event.target === event.currentTarget) {
+                dropInventoryItem(carriedId);
+              }
+            }}
+          >
+            {Array.from({ length: inventoryCapacity }, (_, index) => {
+              const item = props.stage.inventory.find((candidate) => candidate.instanceId === inventoryOrder[index]);
+              return (
+                <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}
+                  aria-label={item?.instanceId === carriedId ? `Reserved inventory slot ${index + 1}` : undefined}
+                  onClick={() => { if (carriedId) dropInventoryItem(carriedId); }}>
+                  {item && item.instanceId !== carriedId && (
+                    <ResultEquipmentTile
+                      item={item}
+                      marked={trashInventoryIds.includes(item.instanceId)}
+                      carried={draggedId === item.instanceId}
+                      onPointerDown={(event) => {
+                        if (!trashMode && !props.loading) {
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          setCarryOffset({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+                          dragStart.current = { id: item.instanceId, x: event.clientX, y: event.clientY };
+                        }
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (suppressClick.current) return;
+                        if (trashMode) toggleMarked(item, 'inventory');
+                        else if (carriedId) dropInventoryItem(carriedId);
+                        else {
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          setCarryOffset({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+                          setCarriedId(item.instanceId);
+                          setCursor({ x: event.clientX, y: event.clientY });
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="reward-resolution-buttons">
+            <button
+              disabled={props.loading || Boolean(carriedId) || keepAllCount > inventoryCapacity}
+              onClick={() => resolve(true)}
+              type="button"
+            >
+              Keep All
+            </button>
+            <button
+              disabled={props.loading || Boolean(carriedId) || resolvedCount > inventoryCapacity}
+              onClick={() => resolve(false)}
+              type="button"
+            >
+              Confirm
+            </button>
+          </div>
+          {resolvedCount > inventoryCapacity && (
+            <p className="error">Trash enough equipment to fit the 60-slot inventory.</p>
+          )}
+        </>
+      )}
+      {(trashMode || carriedId || draggedId) && cursor && (
+        <span
+          aria-hidden="true"
+          className={`reward-mode-cursor ${trashMode ? '' : 'carried-equipment-cursor'}`}
+          style={trashMode
+            ? { left: cursor.x, top: cursor.y }
+            : { left: cursor.x - carryOffset.x, top: cursor.y - carryOffset.y }}
+        >
+          {trashMode ? <TrashIcon /> : (
+            <EquipmentIcon item={props.stage.inventory.find((item) => item.instanceId === (carriedId ?? draggedId))!} />
+          )}
+        </span>
+      )}
+    </section>
+  );
+}
+
+function ResultEquipmentTile(props: {
+  item: EquipmentInventoryItemView;
+  marked: boolean;
+  carried?: boolean;
+  onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <button
+      aria-label={`${props.item.name}${props.marked ? ', marked for trash' : ''}`}
+      aria-pressed={props.marked}
+      className={[
+        'equipment-tile',
+        'result-equipment-tile',
+        `rarity-${props.item.rarity}`,
+        props.marked ? 'marked-for-trash' : '',
+        props.carried ? 'dragging' : '',
+      ].filter(Boolean).join(' ')}
+      onClick={props.onClick}
+      onPointerDown={props.onPointerDown}
+      title={equipmentTooltipText(props.item)}
+      type="button"
+    >
+      <EquipmentIcon item={props.item} />
+      {props.marked && <span className="trash-mark"><TrashIcon /></span>}
+    </button>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M8 3h8l1 2h4v2H3V5h4l1-2Zm-2 6h12l-1 12H7L6 9Zm3 2v7h2v-7H9Zm4 0v7h2v-7h-2Z" />
+    </svg>
   );
 }
 
@@ -589,6 +1026,9 @@ function ActionIcon(props: {
   if (props.iconKey === 'slash') {
     return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 2 22 3.5 5 20.5 2 22l1.5-3z" /><path d="m4 4 16 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
   }
+  if (props.iconKey === 'spark') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 9-13h-6V2Z" /></svg>;
+  }
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 3 2-1 3 7 3-7 2 1-3 8 5 5-1.5 1.5-5-4.5-5 4.5L6 16l5-5z" /></svg>;
 }
 
@@ -604,7 +1044,7 @@ function Combatant(props: {
   const { combatant, health } = props;
   const percent = Math.max(0, Math.round((health / combatant.maxHealth) * 100));
   const mainHand = props.equipment?.find((item) => item.slot === 'mainHand');
-  const offHand = props.equipment?.find((item) => item.slot === 'offHand');
+  const secondary = props.equipment?.find((item) => item.slot === 'secondary');
   return (
     <article className={`combatant-card ${health === 0 ? 'downed' : ''} ${props.active ? 'active-turn' : ''}`}>
       <div className="combatant-heading">
@@ -623,7 +1063,7 @@ function Combatant(props: {
       {props.equipment && (
         <div className="hand-equipment">
           <span>Main: {mainHand?.item?.name ?? 'Empty'}</span>
-          <span>Off: {offHand?.item?.name ?? 'Empty'}</span>
+          <span>Secondary: {secondary?.item?.name ?? 'Empty'}</span>
         </div>
       )}
       {props.actionControls}
@@ -746,6 +1186,14 @@ async function readExpedition(response: Response): Promise<ExpeditionView> {
 
 async function readPreparation(response: Response): Promise<PreparationView> {
   const body = (await response.json()) as PreparationView | ApiErrorResponse;
+  if (!response.ok || 'message' in body) {
+    throw new Error('message' in body ? body.message : 'Request failed.');
+  }
+  return body;
+}
+
+async function readWorld(response: Response): Promise<WorldView> {
+  const body = (await response.json()) as WorldView | ApiErrorResponse;
   if (!response.ok || 'message' in body) {
     throw new Error('message' in body ? body.message : 'Request failed.');
   }

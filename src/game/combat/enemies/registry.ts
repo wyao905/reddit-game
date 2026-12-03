@@ -1,4 +1,8 @@
 import { GreyWolfModel } from './grey-wolf-model.js';
+import {
+  BadlandHyenaModel, GnollScoutModel, GoblinScoutModel,
+  SnowTrollScoutModel, SnowWolfModel,
+} from './frontier-enemies.js';
 import type { EnemyModel } from './enemy-model.js';
 
 export class EnemyRegistry {
@@ -20,4 +24,9 @@ export class EnemyRegistry {
 
 export const prototypeEnemyRegistry = new EnemyRegistry([
   new GreyWolfModel(),
+  new GoblinScoutModel(),
+  new BadlandHyenaModel(),
+  new GnollScoutModel(),
+  new SnowWolfModel(),
+  new SnowTrollScoutModel(),
 ]);

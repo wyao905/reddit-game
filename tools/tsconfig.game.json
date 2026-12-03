@@ -6,5 +6,6 @@
     "rootDir": "../src/game",
     "tsBuildInfoFile": "../dist/types/game/tsconfig.tsbuildinfo"
   },
-  "include": ["../src/game/**/*"]
+  "include": ["../src/game/**/*"],
+  "references": [{ "path": "./tsconfig.shared.json" }]
 }
