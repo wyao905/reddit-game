@@ -7,6 +7,7 @@ import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
 import { PreparationScreen } from './preparation.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
+import { PracticeScreen } from './practice.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 import type {
   ApiErrorResponse,
@@ -38,7 +39,7 @@ interface PlaybackState {
   actions: CombatActionView[];
 }
 
-type GameScreen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'expedition';
+type GameScreen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'practice' | 'expedition';
 type SquadOrigin = 'menu' | 'areas';
 
 function App() {
@@ -296,8 +297,12 @@ function App() {
       error={error}
       onSquad={() => void openSquad('menu')}
       onAreas={() => void openAreas()}
+      onPractice={() => setScreen('practice')}
       onSwitchFaction={() => setScreen('faction')}
     />;
+  }
+  if (screen === 'practice') {
+    return <PracticeScreen onBack={() => setScreen('menu')} />;
   }
   if (screen === 'areas' && world) {
     return <AreaSelectionScreen

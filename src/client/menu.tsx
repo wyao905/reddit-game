@@ -6,6 +6,7 @@ export function MainMenu(props: {
   error?: string | undefined;
   onSquad: () => void;
   onAreas: () => void;
+  onPractice: () => void;
   onSwitchFaction: () => void;
 }) {
   const factionId = props.world.factionChoice.status === 'selected'
@@ -23,6 +24,7 @@ export function MainMenu(props: {
       <nav className="main-menu-actions" aria-label="Main menu">
         <button disabled={props.loading} onClick={props.onSquad} type="button">Set up squad</button>
         <button disabled={props.loading} onClick={props.onAreas} type="button">Start expedition</button>
+        <button disabled={props.loading} onClick={props.onPractice} type="button">Practice auto combat</button>
         <button disabled type="button">Faction details · Coming later</button>
         <button disabled type="button">Settings · Coming later</button>
         {props.world.canSwitchFaction && (

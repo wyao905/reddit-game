@@ -1,0 +1,156 @@
+import type Phaser from 'phaser';
+import maraUrl from './assets/practice/mara.png';
+import orenUrl from './assets/practice/oren.png';
+import taviUrl from './assets/practice/tavi.png';
+import wolfUrl from './assets/practice/wolf.png';
+import golemUrl from './assets/practice/golem.png';
+import type { PracticeAction, PracticeFight, PracticeUnit } from '../shared/practice.js';
+
+export interface BattlefieldControl {
+  skip: () => void;
+  destroy: () => void;
+}
+
+interface UnitDisplay {
+  sprite: Phaser.GameObjects.Sprite;
+  bar: Phaser.GameObjects.Graphics;
+  unit: PracticeUnit;
+}
+
+export async function mountPracticeBattlefield(
+  parent: HTMLElement,
+  fight: PracticeFight,
+  onAction: (action: PracticeAction) => void,
+  onDone: () => void
+): Promise<BattlefieldControl> {
+  const PhaserRuntime = (await import('phaser')).default;
+
+  class PracticeScene extends PhaserRuntime.Scene {
+    private displays = new Map<string, UnitDisplay>();
+    private nextAction = 0;
+    private lastTime = 0;
+    private finished = false;
+    private timer?: Phaser.Time.TimerEvent;
+
+    constructor() { super('practice-battlefield'); }
+
+    preload(): void {
+      for (const [key, url] of Object.entries({ mara: maraUrl, oren: orenUrl, tavi: taviUrl, wolf: wolfUrl, golem: golemUrl })) {
+        this.load.spritesheet(key, url, { frameWidth: 20, frameHeight: 28 });
+      }
+    }
+
+    create(): void {
+      this.cameras.main.setBackgroundColor('#22383f');
+      const ground = this.add.graphics();
+      ground.fillStyle(0x416b61).fillRect(0, 215, 680, 115);
+      ground.fillStyle(0x63856a).fillRect(0, 215, 680, 5);
+      ground.fillStyle(0x345a57).fillTriangle(0, 215, 135, 95, 280, 215);
+      ground.fillStyle(0x2d504f).fillTriangle(230, 215, 455, 105, 680, 215);
+      ground.fillStyle(0x8baa79).fillRect(0, 278, 680, 52);
+      ground.lineStyle(2, 0xbdd6ab).strokeLineShape(new PhaserRuntime.Geom.Line(0, 278, 680, 278));
+
+      for (const key of ['mara', 'oren', 'tavi', 'wolf', 'golem']) {
+        this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
+      }
+      const squad = fight.units.filter((unit) => unit.side === 'squad');
+      const enemies = fight.units.filter((unit) => unit.side === 'enemy');
+      squad.forEach((unit, index) => this.addUnit(unit, 135, 111 + index * 74));
+      enemies.forEach((unit, index) => this.addUnit(unit, 525, enemies.length === 1 ? 198 : 139 + index * 110));
+      this.schedule();
+    }
+
+    private addUnit(unit: PracticeUnit, x: number, y: number): void {
+      const key = unit.side === 'squad' ? unit.id : unit.id.startsWith('wolf') ? 'wolf' : 'golem';
+      const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(3);
+      if (unit.side === 'enemy') sprite.setFlipX(true);
+      sprite.play(`idle-${key}`);
+      this.add.text(x, y - 96, unit.name, { fontFamily: 'sans-serif', fontSize: '14px', color: '#f6e8c8', stroke: '#1b2829', strokeThickness: 3 }).setOrigin(0.5);
+      const bar = this.add.graphics();
+      this.displays.set(unit.id, { sprite, bar, unit: { ...unit } });
+      this.drawBar(unit.id);
+    }
+
+    private drawBar(id: string): void {
+      const display = this.displays.get(id);
+      if (!display) return;
+      const { bar, sprite, unit } = display;
+      bar.clear();
+      bar.fillStyle(0x1c2828).fillRect(sprite.x - 31, sprite.y - 89, 62, 8);
+      bar.fillStyle(unit.side === 'squad' ? 0x83c783 : 0xe39b79)
+        .fillRect(sprite.x - 30, sprite.y - 88, 60 * Math.max(0, unit.health / unit.maxHealth), 6);
+    }
+
+    private schedule(): void {
+      if (this.finished) return;
+      const action = fight.actions[this.nextAction];
+      if (!action) {
+        this.timer = this.time.delayedCall(650, () => this.finish());
+        return;
+      }
+      const delay = Math.max(180, Math.min(1200, action.at - this.lastTime));
+      this.timer = this.time.delayedCall(delay, () => {
+        this.show(action, true);
+        this.lastTime = action.at;
+        this.nextAction += 1;
+        this.schedule();
+      });
+    }
+
+    private show(action: PracticeAction, animate: boolean): void {
+      const target = this.displays.get(action.targetId);
+      const actor = this.displays.get(action.actorId);
+      if (target) {
+        target.unit.health = action.targetHealthAfter;
+        this.drawBar(action.targetId);
+        if (target.unit.health === 0) target.sprite.setAlpha(0.45);
+      }
+      if (animate && actor) {
+        this.tweens.add({ targets: actor.sprite, x: actor.sprite.x + (actor.unit.side === 'squad' ? 17 : -17), duration: 115, yoyo: true });
+      }
+      if (animate && target) {
+        target.sprite.setTintFill(action.effect === 'heal' ? 0x92e1a6 : action.effect === 'taunt' ? 0xf0cb70 : 0xffffff);
+        this.time.delayedCall(160, () => target.sprite.clearTint());
+        const message = action.effect === 'taunt' ? 'TAUNT' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}${action.critical ? '!' : ''}`;
+        const text = this.add.text(target.sprite.x, target.sprite.y - 73, message, {
+          fontFamily: 'sans-serif', fontSize: '20px', fontStyle: 'bold',
+          color: action.effect === 'heal' ? '#aef3ac' : action.effect === 'taunt' ? '#ffe5a0' : '#fff0d5',
+          stroke: '#1b2829', strokeThickness: 4,
+        }).setOrigin(0.5);
+        this.tweens.add({ targets: text, y: text.y - 23, alpha: 0, duration: 750, onComplete: () => text.destroy() });
+      }
+      onAction(action);
+    }
+
+    skip(): void {
+      if (this.finished) return;
+      this.timer?.remove();
+      for (; this.nextAction < fight.actions.length; this.nextAction += 1) {
+        this.show(fight.actions[this.nextAction]!, false);
+      }
+      this.finish();
+    }
+
+    private finish(): void {
+      if (this.finished) return;
+      this.finished = true;
+      onDone();
+    }
+  }
+
+  const game = new PhaserRuntime.Game({
+    type: PhaserRuntime.CANVAS,
+    width: 680,
+    height: 330,
+    parent,
+    backgroundColor: '#22383f',
+    pixelArt: true,
+    roundPixels: true,
+    scale: { mode: PhaserRuntime.Scale.FIT, autoCenter: PhaserRuntime.Scale.CENTER_BOTH },
+    scene: PracticeScene,
+  });
+  return {
+    skip: () => (game.scene.getScene('practice-battlefield') as PracticeScene).skip(),
+    destroy: () => game.destroy(true),
+  };
+}
