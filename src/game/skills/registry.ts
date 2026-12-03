@@ -1,6 +1,7 @@
 import { HealSkill } from './heal-skill.js';
 import type { SkillModel } from './skill-model.js';
 import { SliceSkill } from './slice-skill.js';
+import { SparkSkill } from './spark-skill.js';
 import { StabSkill } from './stab-skill.js';
 import { TauntSkill } from './taunt-skill.js';
 
@@ -26,4 +27,5 @@ export const prototypeSkillRegistry = new SkillRegistry([
   new TauntSkill(),
   new HealSkill(),
   new SliceSkill(),
+  new SparkSkill(),
 ]);

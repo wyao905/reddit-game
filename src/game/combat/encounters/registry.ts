@@ -1,6 +1,7 @@
 import type { RandomSource } from '../../random.js';
 import type { CombatEncounterModel } from './combat-encounter-model.js';
 import { WolfAmbushModel } from './wolf-ambush-model.js';
+import { frontierCombatModels } from './frontier-models.js';
 
 export class CombatEncounterRegistry {
   constructor(private readonly models: readonly CombatEncounterModel[]) {
@@ -9,8 +10,10 @@ export class CombatEncounterRegistry {
     }
   }
 
-  select(level: number, random: RandomSource): CombatEncounterModel {
-    const eligible = this.models.filter((model) => model.supportsLevel(level));
+  select(level: number, random: RandomSource, pool?: string): CombatEncounterModel {
+    const eligible = this.models.filter((model) =>
+      model.supportsLevel(level) && model.pools?.includes(pool ?? 'prototype')
+    );
     const selected = eligible[Math.floor(random.next() * eligible.length)];
     if (!selected) {
       throw new Error(`No combat encounter models support level ${level}.`);
@@ -21,4 +24,5 @@ export class CombatEncounterRegistry {
 
 export const prototypeCombatEncounterRegistry = new CombatEncounterRegistry([
   new WolfAmbushModel(),
+  ...frontierCombatModels,
 ]);

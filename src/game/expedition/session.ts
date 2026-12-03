@@ -12,7 +12,11 @@ import { equipSquad, type EquippedCombatant } from '../equipment/loadout.js';
 import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { EquipmentLoadout } from '../equipment/types.js';
+import { migrateEquipmentDefinitionId } from '../equipment/profile.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
+import type { RewardBundle } from '../rewards/types.js';
+import type { PendingEquipmentReward } from '../rewards/pending-equipment.js';
+import type { PlayableArea } from '../world/areas.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import {
@@ -36,6 +40,7 @@ import type {
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
 export type ExpeditionAction = string | PlayerCombatAction;
+export const EXPEDITION_SESSION_SCHEMA_VERSION = 4;
 
 export type ActiveEncounter =
   | {
@@ -56,28 +61,35 @@ export interface EncounterSummary {
 }
 
 export interface ExpeditionSession {
+  schemaVersion: number;
   seed: number;
+  area?: PlayableArea;
+  seenEventIds: string[];
   plan: ExpeditionPlan;
   currentIndex: number;
   phase: ExpeditionPhase;
   status: ExpeditionStatus;
   squadHealth: Record<string, number>;
   loadouts: Record<string, EquipmentLoadout>;
-  bonusSupplies: number;
+  bonusCrowns: number;
   rareRewards: string[];
+  rewardsGranted: boolean;
+  resultsAcknowledged: boolean;
+  pendingEquipmentRewards: PendingEquipmentReward[];
   activeEncounter: ActiveEncounter | undefined;
   summary?: EncounterSummary;
 }
 
 export interface ExpeditionRewards {
-  supplies: number;
+  crowns: number;
   rare: string[];
 }
 
 export function createPrototypeExpeditionSession(
   seed: number,
   eventRegistry: EventRegistry,
-  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts
+  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts,
+  area?: PlayableArea
 ): ExpeditionSession {
   const loadouts = cloneLoadouts(equipmentLoadouts);
   const equippedSquad = equipSquad(
@@ -86,11 +98,14 @@ export function createPrototypeExpeditionSession(
     prototypeEquipmentRegistry
   );
   const session: ExpeditionSession = {
+    schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
     seed,
+    ...(area ? { area: cloneArea(area) } : {}),
+    seenEventIds: [],
     plan: generateExpeditionPlan(
       seed,
-      prototypeAreaLevels,
-      prototypePlanConfig
+      area?.levelRange ?? prototypeAreaLevels,
+      area?.planConfig ?? prototypePlanConfig
     ),
     currentIndex: 0,
     phase: 'encounter',
@@ -99,18 +114,81 @@ export function createPrototypeExpeditionSession(
       equippedSquad.map((member) => [member.id, member.maxHealth])
     ),
     loadouts,
-    bonusSupplies: 0,
+    bonusCrowns: 0,
     rareRewards: [],
+    rewardsGranted: false,
+    resultsAcknowledged: false,
+    pendingEquipmentRewards: [],
     activeEncounter: undefined,
   };
 
   return enterCurrentEncounter(session, eventRegistry);
 }
 
+export function migrateExpeditionSession(value: unknown): ExpeditionSession {
+  if (!value || typeof value !== 'object') {
+    throw new Error('Expedition session is invalid.');
+  }
+  const stored = value as ExpeditionSession & {
+    schemaVersion?: number;
+    bonusCrowns?: number;
+    bonusSupplies?: number;
+    loadouts: Record<string, EquipmentLoadout & { offHand?: string }>;
+  };
+  if (
+    stored.schemaVersion !== undefined &&
+    stored.schemaVersion !== 1 &&
+    stored.schemaVersion !== 2 &&
+    stored.schemaVersion !== 3 &&
+    stored.schemaVersion !== EXPEDITION_SESSION_SCHEMA_VERSION
+  ) {
+    throw new Error('Unsupported expedition session version.');
+  }
+  const { bonusSupplies: legacyBonusCrowns, ...current } = stored;
+  return {
+    ...current,
+    schemaVersion: EXPEDITION_SESSION_SCHEMA_VERSION,
+    seenEventIds: [...(stored.seenEventIds ?? [])],
+    bonusCrowns: stored.bonusCrowns ?? legacyBonusCrowns ?? 0,
+    resultsAcknowledged: stored.resultsAcknowledged ?? false,
+    pendingEquipmentRewards: (stored.pendingEquipmentRewards ?? []).map(
+      (item) => ({ ...item })
+    ),
+    loadouts: Object.fromEntries(
+      Object.entries(stored.loadouts).map(([memberId, loadout]) => {
+        const { offHand: legacySecondary, ...current } = loadout;
+        return [memberId, {
+          ...Object.fromEntries(
+            Object.entries(current).map(([slot, definitionId]) => [
+              slot,
+              migrateEquipmentDefinitionId(definitionId),
+            ])
+          ),
+          ...(legacySecondary && current.secondary === undefined
+            ? { secondary: migrateEquipmentDefinitionId(legacySecondary) }
+            : {}),
+        }];
+      })
+    ),
+  };
+}
+
 export function getCurrentEncounter(
   session: ExpeditionSession
 ): PlannedEncounter | undefined {
   return session.plan.encounters[session.currentIndex];
+}
+
+export function acknowledgeExpeditionResults(
+  current: ExpeditionSession
+): ExpeditionSession {
+  if (current.phase !== 'complete' || !current.rewardsGranted) {
+    throw new Error('Expedition results are not ready to close.');
+  }
+  if (current.pendingEquipmentRewards.length > 0) {
+    throw new Error('Resolve pending equipment rewards first.');
+  }
+  return { ...current, resultsAcknowledged: true };
 }
 
 export function getEquippedSquad(
@@ -191,13 +269,29 @@ export function getExpeditionRewards(
   }
 
   if (session.status === 'failure') {
-    return { supplies: prototypeExpeditionRewards.failureSupplies, rare: [] };
+    return { crowns: prototypeExpeditionRewards.failureCrowns, rare: [] };
   }
 
   return {
-    supplies:
-      prototypeExpeditionRewards.successSupplies + session.bonusSupplies,
+    crowns:
+      prototypeExpeditionRewards.successCrowns + session.bonusCrowns,
     rare: [...session.rareRewards],
+  };
+}
+
+export function getExpeditionRewardBundle(
+  session: ExpeditionSession
+): RewardBundle {
+  const rewards = getExpeditionRewards(session);
+  return {
+    grants: [
+      {
+        type: 'resource',
+        resourceId: 'crowns',
+        amount: rewards.crowns,
+      },
+    ],
+    rareDiscoveries: [...rewards.rare],
   };
 }
 
@@ -241,12 +335,12 @@ function resolveEventEncounter(
   const effectState: EventEffectState = {
     squad: getEquippedSquad(session),
     squadHealth: session.squadHealth,
-    bonusSupplies: session.bonusSupplies,
+    bonusCrowns: session.bonusCrowns,
     rareRewards: session.rareRewards,
   };
   const effectDetails = applyEventEffects(resolution.effects, effectState);
 
-  session.bonusSupplies = effectState.bonusSupplies;
+  session.bonusCrowns = effectState.bonusCrowns;
   session.summary = {
     title: resolution.title,
     description: resolution.description,
@@ -272,7 +366,8 @@ function enterCurrentEncounter(
     session.activeEncounter = createActiveEvent(
       planned.eventPool,
       planned.seed,
-      eventRegistry
+      eventRegistry,
+      session
     );
     return session;
   }
@@ -282,7 +377,8 @@ function enterCurrentEncounter(
     session.activeEncounter = createActiveEvent(
       planned.rareEventPool,
       deriveSeed(planned.seed, 'rare-event'),
-      eventRegistry
+      eventRegistry,
+      session
     );
     return session;
   }
@@ -310,7 +406,8 @@ function createActiveCombat(
     planned,
     equippedSquad,
     prototypeCombatEncounterRegistry,
-    prototypeEnemyRegistry
+    prototypeEnemyRegistry,
+    session.area?.combatPool
   );
   encounter.startingHealth = { ...session.squadHealth };
   return {
@@ -326,10 +423,12 @@ function createActiveCombat(
 function createActiveEvent(
   pool: string,
   seed: number,
-  eventRegistry: EventRegistry
+  eventRegistry: EventRegistry,
+  session: ExpeditionSession
 ): ActiveEncounter {
   const selectionRandom = createSeededRandom(deriveSeed(seed, 'event-selection'));
-  const model = eventRegistry.select(pool, selectionRandom);
+  const model = eventRegistry.select(pool, selectionRandom, session.seenEventIds);
+  session.seenEventIds.push(model.id);
   return {
     kind: 'event',
     modelId: model.id,
@@ -361,7 +460,10 @@ function assertEncounterPhase(session: ExpeditionSession): void {
 
 function cloneSession(session: ExpeditionSession): ExpeditionSession {
   const clone: ExpeditionSession = {
+    schemaVersion: session.schemaVersion,
     seed: session.seed,
+    ...(session.area ? { area: cloneArea(session.area) } : {}),
+    seenEventIds: [...(session.seenEventIds ?? [])],
     plan: {
       ...session.plan,
       encounters: session.plan.encounters.map((encounter) => ({ ...encounter })),
@@ -371,8 +473,13 @@ function cloneSession(session: ExpeditionSession): ExpeditionSession {
     status: session.status,
     squadHealth: { ...session.squadHealth },
     loadouts: cloneLoadouts(session.loadouts ?? prototypeLoadouts),
-    bonusSupplies: session.bonusSupplies,
+    bonusCrowns: session.bonusCrowns,
     rareRewards: [...session.rareRewards],
+    rewardsGranted: session.rewardsGranted ?? false,
+    resultsAcknowledged: session.resultsAcknowledged ?? false,
+    pendingEquipmentRewards: (session.pendingEquipmentRewards ?? []).map(
+      (item) => ({ ...item })
+    ),
     activeEncounter:
       session.activeEncounter?.kind === 'combat'
         ? {
@@ -426,4 +533,19 @@ function cloneLoadouts(
       { ...loadout },
     ])
   );
+}
+
+function cloneArea(area: PlayableArea): PlayableArea {
+  return {
+    ...area,
+    levelRange: { ...area.levelRange },
+    planConfig: {
+      ...area.planConfig,
+      normalEventPools: [...area.planConfig.normalEventPools],
+    },
+    equipmentDrops: {
+      ...area.equipmentDrops,
+      themeTags: [...area.equipmentDrops.themeTags],
+    },
+  };
 }

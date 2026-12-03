@@ -1,12 +1,19 @@
 export type EquipmentSlot =
   | 'mainHand'
-  | 'offHand'
+  | 'secondary'
   | 'head'
   | 'chest'
   | 'leggings'
   | 'accessory';
 
 export type HandUsage = 1 | 2;
+
+export type ItemRarity =
+  | 'common'
+  | 'uncommon'
+  | 'rare'
+  | 'epic'
+  | 'legendary';
 
 export interface EquipmentStatBonuses {
   attack?: number;
@@ -16,11 +23,17 @@ export interface EquipmentStatBonuses {
   speed?: number;
   maxHealth?: number;
   blockChance?: number;
+  criticalChance?: number;
+  criticalDamage?: number;
 }
 
 export interface EquipmentDefinition {
   id: string;
   name: string;
+  description: string;
+  rarity: ItemRarity;
+  itemLevel: number;
+  themeTags: string[];
   allowedSlots: EquipmentSlot[];
   handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;

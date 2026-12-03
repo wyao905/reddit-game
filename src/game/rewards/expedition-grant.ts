@@ -1,0 +1,52 @@
+import {
+  getExpeditionRewardBundle,
+  type ExpeditionSession,
+} from '../expedition/session.js';
+import type { ProgressionProfile } from '../progression/profile.js';
+import { applyRewardGrants } from './grant.js';
+import type { PendingEquipmentReward } from './pending-equipment.js';
+
+export interface ExpeditionRewardResult {
+  expedition: ExpeditionSession;
+  progression: ProgressionProfile;
+  granted: boolean;
+}
+
+export function grantExpeditionRewards(
+  expedition: ExpeditionSession,
+  progression: ProgressionProfile,
+  equipmentRewards: readonly PendingEquipmentReward[] = []
+): ExpeditionRewardResult {
+  if (expedition.phase !== 'complete') {
+    throw new Error('Expedition rewards cannot be granted before completion.');
+  }
+  if (expedition.rewardsGranted) {
+    return { expedition, progression, granted: false };
+  }
+
+  const updated = applyRewardGrants(
+    { progression },
+    getExpeditionRewardBundle(expedition).grants
+  );
+  return {
+    expedition: {
+      ...expedition,
+      rewardsGranted: true,
+      pendingEquipmentRewards: equipmentRewards.map((item) => ({ ...item })),
+    },
+    progression: updated.progression,
+    granted: true,
+  };
+}
+
+export function markEquipmentRewardsResolved(
+  expedition: ExpeditionSession
+): ExpeditionSession {
+  if (expedition.phase !== 'complete') {
+    throw new Error('Equipment rewards cannot be resolved before completion.');
+  }
+  if (expedition.pendingEquipmentRewards.length === 0) {
+    throw new Error('There are no equipment rewards to resolve.');
+  }
+  return { ...expedition, pendingEquipmentRewards: [], resultsAcknowledged: true };
+}

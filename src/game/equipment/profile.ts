@@ -1,7 +1,8 @@
 import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
 
-export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 1;
+export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 3;
+export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
   instanceId: string;
@@ -22,82 +23,95 @@ export function createStarterEquipmentProfile(): EquipmentProfile {
     schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
     revision: 0,
     inventory: [
-      instance('starter-short-sword', 'copper-short-sword'),
-      instance('starter-shield', 'wooden-shield'),
-      instance('starter-sceptre', 'wooden-sceptre'),
-      instance('starter-talisman', 'bone-talisman'),
-      instance('starter-longsword', 'copper-longsword'),
+      instance('starter-short-sword-1', 'wooden-short-sword'),
+      instance('starter-short-sword-2', 'wooden-short-sword'),
+      instance('starter-cask-lid-buckler', 'cask-lid-buckler'),
+      instance('starter-gnarled-branch', 'gnarled-branch'),
     ],
-    loadouts: {
-      mara: {
-        mainHand: 'starter-short-sword',
-        offHand: 'starter-shield',
-      },
-      tavi: {
-        mainHand: 'starter-sceptre',
-        offHand: 'starter-talisman',
-      },
-      oren: { mainHand: 'starter-longsword' },
-    },
+    loadouts: { mara: {}, tavi: {}, oren: {} },
   };
 }
 
-export function equipItem(
+export function replaceLoadouts(
   current: EquipmentProfile,
-  memberId: string,
-  slot: EquipmentSlot,
-  instanceId: string,
+  loadouts: Record<string, InstanceLoadout>,
   memberIds: readonly string[],
-  registry: EquipmentRegistry
+  registry: EquipmentRegistry,
+  squadLevel: number,
+  inventoryOrder: readonly string[]
 ): EquipmentProfile {
   assertProfile(current);
-  if (!memberIds.includes(memberId)) throw new Error('Unknown squad member.');
-  const item = current.inventory.find(
-    (candidate) => candidate.instanceId === instanceId
-  );
-  if (!item) throw new Error('That equipment is not owned.');
-  const definition = registry.get(item.definitionId);
-  if (!definition.allowedSlots.includes(slot)) {
-    throw new Error(`${definition.name} cannot be equipped in ${slot}.`);
+  const expectedMembers = new Set(memberIds);
+  const receivedMembers = Object.keys(loadouts);
+  if (
+    receivedMembers.length !== expectedMembers.size ||
+    receivedMembers.some((memberId) => !expectedMembers.has(memberId))
+  ) {
+    throw new Error('A complete squad loadout is required.');
   }
 
   const profile = cloneProfile(current);
-  for (const loadout of Object.values(profile.loadouts)) {
-    for (const [equippedSlot, equippedId] of Object.entries(loadout)) {
-      if (equippedId === instanceId) delete loadout[equippedSlot as EquipmentSlot];
+  profile.loadouts = Object.fromEntries(
+    memberIds.map((memberId) => [memberId, { ...loadouts[memberId] }])
+  );
+  assertProfile(profile);
+  for (const [memberId, loadout] of Object.entries(profile.loadouts)) {
+    for (const [slot, instanceId] of Object.entries(loadout)) {
+      const item = getInstance(profile, instanceId);
+      const definition = registry.get(item.definitionId);
+      if (definition.itemLevel > squadLevel) {
+        throw new Error(
+          `${definition.name} requires squad level ${definition.itemLevel}.`
+        );
+      }
+      if (!definition.allowedSlots.includes(slot as EquipmentSlot)) {
+        throw new Error(`${definition.name} cannot be equipped in ${slot}.`);
+      }
+    }
+
+    const mainHandId = loadout.mainHand;
+    if (mainHandId && loadout.secondary) {
+      const mainHand = getInstance(profile, mainHandId);
+      if (registry.get(mainHand.definitionId).handUsage === 2) {
+        throw new Error(
+          `The ${memberId} loadout cannot combine a two-handed weapon and secondary equipment.`
+        );
+      }
     }
   }
 
-  const loadout = profile.loadouts[memberId] ?? {};
-  if (slot === 'mainHand' && definition.handUsage === 2) {
-    delete loadout.offHand;
-  }
-  if (slot === 'offHand' && loadout.mainHand) {
-    const mainHand = getInstance(profile, loadout.mainHand);
-    if (registry.get(mainHand.definitionId).handUsage === 2) {
-      delete loadout.mainHand;
-    }
-  }
-  loadout[slot] = instanceId;
-  profile.loadouts[memberId] = loadout;
+  profile.inventory = reorderInventory(profile, inventoryOrder);
   profile.revision += 1;
+  assertProfile(profile);
+
   return profile;
 }
 
-export function unequipItem(
-  current: EquipmentProfile,
-  memberId: string,
-  slot: EquipmentSlot,
-  memberIds: readonly string[]
-): EquipmentProfile {
-  assertProfile(current);
-  if (!memberIds.includes(memberId)) throw new Error('Unknown squad member.');
-  const profile = cloneProfile(current);
-  const loadout = profile.loadouts[memberId] ?? {};
-  delete loadout[slot];
-  profile.loadouts[memberId] = loadout;
-  profile.revision += 1;
-  return profile;
+function reorderInventory(
+  profile: EquipmentProfile,
+  inventoryOrder: readonly string[]
+): EquipmentInstance[] {
+  const equippedIds = new Set(
+    Object.values(profile.loadouts).flatMap((loadout) => Object.values(loadout))
+  );
+  const expectedIds = profile.inventory
+    .filter((item) => !equippedIds.has(item.instanceId))
+    .map((item) => item.instanceId);
+  if (
+    inventoryOrder.length !== expectedIds.length ||
+    new Set(inventoryOrder).size !== inventoryOrder.length ||
+    inventoryOrder.some((instanceId) => !expectedIds.includes(instanceId))
+  ) {
+    throw new Error('Inventory order must contain every unequipped item once.');
+  }
+
+  const byId = new Map(
+    profile.inventory.map((item) => [item.instanceId, item])
+  );
+  return [
+    ...inventoryOrder.map((instanceId) => byId.get(instanceId)!),
+    ...profile.inventory.filter((item) => equippedIds.has(item.instanceId)),
+  ];
 }
 
 export function createDefinitionLoadoutSnapshot(
@@ -115,6 +129,21 @@ export function createDefinitionLoadoutSnapshot(
       ),
     ])
   );
+}
+
+export function highestEquippedItemLevel(
+  profile: EquipmentProfile,
+  registry: EquipmentRegistry
+): number {
+  assertProfile(profile);
+  const equippedIds = new Set(
+    Object.values(profile.loadouts).flatMap((loadout) => Object.values(loadout))
+  );
+  return profile.inventory.reduce((highest, item) =>
+    equippedIds.has(item.instanceId)
+      ? Math.max(highest, registry.get(item.definitionId).itemLevel)
+      : highest,
+  1);
 }
 
 export function assertProfile(profile: EquipmentProfile): void {
@@ -137,6 +166,63 @@ export function assertProfile(profile: EquipmentProfile): void {
   if (new Set(equippedIds).size !== equippedIds.length) {
     throw new Error('One equipment instance cannot be equipped twice.');
   }
+  const unequippedCount = profile.inventory.length - equippedIds.length;
+  if (unequippedCount > EQUIPMENT_INVENTORY_CAPACITY) {
+    throw new Error(
+      `Equipment inventory cannot exceed ${EQUIPMENT_INVENTORY_CAPACITY} unequipped items.`
+    );
+  }
+}
+
+export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
+  if (!value || typeof value !== 'object') {
+    throw new Error('Equipment profile is invalid.');
+  }
+  const stored = value as EquipmentProfile & {
+    schemaVersion: number;
+    loadouts: Record<string, InstanceLoadout & { offHand?: string }>;
+  };
+  let migrated: EquipmentProfile;
+  if (stored.schemaVersion === 1) {
+    migrated = {
+      ...stored,
+      schemaVersion: 2,
+      loadouts: Object.fromEntries(
+        Object.entries(stored.loadouts).map(([memberId, loadout]) => {
+          const { offHand: legacySecondary, ...current } = loadout;
+          return [memberId, {
+            ...current,
+            ...(legacySecondary && current.secondary === undefined
+              ? { secondary: legacySecondary }
+              : {}),
+          }];
+        })
+      ),
+    };
+  } else {
+    migrated = stored;
+  }
+
+  if (migrated.schemaVersion === 2) {
+    migrated = {
+      ...migrated,
+      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      inventory: migrated.inventory.map((item) => ({
+        ...item,
+        definitionId: migrateEquipmentDefinitionId(item.definitionId),
+      })),
+    };
+  }
+  assertProfile(migrated);
+  return migrated;
+}
+
+export function migrateEquipmentDefinitionId(id: string): string {
+  return {
+    'wooden-shield': 'copper-buckler',
+    'wooden-sceptre': 'gnarled-branch',
+    'bone-talisman': 'raven-claw-talisman',
+  }[id] ?? id;
 }
 
 function getInstance(

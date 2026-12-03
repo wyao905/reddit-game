@@ -14,15 +14,14 @@ export interface EnemyStats {
 export abstract class EnemyModel {
   abstract readonly id: string;
   abstract readonly name: string;
-  abstract readonly baseLevel: number;
   abstract readonly minimumLevel: number;
   abstract readonly maximumLevel: number;
   abstract readonly basicAttackType: DamageType;
   protected abstract readonly baseStats: EnemyStats;
-  protected abstract readonly growthPerLevel: EnemyStats;
+  protected abstract readonly levelGains: readonly Partial<EnemyStats>[];
 
   supportsLevel(level: number): boolean {
-    return level >= this.minimumLevel && level <= this.maximumLevel;
+    return Number.isInteger(level) && level >= this.minimumLevel && level <= this.maximumLevel;
   }
 
   create(instanceId: string, level: number): CombatantDefinition {
@@ -30,12 +29,15 @@ export abstract class EnemyModel {
       throw new Error(`${this.name} does not support level ${level}.`);
     }
 
-    const levelDifference = level - this.baseLevel;
-    const stats = scaleStats(
-      this.baseStats,
-      this.growthPerLevel,
-      levelDifference
-    );
+    const stats = { ...this.baseStats };
+    for (let nextLevel = 2; nextLevel <= level; nextLevel += 1) {
+      const gains = this.levelGains[nextLevel - 2];
+      if (!gains) throw new Error(`${this.name} has no stats for level ${nextLevel}.`);
+      for (const key of Object.keys(gains) as Array<keyof EnemyStats>) {
+        stats[key] += gains[key] ?? 0;
+      }
+    }
+    assertStats(stats);
 
     return {
       id: instanceId,
@@ -47,24 +49,7 @@ export abstract class EnemyModel {
   }
 }
 
-function scaleStats(
-  base: EnemyStats,
-  growth: EnemyStats,
-  levelDifference: number
-): EnemyStats {
-  const scaled: EnemyStats = {
-    maxHealth: base.maxHealth + growth.maxHealth * levelDifference,
-    attack: base.attack + growth.attack * levelDifference,
-    defense: base.defense + growth.defense * levelDifference,
-    magic: base.magic + growth.magic * levelDifference,
-    resistance: base.resistance + growth.resistance * levelDifference,
-    speed: base.speed + growth.speed * levelDifference,
-    criticalChance:
-      base.criticalChance + growth.criticalChance * levelDifference,
-    criticalDamage:
-      base.criticalDamage + growth.criticalDamage * levelDifference,
-  };
-
+function assertStats(scaled: EnemyStats): void {
   if (
     scaled.maxHealth <= 0 ||
     scaled.attack < 0 ||
@@ -79,5 +64,4 @@ function scaleStats(
     throw new Error('Enemy scaling produced invalid stats.');
   }
 
-  return scaled;
 }

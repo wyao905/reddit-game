@@ -1,125 +1,836 @@
+import { pointerIntersection } from '@dnd-kit/collision';
+import { PointerActivationConstraints } from '@dnd-kit/dom';
+import {
+  DragDropProvider,
+  DragOverlay,
+  useDraggable,
+  useDroppable,
+  type DragEndEvent,
+  type DragStartEvent,
+  PointerSensor,
+} from '@dnd-kit/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
+import { EquipmentIcon } from './equipment-icon.js';
 import type {
+  EquipmentInventoryItemView,
+  EquipmentLoadoutRequest,
   EquipmentSlotView,
   PreparationMemberView,
   PreparationView,
 } from '../shared/api.js';
+import {
+  canEquipItem,
+  changedPreviewStats,
+  createDraftInventoryOrder,
+  createDraftLoadouts,
+  createLoadoutRequest,
+  createMemberPreview,
+  draftsEqual,
+  findPrimaryDisplacedItem,
+  inventoryOrdersEqual,
+  moveDraftItem,
+  updateDraftInventoryOrder,
+  type DraftInventoryOrder,
+  type DraftLoadouts,
+  type EquipmentDestination,
+  type MemberEquipmentPreview,
+  type PreviewStat,
+} from './equipment-interactions.js';
+
+interface EquipmentDragData {
+  kind: 'equipment';
+  instanceId: string;
+}
+
+interface EquipmentTooltipState {
+  itemId: string;
+  x: number;
+  y: number;
+  placement: 'above' | 'below';
+}
+
+interface EquipmentCarryPointer {
+  x: number;
+  y: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+type SelectEquipment = (
+  instanceId: string | undefined,
+  pointer?: EquipmentCarryPointer
+) => void;
+
+const inventoryCapacity = 60;
+
+const equipmentPointerSensor = PointerSensor.configure({
+  activationConstraints: [
+    new PointerActivationConstraints.Distance({ value: 6 }),
+  ],
+});
 
 export function PreparationScreen(props: {
   preparation: PreparationView;
+  areaName?: string | undefined;
   loading: boolean;
   error?: string | undefined;
-  onEquip: (
-    memberId: string,
-    slot: EquipmentSlotView['slot'],
-    instanceId: string
-  ) => void;
-  onUnequip: (
-    memberId: string,
-    slot: EquipmentSlotView['slot']
-  ) => void;
-  onStart: () => void;
+  onSave: (request: EquipmentLoadoutRequest) => void;
+  onStart?: (() => void) | undefined;
+  onBack: () => void;
 }) {
+  const [selectedItemId, setSelectedItemId] = useState<string>();
+  const [draggedItemId, setDraggedItemId] = useState<string>();
+  const [carryPointer, setCarryPointer] = useState<EquipmentCarryPointer>({
+    x: 0,
+    y: 0,
+    offsetX: 0,
+    offsetY: 0,
+  });
+  const [carryVisible, setCarryVisible] = useState(false);
+  const [tooltip, setTooltip] = useState<EquipmentTooltipState>();
+  const [interactionError, setInteractionError] = useState<string>();
+  const [mobileMemberId, setMobileMemberId] = useState(
+    props.preparation.members[0]?.id
+  );
+  const savedDraft = useMemo(
+    () => createDraftLoadouts(props.preparation),
+    [props.preparation]
+  );
+  const savedInventoryOrder = useMemo(
+    () => createDraftInventoryOrder(props.preparation),
+    [props.preparation]
+  );
+  const [draft, setDraft] = useState<DraftLoadouts>(savedDraft);
+  const [inventoryOrder, setInventoryOrder] = useState<DraftInventoryOrder>(
+    savedInventoryOrder
+  );
+  const [flashingStats, setFlashingStats] = useState<
+    Record<string, PreviewStat[]>
+  >({});
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const draggedRef = useRef(false);
+  const inventoryById = useMemo(
+    () => new Map(
+      props.preparation.inventory.map((item) => [item.instanceId, item])
+    ),
+    [props.preparation.inventory]
+  );
+  const memberIds = useMemo(
+    () => props.preparation.members.map((member) => member.id),
+    [props.preparation.members]
+  );
+  const selectedItem = selectedItemId
+    ? inventoryById.get(selectedItemId)
+    : undefined;
+  const draggedItem = draggedItemId
+    ? inventoryById.get(draggedItemId)
+    : undefined;
+  const dirty =
+    !draftsEqual(savedDraft, draft, memberIds) ||
+    !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
+  const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
+
+  useEffect(() => {
+    setDraft(savedDraft);
+    setInventoryOrder(savedInventoryOrder);
+    setSelectedItemId(undefined);
+    setCarryVisible(false);
+    setTooltip(undefined);
+    setInteractionError(undefined);
+    setFlashingStats({});
+  }, [savedDraft, savedInventoryOrder]);
+
+  useEffect(() => {
+    function followPointer(event: PointerEvent) {
+      setCarryPointer((current) => ({
+        ...current,
+        x: event.clientX,
+        y: event.clientY,
+      }));
+    }
+    window.addEventListener('pointermove', followPointer);
+    return () => window.removeEventListener('pointermove', followPointer);
+  }, []);
+
+  useEffect(() => {
+    if (!carrying) return;
+    document.body.classList.add('equipment-carry-active');
+    return () => document.body.classList.remove('equipment-carry-active');
+  }, [carrying]);
+
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+
+  function moveItem(
+    item: EquipmentInventoryItemView,
+    destination: EquipmentDestination,
+    carryDisplaced = false
+  ) {
+    if (props.loading) return;
+    const next = moveDraftItem(
+      draft,
+      item,
+      destination,
+      props.preparation.inventory
+    );
+    const displacedItemId = carryDisplaced
+      ? findPrimaryDisplacedItem(
+          draft,
+          item,
+          destination,
+          props.preparation.inventory
+        )
+      : undefined;
+    const nextInventoryOrder = updateDraftInventoryOrder(
+      inventoryOrder,
+      draft,
+      next,
+      item.instanceId,
+      destination,
+      displacedItemId
+    );
+    if (
+      next === draft &&
+      inventoryOrdersEqual(inventoryOrder, nextInventoryOrder)
+    ) return;
+    if (nextInventoryOrder.length > inventoryCapacity) {
+      setInteractionError('Inventory is full. Free a slot before unequipping another item.');
+      return;
+    }
+
+    const changed = Object.fromEntries(props.preparation.members.flatMap(
+      (member) => {
+        const before = createMemberPreview(
+          member,
+          draft,
+          props.preparation.inventory
+        ).stats;
+        const after = createMemberPreview(
+          member,
+          next,
+          props.preparation.inventory
+        ).stats;
+        const stats = changedPreviewStats(before, after);
+        return stats.length > 0 ? [[member.id, stats]] : [];
+      }
+    ));
+    setDraft(next);
+    setInventoryOrder(nextInventoryOrder);
+    setInteractionError(undefined);
+    setSelectedItemId(displacedItemId);
+    setCarryVisible(Boolean(displacedItemId));
+    setTooltip(undefined);
+    setFlashingStats(changed);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashingStats({}), 500);
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const source = event.operation.source?.data as EquipmentDragData | undefined;
+    const activator = event.operation.activatorEvent;
+    const element = event.operation.source?.element;
+    if (activator instanceof PointerEvent && element) {
+      const bounds = element.getBoundingClientRect();
+      setCarryPointer({
+        x: activator.clientX,
+        y: activator.clientY,
+        offsetX: activator.clientX - bounds.left,
+        offsetY: activator.clientY - bounds.top,
+      });
+    }
+    draggedRef.current = true;
+    setSelectedItemId(undefined);
+    setCarryVisible(false);
+    setTooltip(undefined);
+    setDraggedItemId(source?.kind === 'equipment' ? source.instanceId : undefined);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    setDraggedItemId(undefined);
+    window.setTimeout(() => { draggedRef.current = false; }, 0);
+    if (event.canceled) return;
+    const source = event.operation.source?.data as EquipmentDragData | undefined;
+    const destination = event.operation.target?.data as
+      | EquipmentDestination
+      | undefined;
+    if (!source || source.kind !== 'equipment') return;
+    const item = inventoryById.get(source.instanceId);
+    if (!item) return;
+    if (!destination) {
+      setSelectedItemId(item.instanceId);
+      setCarryVisible(true);
+      return;
+    }
+    moveItem(item, destination);
+  }
+
+  function selectItem(
+    instanceId: string | undefined,
+    pointer?: EquipmentCarryPointer
+  ) {
+    if (draggedRef.current) return;
+    setSelectedItemId(instanceId);
+    setCarryVisible(Boolean(instanceId && pointer));
+    setTooltip(undefined);
+    if (pointer) setCarryPointer(pointer);
+  }
+
+  function returnSelectedToInventory() {
+    if (!selectedItem) return;
+    moveItem(selectedItem, { kind: 'inventory' });
+    setSelectedItemId(undefined);
+    setCarryVisible(false);
+  }
+
+  function showTooltip(itemId: string, element: HTMLElement) {
+    const bounds = element.getBoundingClientRect();
+    const x = Math.max(130, Math.min(window.innerWidth - 130, bounds.left + bounds.width / 2));
+    const placement = bounds.top > 190 ? 'above' : 'below';
+    setTooltip({
+      itemId,
+      x,
+      y: placement === 'above' ? bounds.top - 8 : bounds.bottom + 8,
+      placement,
+    });
+  }
+
   return (
-    <main className="game-shell preparation-shell">
-      <header>
-        <div><p className="eyebrow">Expedition preparation</p><h1>Veiled Frontier</h1></div>
-        <button disabled={props.loading} onClick={props.onStart} type="button">
-          {props.loading ? 'Preparing…' : 'Begin expedition'}
-        </button>
-      </header>
-      <p className="preparation-intro">
-        Equipment changes apply to the next expedition. Replaced items remain
-        in the shared squad inventory.
-      </p>
-      <section className="preparation-grid">
-        {props.preparation.members.map((member) => (
-          <MemberLoadout
-            inventory={props.preparation.inventory}
-            key={member.id}
-            loading={props.loading}
-            member={member}
-            onEquip={props.onEquip}
-            onUnequip={props.onUnequip}
-          />
-        ))}
-      </section>
-      <section className="inventory-panel">
-        <p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2>
-        <div className="inventory-list">
-          {props.preparation.inventory.map((item) => (
-            <article key={item.instanceId}>
-              <strong>{item.name}</strong>
-              <span>{formatBonuses(item.bonuses)}</span>
-              <small>{item.equipped
-                ? `${item.equipped.memberName} — ${slotLabel(item.equipped.slot)}`
-                : 'Unequipped'}</small>
-            </article>
+    <DragDropProvider
+      onDragEnd={handleDragEnd}
+      onDragStart={handleDragStart}
+      sensors={[equipmentPointerSensor]}
+    >
+      <main className="game-shell preparation-shell">
+        <header>
+          <div>
+            <p className="eyebrow">Squad setup</p>
+            <h1>{props.areaName ? `Prepare for ${props.areaName}` : 'Your squad'}</h1>
+          </div>
+          <div className="preparation-header-actions">
+            <strong>
+              {props.preparation.crowns} Crowns · Squad Lv. {props.preparation.squadLevel}
+            </strong>
+            <button
+              className="save-loadout-button"
+              disabled={props.loading || !dirty || carrying}
+              onClick={() => props.onSave(createLoadoutRequest(
+                props.preparation.revision,
+                draft,
+                inventoryOrder,
+                memberIds
+              ))}
+              type="button"
+            >
+              {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
+            </button>
+            {props.onStart && (
+              <button disabled={props.loading} onClick={props.onStart} type="button">
+                {props.loading ? 'Preparing...' : 'Begin expedition'}
+              </button>
+            )}
+            <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
+          </div>
+        </header>
+        <p className="preparation-intro">
+          Drag equipment into a compatible slot, or select an item and then a
+          slot. Save the complete loadout when you are satisfied with the draft.
+        </p>
+        <nav className="member-tabs" aria-label="Squad members">
+          {props.preparation.members.map((member) => (
+            <button
+              aria-pressed={mobileMemberId === member.id}
+              className={mobileMemberId === member.id ? 'selected' : ''}
+              key={member.id}
+              onClick={() => setMobileMemberId(member.id)}
+              type="button"
+            >
+              {member.name}
+            </button>
           ))}
+        </nav>
+        <section className="preparation-grid">
+          {props.preparation.members.map((member) => (
+            <MemberLoadout
+              activeOnMobile={mobileMemberId === member.id}
+              inventoryById={inventoryById}
+              key={member.id}
+              loadout={draft[member.id] ?? {}}
+              loading={props.loading}
+              member={member}
+              squadLevel={props.preparation.squadLevel}
+              onMove={moveItem}
+              onDismissTooltip={() => setTooltip(undefined)}
+              onInspect={showTooltip}
+              onSelect={selectItem}
+              preview={createMemberPreview(
+                member,
+                draft,
+                props.preparation.inventory
+              )}
+              selectedItem={selectedItem}
+              selectedItemId={selectedItemId}
+              flashingStats={flashingStats[member.id] ?? []}
+            />
+          ))}
+        </section>
+        <InventoryPanel
+          inventory={props.preparation.inventory}
+          inventoryOrder={inventoryOrder}
+          loadouts={draft}
+          loading={props.loading}
+          onMove={moveItem}
+          onDismissTooltip={() => setTooltip(undefined)}
+          onInspect={showTooltip}
+          onReturnSelected={returnSelectedToInventory}
+          onSelect={selectItem}
+          selectedItem={selectedItem}
+          selectedItemId={selectedItemId}
+        />
+        {(props.error || interactionError) && (
+          <p className="error">{props.error ?? interactionError}</p>
+        )}
+      </main>
+      <DragOverlay dropAnimation={null}>
+        {draggedItem ? <EquipmentDragPreview item={draggedItem} /> : null}
+      </DragOverlay>
+      {carrying && selectedItem && (
+        <div
+          className={`equipment-tile rarity-${selectedItem.rarity} carried-equipment`}
+          style={{
+            left: carryPointer.x - carryPointer.offsetX,
+            top: carryPointer.y - carryPointer.offsetY,
+          }}
+        >
+          <EquipmentIcon item={selectedItem} />
         </div>
-      </section>
-      {props.error && <p className="error">{props.error}</p>}
-    </main>
+      )}
+      {tooltip && inventoryById.get(tooltip.itemId) && (
+        <ItemTooltip
+          item={inventoryById.get(tooltip.itemId)!}
+          placement={tooltip.placement}
+          x={tooltip.x}
+          y={tooltip.y}
+        />
+      )}
+    </DragDropProvider>
   );
 }
 
 function MemberLoadout(props: {
+  activeOnMobile: boolean;
   member: PreparationMemberView;
-  inventory: PreparationView['inventory'];
+  squadLevel: number;
+  loadout: DraftLoadouts[string];
+  preview: MemberEquipmentPreview;
+  flashingStats: PreviewStat[];
+  inventoryById: Map<string, EquipmentInventoryItemView>;
+  selectedItem?: EquipmentInventoryItemView | undefined;
+  selectedItemId?: string | undefined;
   loading: boolean;
-  onEquip: (memberId: string, slot: EquipmentSlotView['slot'], instanceId: string) => void;
-  onUnequip: (memberId: string, slot: EquipmentSlotView['slot']) => void;
+  onMove: (
+    item: EquipmentInventoryItemView,
+    destination: EquipmentDestination,
+    carryDisplaced?: boolean
+  ) => void;
+  onSelect: SelectEquipment;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
 }) {
-  const member = props.member;
   return (
-    <article className="loadout-card">
-      <h2>{member.name}</h2>
-      <dl className="loadout-stats">
-        <div><dt>Health</dt><dd>{member.maxHealth}</dd></div>
-        <div><dt>Attack</dt><dd>{member.attack}</dd></div>
-        <div><dt>Magic</dt><dd>{member.magic}</dd></div>
-        <div><dt>Defense</dt><dd>{member.defense}</dd></div>
-        <div><dt>Resistance</dt><dd>{member.resistance}</dd></div>
-        <div><dt>Speed</dt><dd>{member.speed}</dd></div>
-        <div><dt>Crit chance</dt><dd>{Math.round(member.criticalChance * 100)}%</dd></div>
-        <div><dt>Crit damage</dt><dd>{Math.round(member.criticalDamage * 100)}%</dd></div>
-        <div><dt>Block</dt><dd>{Math.round(member.blockChance * 100)}%</dd></div>
-      </dl>
-      <div className="loadout-slots">
-        {member.equipment.map((slot) => (
-          <label key={slot.slot}>
-            <span>{slot.label}</span>
-            <select
-              disabled={props.loading}
-              onChange={(event) => event.target.value
-                ? props.onEquip(member.id, slot.slot, event.target.value)
-                : props.onUnequip(member.id, slot.slot)}
-              value={slot.item?.instanceId ?? ''}
-            >
-              <option value="">Empty</option>
-              {props.inventory
-                .filter((item) => item.allowedSlots.includes(slot.slot))
-                .map((item) => (
-                  <option key={item.instanceId} value={item.instanceId}>
-                    {item.name}{item.handUsage === 2 ? ' (Two-handed)' : ''}
-                  </option>
-                ))}
-            </select>
-          </label>
+    <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
+      <h2>{props.member.name}</h2>
+      <div className="equipment-figure" aria-label={`${props.member.name} equipment`}>
+        <img
+          alt=""
+          aria-hidden="true"
+          className="member-silhouette"
+          src={squadEquipmentOutline}
+        />
+        {props.member.equipment.map((slot) => (
+          <EquipmentSlot
+            instanceId={props.loadout[slot.slot]}
+            inventoryById={props.inventoryById}
+            key={slot.slot}
+            loading={props.loading}
+            memberId={props.member.id}
+            squadLevel={props.squadLevel}
+            onMove={props.onMove}
+            onDismissTooltip={props.onDismissTooltip}
+            onInspect={props.onInspect}
+            onSelect={props.onSelect}
+            selectedItem={props.selectedItem}
+            selectedItemId={props.selectedItemId}
+            slot={slot}
+          />
         ))}
       </div>
+      <dl className="loadout-stats">
+        <StatRow label="Health" stat="maxHealth" value={props.preview.stats.maxHealth} flashing={props.flashingStats} />
+        <StatRow label="Attack" stat="attack" value={props.preview.stats.attack} flashing={props.flashingStats} />
+        <StatRow label="Magic" stat="magic" value={props.preview.stats.magic} flashing={props.flashingStats} />
+        <StatRow label="Defense" stat="defense" value={props.preview.stats.defense} flashing={props.flashingStats} />
+        <StatRow label="Resistance" stat="resistance" value={props.preview.stats.resistance} flashing={props.flashingStats} />
+        <StatRow label="Speed" stat="speed" value={props.preview.stats.speed} flashing={props.flashingStats} />
+        <StatRow label="Crit" stat="criticalChance" value={props.preview.stats.criticalChance} flashing={props.flashingStats} percent />
+        <StatRow label="Crit damage" stat="criticalDamage" value={props.preview.stats.criticalDamage} flashing={props.flashingStats} percent />
+        <StatRow label="Block" stat="blockChance" value={props.preview.stats.blockChance} flashing={props.flashingStats} percent />
+      </dl>
       <div className="loadout-skills">
         <strong>Weapon skills</strong>
-        <span>{member.skills.length > 0
-          ? member.skills.map((skill) => skill.name).join(', ')
+        <span>{props.preview.skills.length > 0
+          ? props.preview.skills.map((skill) => skill.name).join(', ')
           : 'None'}</span>
       </div>
     </article>
   );
 }
 
+function StatRow(props: {
+  label: string;
+  stat: PreviewStat;
+  value: number;
+  percent?: boolean;
+  flashing: PreviewStat[];
+}) {
+  return (
+    <div className={props.flashing.includes(props.stat) ? 'stat-updated' : ''}>
+      <dt>{props.label}</dt>
+      <dd>{props.percent ? `${Math.round(props.value * 100)}%` : props.value}</dd>
+    </div>
+  );
+}
+
+function EquipmentSlot(props: {
+  memberId: string;
+  squadLevel: number;
+  slot: EquipmentSlotView;
+  instanceId?: string | undefined;
+  inventoryById: Map<string, EquipmentInventoryItemView>;
+  selectedItem?: EquipmentInventoryItemView | undefined;
+  selectedItemId?: string | undefined;
+  loading: boolean;
+  onMove: (
+    item: EquipmentInventoryItemView,
+    destination: EquipmentDestination,
+    carryDisplaced?: boolean
+  ) => void;
+  onSelect: SelectEquipment;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
+}) {
+  const destination: EquipmentDestination = {
+    kind: 'slot',
+    memberId: props.memberId,
+    slot: props.slot.slot,
+  };
+  const compatible = props.selectedItem
+    ? canEquipItem(props.selectedItem, props.slot.slot, props.squadLevel)
+    : false;
+  const { isDropTarget, ref } = useDroppable({
+    id: `slot:${props.memberId}:${props.slot.slot}`,
+    data: destination,
+    disabled: props.loading,
+    collisionDetector: pointerIntersection,
+    accept: (source) => {
+      const data = source.data as EquipmentDragData;
+      const item = props.inventoryById.get(data.instanceId);
+      return item
+        ? canEquipItem(item, props.slot.slot, props.squadLevel)
+        : false;
+    },
+  });
+  const item = props.instanceId
+    ? props.inventoryById.get(props.instanceId)
+    : undefined;
+
+  function equipSelected() {
+    if (props.selectedItem && compatible) {
+      props.onMove(props.selectedItem, destination, true);
+    }
+  }
+
+  return (
+    <div className={[
+      'equipment-slot-wrap',
+      `slot-${props.slot.slot}`,
+      compatible ? 'compatible' : '',
+      isDropTarget ? 'drop-target' : '',
+    ].filter(Boolean).join(' ')} ref={ref}>
+      <span className="equipment-slot-label">{props.slot.label}</span>
+      <div
+        aria-label={`${props.slot.label}: ${item?.name ?? 'Empty'}`}
+        className="equipment-slot"
+        onClick={equipSelected}
+        onClickCapture={(event) => {
+          if (
+            props.selectedItem &&
+            props.selectedItem.instanceId !== item?.instanceId &&
+            compatible
+          ) {
+            event.stopPropagation();
+            equipSelected();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (compatible && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            equipSelected();
+          }
+        }}
+        role={compatible ? 'button' : undefined}
+        tabIndex={compatible ? 0 : undefined}
+      >
+        {item ? (
+          <EquipmentTile
+            item={item}
+            loading={props.loading}
+            onDismissTooltip={props.onDismissTooltip}
+            onInspect={props.onInspect}
+            onSelect={props.onSelect}
+            selected={props.selectedItemId === item.instanceId}
+          />
+        ) : (
+          <span className="empty-slot" aria-hidden="true">+</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InventoryPanel(props: {
+  inventory: EquipmentInventoryItemView[];
+  inventoryOrder: DraftInventoryOrder;
+  loadouts: DraftLoadouts;
+  selectedItem?: EquipmentInventoryItemView | undefined;
+  selectedItemId?: string | undefined;
+  loading: boolean;
+  onMove: (
+    item: EquipmentInventoryItemView,
+    destination: EquipmentDestination
+  ) => void;
+  onSelect: SelectEquipment;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
+  onReturnSelected: () => void;
+}) {
+  const destination: EquipmentDestination = { kind: 'inventory' };
+  const canStowSelected = Boolean(
+    props.selectedItem &&
+    (
+      props.inventoryOrder.includes(props.selectedItem.instanceId) ||
+      props.inventoryOrder.length < inventoryCapacity
+    )
+  );
+  const { isDropTarget, ref } = useDroppable({
+    id: 'shared-inventory',
+    data: destination,
+    disabled: props.loading,
+    collisionDetector: pointerIntersection,
+    accept: (source) => {
+      const data = source.data as EquipmentDragData;
+      return props.inventoryOrder.includes(data.instanceId) ||
+        props.inventoryOrder.length < inventoryCapacity;
+    },
+  });
+  const inventoryById = new Map(
+    props.inventory.map((item) => [item.instanceId, item])
+  );
+  const cells = Array.from({ length: inventoryCapacity }, (_, index) =>
+    inventoryById.get(props.inventoryOrder[index] ?? '')
+  );
+
+  return (
+    <section
+      className={`inventory-panel ${isDropTarget ? 'drop-target' : ''}`}
+      ref={ref}
+    >
+      <div className="inventory-heading">
+        <div><p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2></div>
+        <strong>{props.inventoryOrder.length}/{inventoryCapacity}</strong>
+      </div>
+      <p className="inventory-hint">
+        Drop or place carried equipment into the shared inventory.
+      </p>
+      <div className="inventory-list">
+        {cells.map((item, index) => (
+          <div
+            aria-label={
+              item?.instanceId === props.selectedItemId
+                ? `Reserved inventory slot ${index + 1}`
+                : item
+                  ? undefined
+                  : `Empty inventory slot ${index + 1}`
+            }
+            className={[
+              'inventory-slot',
+              canStowSelected ? 'can-stow' : '',
+            ].filter(Boolean).join(' ')}
+            key={item?.instanceId ?? `empty-${index}`}
+            onClick={() => {
+              if (canStowSelected) props.onReturnSelected();
+            }}
+          >
+            {item && item.instanceId !== props.selectedItemId && (
+              <EquipmentTile
+                item={item}
+                loading={props.loading}
+                onDismissTooltip={props.onDismissTooltip}
+                onInspect={props.onInspect}
+                onSelect={canStowSelected
+                  ? () => props.onReturnSelected()
+                  : props.onSelect}
+                selected={props.selectedItemId === item.instanceId}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function EquipmentTile(props: {
+  item: EquipmentInventoryItemView;
+  loading: boolean;
+  selected: boolean;
+  onSelect: SelectEquipment;
+  onInspect: (itemId: string, element: HTMLElement) => void;
+  onDismissTooltip: () => void;
+}) {
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const suppressClick = useRef(false);
+  const pressStart = useRef<{ x: number; y: number } | undefined>(undefined);
+  const { handleRef, isDragging, ref } = useDraggable({
+    id: `equipment:${props.item.instanceId}`,
+    data: { kind: 'equipment', instanceId: props.item.instanceId },
+    disabled: props.loading,
+  });
+
+  useEffect(() => () => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+  }, []);
+
+  return (
+    <button
+      aria-pressed={props.selected}
+      className={[
+        'equipment-tile',
+        `rarity-${props.item.rarity}`,
+        props.selected ? 'selected' : '',
+        isDragging ? 'dragging' : '',
+      ].filter(Boolean).join(' ')}
+      disabled={props.loading}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (suppressClick.current) {
+          suppressClick.current = false;
+          return;
+        }
+        const bounds = event.currentTarget.getBoundingClientRect();
+        props.onSelect(props.selected ? undefined : props.item.instanceId, {
+          x: event.clientX,
+          y: event.clientY,
+          offsetX: event.clientX - bounds.left,
+          offsetY: event.clientY - bounds.top,
+        });
+      }}
+      onBlur={props.onDismissTooltip}
+      onFocus={(event) => props.onInspect(props.item.instanceId, event.currentTarget)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') {
+          props.onInspect(props.item.instanceId, event.currentTarget);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') props.onDismissTooltip();
+      }}
+      onPointerCancel={() => {
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') return;
+        pressStart.current = { x: event.clientX, y: event.clientY };
+        const element = event.currentTarget;
+        longPressTimer.current = setTimeout(() => {
+          suppressClick.current = true;
+          props.onInspect(props.item.instanceId, element);
+          tooltipTimer.current = setTimeout(props.onDismissTooltip, 2500);
+        }, 500);
+      }}
+      onPointerMove={(event) => {
+        const start = pressStart.current;
+        if (
+          event.pointerType !== 'mouse' &&
+          longPressTimer.current &&
+          start &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6
+        ) {
+          clearTimeout(longPressTimer.current);
+        }
+      }}
+      onPointerUp={() => {
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      }}
+      ref={(element) => {
+        ref(element);
+        handleRef(element);
+      }}
+      type="button"
+    >
+      <EquipmentIcon item={props.item} />
+    </button>
+  );
+}
+
+function EquipmentDragPreview(props: { item: EquipmentInventoryItemView }) {
+  return (
+    <div
+      className={`equipment-tile rarity-${props.item.rarity} drag-preview`}
+      aria-hidden="true"
+    >
+      <EquipmentIcon item={props.item} />
+    </div>
+  );
+}
+
+function ItemTooltip(props: {
+  item: EquipmentInventoryItemView;
+  placement: 'above' | 'below';
+  x: number;
+  y: number;
+}) {
+  return (
+    <aside
+      className={`equipment-tooltip ${props.placement}`}
+      role="tooltip"
+      style={{ left: props.x, top: props.y }}
+    >
+      <strong>{props.item.name}</strong>
+      <span className={`rarity-label rarity-${props.item.rarity}`}>
+        {humanize(props.item.rarity)} · Item level {props.item.itemLevel}
+      </span>
+      <span>{props.item.description}</span>
+      <span>{formatBonuses(props.item.bonuses)}</span>
+      <span>
+        {props.item.skills.length > 0
+          ? `Skills: ${props.item.skills.map((skill) => skill.name).join(', ')}`
+          : 'Skills: None'}
+      </span>
+      <small>
+        {props.item.handUsage === 2 ? 'Two-handed. ' : ''}
+        Fits {props.item.allowedSlots.map(slotLabel).join(' or ')}.
+      </small>
+    </aside>
+  );
+}
+
 function slotLabel(slot: EquipmentSlotView['slot']): string {
   return {
-    mainHand: 'Main Hand', offHand: 'Off Hand', head: 'Head',
+    mainHand: 'Main Hand', secondary: 'Secondary', head: 'Head',
     chest: 'Chest', leggings: 'Leggings', accessory: 'Accessory',
   }[slot];
 }
@@ -128,7 +839,8 @@ function formatBonuses(bonuses: Record<string, number>): string {
   const entries = Object.entries(bonuses);
   if (entries.length === 0) return 'No stat bonuses';
   return entries.map(([name, value]) => {
-    const display = name.toLowerCase().includes('chance')
+    const normalized = name.toLowerCase();
+    const display = normalized.includes('chance') || normalized === 'criticaldamage'
       ? `${Math.round(value * 100)}%`
       : value;
     return `${humanize(name)} +${display}`;

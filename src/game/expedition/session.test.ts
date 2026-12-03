@@ -4,19 +4,64 @@ import {
   createStarterEquipmentProfile,
 } from '../equipment/profile.js';
 import { prototypeEventRegistry } from './events/registry.js';
+import { getArea, type PlayableArea } from '../world/areas.js';
 import {
+  acknowledgeExpeditionResults,
   advanceExpedition,
   createPrototypeExpeditionSession,
   getEquippedSquad,
+  getExpeditionRewardBundle,
   getExpeditionRewards,
+  migrateExpeditionSession,
   resolveExpeditionEncounter,
   type ExpeditionAction,
   type ExpeditionSession,
 } from './session.js';
 
 describe('prototype expedition session', () => {
+  it('closes only granted results with no pending equipment', () => {
+    const session = createPrototypeExpeditionSession(44, prototypeEventRegistry);
+    expect(() => acknowledgeExpeditionResults(session)).toThrow('not ready');
+    session.phase = 'complete';
+    session.rewardsGranted = true;
+    session.pendingEquipmentRewards = [{ instanceId: 'drop-1', definitionId: 'copper-short-sword' }];
+    expect(() => acknowledgeExpeditionResults(session)).toThrow('Resolve pending');
+    session.pendingEquipmentRewards = [];
+    expect(acknowledgeExpeditionResults(session).resultsAcknowledged).toBe(true);
+  });
+  it('uses area combat pools and draws two different prototype events', () => {
+    const expected = {
+      'argent-frontier': ['wolf-ambush', 'goblin-scouts'],
+      'ironborne-frontier': ['badland-hyenas', 'gnoll-scouts'],
+      'aether-frontier': ['snow-wolves', 'snow-troll-scouts'],
+    } as const;
+    for (const [areaId, modelIds] of Object.entries(expected)) {
+      for (let seed = 0; seed < 12; seed += 1) {
+        let session = createPrototypeExpeditionSession(
+          seed, prototypeEventRegistry, undefined, getArea(areaId) as PlayableArea
+        );
+        expect(session.area?.levelRange).toEqual({ minimum: 1, maximum: 5 });
+        expect(session.plan.encounters.filter((entry) => entry.kind === 'combat').every((entry) =>
+          entry.level >= 1 && entry.level <= 5
+        )).toBe(true);
+        while (session.currentIndex < session.plan.encounters.length - 1) {
+          if (session.activeEncounter?.kind === 'combat') {
+            expect(modelIds.some((id) => session.activeEncounter?.kind === 'combat' && session.activeEncounter.state.encounterId.endsWith(id))).toBe(true);
+          }
+          session.phase = 'summary';
+          session = advanceExpedition(session, prototypeEventRegistry);
+        }
+        expect(new Set(session.seenEventIds).size).toBe(session.seenEventIds.length);
+        expect(session.seenEventIds.filter((id) => id !== 'veiled-discovery').sort()).toEqual(['camp', 'ruins']);
+      }
+    }
+  });
   it('snapshots the selected equipment when an expedition starts', () => {
     const profile = createStarterEquipmentProfile();
+    profile.loadouts.mara = {
+      mainHand: 'starter-short-sword-1',
+      secondary: 'starter-cask-lid-buckler',
+    };
     const session = createPrototypeExpeditionSession(
       123,
       prototypeEventRegistry,
@@ -25,8 +70,8 @@ describe('prototype expedition session', () => {
     profile.loadouts.mara = {};
 
     expect(session.loadouts.mara).toEqual({
-      mainHand: 'copper-short-sword',
-      offHand: 'wooden-shield',
+      mainHand: 'wooden-short-sword',
+      secondary: 'cask-lid-buckler',
     });
   });
 
@@ -44,11 +89,11 @@ describe('prototype expedition session', () => {
     expect(session.loadouts).toEqual({
       mara: {
         mainHand: 'copper-short-sword',
-        offHand: 'wooden-shield',
+        secondary: 'copper-buckler',
       },
       tavi: {
-        mainHand: 'wooden-sceptre',
-        offHand: 'bone-talisman',
+        mainHand: 'gnarled-branch',
+        secondary: 'raven-claw-talisman',
       },
       oren: { mainHand: 'copper-longsword' },
     });
@@ -57,6 +102,24 @@ describe('prototype expedition session', () => {
       20,
       6,
     ]);
+  });
+
+  it('migrates legacy expedition loadouts to the secondary slot', () => {
+    const current = createPrototypeExpeditionSession(123, prototypeEventRegistry);
+    const legacy = current as unknown as Record<string, unknown> & {
+      loadouts: Record<string, Record<string, string>>;
+    };
+    delete legacy.schemaVersion;
+    const mara = legacy.loadouts.mara!;
+    mara.offHand = mara.secondary!;
+    delete mara.secondary;
+
+    const migrated = migrateExpeditionSession(legacy);
+    expect(migrated.schemaVersion).toBe(4);
+    expect(migrated.resultsAcknowledged).toBe(false);
+    expect(migrated.pendingEquipmentRewards).toEqual([]);
+    expect(migrated.loadouts.mara!.secondary).toBe('copper-buckler');
+    expect('offHand' in migrated.loadouts.mara!).toBe(false);
   });
 
   it('uses the second normal event as a camp that revives and heals the squad', () => {
@@ -89,7 +152,7 @@ describe('prototype expedition session', () => {
         'investigate-ruins',
         prototypeEventRegistry
       );
-      outcomes.add(resolved.bonusSupplies > 0 ? 'reward' : 'damage');
+      outcomes.add(resolved.bonusCrowns > 0 ? 'reward' : 'damage');
     }
 
     expect(outcomes).toEqual(new Set(['reward', 'damage']));
@@ -132,17 +195,30 @@ describe('prototype expedition session', () => {
     }
 
     expect(completed?.status).toBe('success');
-    expect(completed && getExpeditionRewards(completed).supplies).toBeGreaterThanOrEqual(100);
+    expect(completed && getExpeditionRewards(completed).crowns).toBeGreaterThanOrEqual(100);
   });
 
   it('keeps only 20% of basic rewards after failure and discards rare rewards', () => {
     const session = createPrototypeExpeditionSession(1, prototypeEventRegistry);
     session.phase = 'complete';
     session.status = 'failure';
-    session.bonusSupplies = 25;
+    session.bonusCrowns = 25;
     session.rareRewards = ['Veiled Relic'];
 
-    expect(getExpeditionRewards(session)).toEqual({ supplies: 20, rare: [] });
+    expect(getExpeditionRewards(session)).toEqual({ crowns: 20, rare: [] });
+  });
+
+  it('expresses expedition rewards as typed grants', () => {
+    const session = createPrototypeExpeditionSession(1, prototypeEventRegistry);
+    session.phase = 'complete';
+    session.status = 'success';
+
+    expect(getExpeditionRewardBundle(session)).toEqual({
+      grants: [
+        { type: 'resource', resourceId: 'crowns', amount: 100 },
+      ],
+      rareDiscoveries: [],
+    });
   });
 });
 

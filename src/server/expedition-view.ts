@@ -2,6 +2,7 @@ import type { CombatantDefinition } from '../game/combat/types.js';
 import { resolveLoadout } from '../game/equipment/loadout.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from '../game/equipment/types.js';
+import type { EquipmentProfile } from '../game/equipment/profile.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import {
   getEquippedSquad,
@@ -15,9 +16,11 @@ import type {
   ExpeditionStageView,
   ExpeditionView,
 } from '../shared/api.js';
+import { createEquipmentInventoryItemView } from './equipment-view.js';
 
 export function createExpeditionView(
-  session: ExpeditionSession
+  session: ExpeditionSession,
+  equipment?: EquipmentProfile
 ): ExpeditionView {
   const equippedSquad = getEquippedSquad(session);
   const activeCombat =
@@ -26,6 +29,7 @@ export function createExpeditionView(
       : undefined;
   return {
     status: session.status,
+    resultsAcknowledged: session.resultsAcknowledged,
     position: Math.min(
       session.currentIndex + 1,
       session.plan.encounters.length
@@ -47,18 +51,37 @@ export function createExpeditionView(
         };
       }),
     })),
-    stage: createStage(session),
+    stage: createStage(session, equipment),
     playback: createPlayback(activeCombat?.recentActions ?? []),
   };
 }
 
-function createStage(session: ExpeditionSession): ExpeditionStageView {
+function createStage(
+  session: ExpeditionSession,
+  equipment?: EquipmentProfile
+): ExpeditionStageView {
   if (session.phase === 'complete') {
     const rewards = getExpeditionRewards(session);
+    const pending = session.pendingEquipmentRewards ?? [];
+    if (pending.length > 0 && !equipment) {
+      throw new Error('Equipment profile is required for pending rewards.');
+    }
+    const equippedIds = new Set(
+      Object.values(equipment?.loadouts ?? {}).flatMap((loadout) =>
+        Object.values(loadout)
+      )
+    );
     return {
       kind: 'complete',
-      supplies: rewards.supplies,
+      crowns: rewards.crowns,
       rareRewards: rewards.rare,
+      equipmentRewards: pending.map((item) =>
+        createEquipmentInventoryItemView(item)
+      ),
+      inventory: (equipment?.inventory ?? [])
+        .filter((item) => !equippedIds.has(item.instanceId))
+        .map((item) => createEquipmentInventoryItemView(item)),
+      ...(equipment ? { equipmentRevision: equipment.revision } : {}),
     };
   }
 
@@ -161,7 +184,7 @@ function toCombatantView(
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
   { slot: 'mainHand', label: 'Main Hand' },
-  { slot: 'offHand', label: 'Off Hand' },
+  { slot: 'secondary', label: 'Secondary' },
   { slot: 'head', label: 'Head' },
   { slot: 'chest', label: 'Chest' },
   { slot: 'leggings', label: 'Leggings' },
