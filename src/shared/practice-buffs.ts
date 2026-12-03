@@ -1,0 +1,34 @@
+import type { PracticeBuffId } from './practice.js';
+
+export interface PracticeBuffDefinition {
+  id: PracticeBuffId;
+  name: string;
+  description: (rank: number) => string;
+}
+
+export const practiceBuffs: Record<PracticeBuffId, PracticeBuffDefinition> = {
+  thorns: {
+    id: 'thorns', name: 'Thorn Guard',
+    description: (rank) => `When an ally is hit, deal ${rank * 2} damage to the attacker.`,
+  },
+  'echo-strike': {
+    id: 'echo-strike', name: 'Echo Strike',
+    description: (rank) => `Every fourth squad action deals ${rank * 4} damage to a random enemy.`,
+  },
+  'healing-pulse': {
+    id: 'healing-pulse', name: 'Healing Pulse',
+    description: (rank) => `Every fourth squad action heals the weakest ally for ${rank * 4} HP.`,
+  },
+  fleet: {
+    id: 'fleet', name: 'Fleet Steps',
+    description: (rank) => `Each squad member gains ${rank * 2} speed.`,
+  },
+  vitality: {
+    id: 'vitality', name: 'Vitality',
+    description: (rank) => `Each squad member gains ${rank * 8} maximum HP.`,
+  },
+  precision: {
+    id: 'precision', name: 'Precision',
+    description: (rank) => `Each squad member gains ${rank * 5}% critical chance.`,
+  },
+};
