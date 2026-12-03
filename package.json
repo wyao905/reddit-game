@@ -16,7 +16,7 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
-    "@devvit/start": "0.15.4",
+    "@devvit/start": "0.15.6",
     "@devvit/web": "0.15.4",
     "@dnd-kit/collision": "^0.5.3",
     "@dnd-kit/dom": "^0.5.3",
