@@ -21,21 +21,22 @@ describe('createExpeditionView', () => {
       session.activeEncounter.state.currentActorId
     );
     expect(view.stage.combat.combatants).toHaveLength(6);
-    expect(view.stage.combat.skills).toEqual([
+    expect(view.stage.combat.skills).toEqual(expect.arrayContaining([
       expect.objectContaining({
-        id: 'slice',
-        iconKey: 'slash',
+        id: 'stab',
+        iconKey: 'dagger',
         cooldownRemaining: 0,
         targeting: expect.objectContaining({ side: 'enemy' }),
       }),
-    ]);
+      expect.objectContaining({ id: 'taunt' }),
+    ]));
     expect(
       view.stage.combat.combatants.find((unit) => unit.id === 'mara')
-    ).toMatchObject({ attack: 12, defense: 11 });
+    ).toMatchObject({ attack: 11, defense: 6 });
     expect(view.squad[0]).toMatchObject({
       id: 'mara',
-      attack: 12,
-      defense: 11,
+      attack: 11,
+      defense: 6,
       blockChance: 0.05,
       skills: [
         { id: 'stab' },

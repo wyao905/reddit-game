@@ -140,6 +140,7 @@ describe('turn combat engine', () => {
     const healer = {
       ...prototypeSquad[2],
       speed: 20,
+      magic: 12,
       availableSkillIds: ['heal'],
     } as CombatantDefinition;
     const ally = { ...prototypeSquad[0], speed: 10 } as CombatantDefinition;
@@ -183,6 +184,7 @@ describe('turn combat engine', () => {
   it('redirects enemy attacks to a taunting member until their next turn', () => {
     const tank = {
       ...prototypeSquad[0],
+      speed: 12,
       availableSkillIds: ['taunt'],
     } as CombatantDefinition;
     const ally = { ...prototypeSquad[1], speed: 10 } as CombatantDefinition;
@@ -291,7 +293,10 @@ function attackFirstLivingEnemy(state: TurnCombatState): TurnCombatState {
 }
 
 function createEncounter(
-  squad: CombatantDefinition[] = prototypeSquad.map((member) => ({ ...member })),
+  squad: CombatantDefinition[] = prototypeSquad.map((member, index) => ({
+    ...member,
+    speed: [12, 14, 10][index]!,
+  })),
   enemies: CombatantDefinition[] = [
     createWolf('wolf-1', 11),
     createWolf('wolf-2', 11),

@@ -1,25 +1,3 @@
-export const PRACTICE_MEMBER_IDS = ['mara', 'oren', 'tavi'] as const;
-export type PracticeMemberId = (typeof PRACTICE_MEMBER_IDS)[number];
-
-export const PRACTICE_MAIN_HANDS = [
-  'wooden-short-sword',
-  'wooden-longsword',
-  'gnarled-branch',
-] as const;
-export type PracticeMainHand = (typeof PRACTICE_MAIN_HANDS)[number] | null;
-
-export const PRACTICE_SECONDARY_HANDS = [
-  'cask-lid-buckler',
-  'chicken-bones',
-] as const;
-export type PracticeSecondaryHand = (typeof PRACTICE_SECONDARY_HANDS)[number] | null;
-
-export interface PracticeLoadout {
-  memberId: PracticeMemberId;
-  mainHand: PracticeMainHand;
-  secondary: PracticeSecondaryHand;
-}
-
 export const PRACTICE_BUFF_IDS = [
   'thorns',
   'echo-strike',
@@ -47,6 +25,11 @@ export interface PracticeUnit {
   blockChance: number;
 }
 
+export interface PracticeSquadMember extends Omit<PracticeUnit, 'side' | 'health'> {
+  mainSkillId?: string;
+  secondarySkillId?: string;
+}
+
 export interface PracticeAction {
   at: number;
   actorId: string;
@@ -70,10 +53,11 @@ export interface PracticeFight {
 }
 
 export interface PracticeRun {
+  schemaVersion: 2;
   id: string;
   version: number;
   phase: 'choose' | 'complete';
-  loadout: PracticeLoadout[];
+  squad: PracticeSquadMember[];
   buffs: PracticeBuffRanks;
   offers: PracticeBuffId[];
   fight: PracticeFight;

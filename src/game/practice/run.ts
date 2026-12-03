@@ -5,12 +5,12 @@ import { resolvePracticeFight } from './engine.js';
 import type {
   PracticeBuffId,
   PracticeBuffRanks,
-  PracticeLoadout,
   PracticeRun,
+  PracticeSquadMember,
 } from '../../shared/practice.js';
 
-export function createPracticeRun(loadout: PracticeLoadout[], seed: number, id: string): PracticeRun {
-  return finishFight(id, 0, loadout, {}, undefined, seed);
+export function createPracticeRun(squad: PracticeSquadMember[], seed: number, id: string): PracticeRun {
+  return finishFight(id, 0, squad, {}, undefined, seed);
 }
 
 export function choosePracticeBuff(
@@ -26,24 +26,25 @@ export function choosePracticeBuff(
   const buffs = addPracticeBuff(run.buffs, buffId);
   const health = { ...run.fight.squadHealth };
   applyPracticeBuffOnSelect(buffId, health, buffs[buffId]!);
-  return finishFight(run.id, run.version + 1, run.loadout, buffs, health, seed);
+  return finishFight(run.id, run.version + 1, run.squad, buffs, health, seed);
 }
 
 function finishFight(
   id: string,
   version: number,
-  loadout: PracticeLoadout[],
+  squad: PracticeSquadMember[],
   buffs: PracticeBuffRanks,
   health: Record<string, number> | undefined,
   seed: number
 ): PracticeRun {
-  const fight = resolvePracticeFight(version + 1, loadout, buffs, health, deriveSeed(seed, 'fight'));
+  const fight = resolvePracticeFight(version + 1, squad, buffs, health, deriveSeed(seed, 'fight'));
   const phase = fight.result === 'victory' && fight.number < 3 ? 'choose' : 'complete';
   return {
+    schemaVersion: 2,
     id,
     version,
     phase,
-    loadout,
+    squad,
     buffs,
     offers: phase === 'choose' ? drawPracticeOffers(createSeededRandom(deriveSeed(seed, 'offers'))) : [],
     fight,

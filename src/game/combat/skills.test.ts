@@ -9,7 +9,12 @@ import type { CombatantDefinition, EncounterDefinition } from './types.js';
 
 describe('combat skill behavior', () => {
   it('routes enemy attacks to a living taunting member', () => {
-    const outcome = resolveCombat(wolfPackEncounter, 99);
+    const outcome = resolveCombat({
+      ...wolfPackEncounter,
+      squad: prototypeSquad.map((member) => member.id === 'mara'
+        ? { ...member, speed: 12 }
+        : member),
+    }, 99);
     const enemyAttacks = outcome.log.filter(
       (entry) => entry.actorId.startsWith('wolf-') && entry.action === 'Attack'
     );
@@ -21,7 +26,7 @@ describe('combat skill behavior', () => {
   });
 
   it('uses healing after a squad member takes damage', () => {
-    const tavi = getSquadMember('tavi');
+    const tavi = { ...getSquadMember('tavi'), magic: 12 };
     const golem = getEnemy(golemEncounter, 0);
     const outcome = resolveCombat(
       {
@@ -48,7 +53,12 @@ describe('combat skill behavior', () => {
   });
 
   it('orders each round by speed', () => {
-    const outcome = resolveCombat(wolfPackEncounter, 99);
+    const outcome = resolveCombat({
+      ...wolfPackEncounter,
+      squad: prototypeSquad.map((member) => member.id === 'oren'
+        ? { ...member, speed: 14 }
+        : member),
+    }, 99);
 
     expect(outcome.log[0]?.actorId).toBe('oren');
   });

@@ -44,8 +44,8 @@ import {
 import { rollEquipmentDrops } from '../game/rewards/equipment-drop.js';
 import { resolvePendingEquipmentRewards } from '../game/rewards/pending-equipment.js';
 import { createSeededRandom, deriveSeed } from '../game/random.js';
-import { validatePracticeLoadout } from '../game/practice/engine.js';
 import { choosePracticeBuff, createPracticeRun } from '../game/practice/run.js';
+import { createPracticeSquadSnapshot } from '../game/practice/squad.js';
 import { PRACTICE_BUFF_IDS, type PracticeRun } from '../shared/practice.js';
 import { factions, getArea, isFactionId, type FactionId } from '../game/world/areas.js';
 import { createFactionProgress, listFactionAreas, type FactionProgress } from '../game/world/access.js';
@@ -134,16 +134,23 @@ app.get('/api/practice/current', async (_request, response) => {
       response.status(404).json({ message: 'No practice run found.' } satisfies ApiErrorResponse);
       return;
     }
-    response.json(JSON.parse(stored) as PracticeRun);
+    const run = JSON.parse(stored) as PracticeRun;
+    if (run.schemaVersion !== 2) {
+      response.status(404).json({ message: 'Start a new practice run.' } satisfies ApiErrorResponse);
+      return;
+    }
+    response.json(run);
   } catch (error) {
     handleExpeditionError(response, error);
   }
 });
 
-app.post('/api/practice/start', async (request, response) => {
+app.post('/api/practice/start', async (_request, response) => {
   try {
-    const loadout = validatePracticeLoadout(request.body?.loadout);
-    const run = createPracticeRun(loadout, randomInt(0, 2 ** 31), randomUUID());
+    const equipment = await loadOrCreateEquipmentProfile();
+    const run = createPracticeRun(
+      createPracticeSquadSnapshot(equipment), randomInt(0, 2 ** 31), randomUUID()
+    );
     await redis.set(practiceKey(), JSON.stringify(run), {
       expiration: new Date(Date.now() + PRACTICE_SESSION_MS),
     });
@@ -170,6 +177,7 @@ app.post('/api/practice/choose', async (request, response) => {
       const stored = await redis.get(key);
       if (!stored) throw new Error('Practice run expired. Start again.');
       const current = JSON.parse(stored) as PracticeRun;
+      if (current.schemaVersion !== 2) throw new Error('Practice run expired. Start again.');
       if (current.id !== runId) throw new Error('The practice run has changed. Refresh and try again.');
       const next = choosePracticeBuff(current, buffId as typeof PRACTICE_BUFF_IDS[number], version as number,
         randomInt(0, 2 ** 31));
