@@ -23,8 +23,7 @@
       "devRedditUserId": {
         "type": "string",
         "label": "Development player Reddit user ID",
-        "isSecret": true,
-        "defaultValue": ""
+        "isSecret": true
       }
     }
   },
