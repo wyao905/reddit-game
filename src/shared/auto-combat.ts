@@ -5,6 +5,9 @@ export const AUTO_COMBAT_BUFF_IDS = [
   'fleet',
   'vitality',
   'precision',
+  'blade-rhythm',
+  'shield-riposte',
+  'restoration-echo',
 ] as const;
 export type AutoCombatBuffId = (typeof AUTO_COMBAT_BUFF_IDS)[number];
 export type AutoCombatBuffRanks = Partial<Record<AutoCombatBuffId, number>>;

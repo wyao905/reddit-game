@@ -63,18 +63,14 @@ describe('auto expedition', () => {
   it('ends a timed-out expedition and grants only reduced Crowns', () => {
     const equipment = createStarterEquipmentProfile();
     const healers = createAutoCombatSquadSnapshot(equipment).map((member) => ({ ...member, mainSkillId: 'heal' }));
+    const area = getArea('argent-frontier') as PlayableArea;
+    const shortArea: PlayableArea = { ...area, planConfig: {
+      ...area.planConfig, normalCombatCount: 1, normalEventPools: [], rareEventChance: 0,
+    } };
     let session = createAutoExpeditionSession(3, prototypeEventRegistry, healers,
-      createDefinitionLoadoutSnapshot(equipment), getArea('argent-frontier') as PlayableArea);
-    for (let step = 0; step < 8 && session.phase !== 'complete'; step += 1) {
-      if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
-        session = resolveExpeditionEvent(session,
-          prototypeEventRegistry.get(session.activeEncounter.modelId).choices[0]!.id, prototypeEventRegistry);
-      } else if (session.phase === 'choose') {
-        session = chooseExpeditionBuff(session, session.offers[0]!, prototypeEventRegistry);
-      } else {
-        session = advanceAutoExpedition(session);
-      }
-    }
+      createDefinitionLoadoutSnapshot(equipment), shortArea);
+    session = advanceAutoExpedition(session);
+    session = advanceAutoExpedition(session);
     expect(session.phase).toBe('complete');
     expect(session.status).toBe('failure');
     const granted = grantExpeditionRewards(session, createProgressionProfile());

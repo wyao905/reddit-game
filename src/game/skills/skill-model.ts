@@ -3,6 +3,7 @@ import type { DamageType } from '../combat/types.js';
 export type SkillTargetSide = 'enemy' | 'ally' | 'self';
 export type SkillTargetSelection = 'single' | 'all';
 export type SkillIconKey = 'dagger' | 'slash' | 'heal' | 'shield' | 'spark';
+export type SkillUpgradeTag = 'blade' | 'guard' | 'healing';
 
 export interface SkillTargeting {
   side: SkillTargetSide;
@@ -33,4 +34,5 @@ export abstract class SkillModel {
   abstract readonly cooldownRounds: number;
   abstract readonly targeting: SkillTargeting;
   abstract readonly effect: SkillEffect;
+  readonly upgradeTags: readonly SkillUpgradeTag[] = [];
 }

@@ -2,6 +2,7 @@ import type { CombatantDefinition } from '../combat/types.js';
 import { createSeededRandom, type RandomSource } from '../random.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import type { SkillModel } from '../skills/skill-model.js';
+import type { SkillUpgradeTag } from '../skills/skill-model.js';
 import { activeAutoCombatBuffs } from './buff-models.js';
 import type {
   AutoCombatAction,
@@ -24,6 +25,11 @@ interface Fighter extends AutoCombatUnit {
   basicAttackType: 'physical' | 'magic';
 }
 
+interface BuffRuntime {
+  activeBuffs: ReturnType<typeof activeAutoCombatBuffs>;
+  taggedSkillUses: Partial<Record<SkillUpgradeTag, number>>;
+}
+
 export function resolveAutoCombatFight(
   number: number,
   definition: { name: string; enemies: CombatantDefinition[] },
@@ -34,6 +40,7 @@ export function resolveAutoCombatFight(
 ): AutoCombatFight {
   const random = createSeededRandom(seed);
   const activeBuffs = activeAutoCombatBuffs(buffs);
+  const buffRuntime: BuffRuntime = { activeBuffs, taggedSkillUses: {} };
   const squad = squadSnapshot.map((entry) => createSquadFighter(entry, buffs, startingHealth));
   const enemies = definition.enemies.map(createEnemyFighter);
   const initialUnits = [...squad, ...enemies].map(toUnit);
@@ -55,17 +62,20 @@ export function resolveAutoCombatFight(
       const taunter = living(squad)
         .filter((member) => member.tauntUntil > duration)
         .sort((a, b) => b.tauntOrder - a.tauntOrder)[0];
-      useDamage(next, taunter ?? randomLiving(squad, random), 'Attack', 1, next.basicAttackType, duration, random, actions);
-      if (next.health > 0) for (const { model, rank } of activeBuffs) {
+      const target = taunter ?? randomLiving(squad, random);
+      useDamage(next, target, 'Attack', 1, next.basicAttackType, duration, random, actions);
+      for (const { model, rank } of activeBuffs) {
+        if (next.health <= 0) break;
         model.onAllyHit?.({
           at: duration,
+          wasTauntedTarget: taunter?.id === target.id,
           damageAttacker: (amount, label) => recordDamage(`buff-${model.id}`, next, amount, label, duration, actions),
         }, rank);
       }
     } else {
-      useMain(next, enemies, squad, duration, random, actions);
+      useMain(next, enemies, squad, duration, random, actions, buffRuntime);
       if (next.secondarySkill && (living(enemies).length > 0 || next.secondarySkill.effect.kind !== 'damage')) {
-        useSkill(next, next.secondarySkill, enemies, squad, duration, random, actions, ++tauntOrder);
+        useSkill(next, next.secondarySkill, enemies, squad, duration, random, actions, ++tauntOrder, buffRuntime);
       }
       squadActions += 1;
       for (const { model, rank } of activeBuffs) {
@@ -133,10 +143,10 @@ function createEnemyFighter(source: CombatantDefinition): Fighter {
 
 function useMain(
   actor: Fighter, enemies: Fighter[], squad: Fighter[], at: number,
-  random: RandomSource, actions: AutoCombatAction[]
+  random: RandomSource, actions: AutoCombatAction[], buffs: BuffRuntime
 ): void {
   if (actor.mainSkill) {
-    useSkill(actor, actor.mainSkill, enemies, squad, at, random, actions, 0);
+    useSkill(actor, actor.mainSkill, enemies, squad, at, random, actions, 0, buffs);
   } else {
     useDamage(actor, randomLiving(enemies, random), 'Punch', 1, 'physical', at, random, actions);
   }
@@ -144,14 +154,46 @@ function useMain(
 
 function useSkill(
   actor: Fighter, skill: SkillModel, enemies: Fighter[], squad: Fighter[], at: number,
-  random: RandomSource, actions: AutoCombatAction[], order: number
+  random: RandomSource, actions: AutoCombatAction[], order: number, buffs: BuffRuntime
 ): void {
   if (skill.effect.kind === 'damage') {
-    useDamage(actor, randomLiving(enemies, random), skill.name, skill.effect.multiplier,
-      skill.effect.damageType, at, random, actions);
+    const target = randomLiving(enemies, random);
+    const { multiplier, damageType } = skill.effect;
+    useDamage(actor, target, skill.name, multiplier, damageType, at, random, actions);
+    for (const tag of skill.upgradeTags) {
+      const useCount = countTaggedUse(buffs, tag);
+      for (const { model, rank } of buffs.activeBuffs) {
+        if (model.requiredSkillTag !== tag) continue;
+        model.onDamageSkill?.({
+          useCount,
+          damageFollowUp: (followUpMultiplier, label) => {
+            const followUpTarget = target.health > 0 ? target :
+              living(enemies).length > 0 ? randomLiving(enemies, random) : undefined;
+            if (followUpTarget) useDamage(actor, followUpTarget, label, followUpMultiplier,
+              damageType, at, random, actions, `buff-${model.id}`);
+          },
+        }, rank);
+      }
+    }
   } else if (skill.effect.kind === 'heal') {
-    recordHeal(actor.id, weakestLiving(squad), Math.max(1, Math.round(actor.magic * skill.effect.magicMultiplier)),
-      skill.name, at, actions);
+    const target = weakestLiving(squad);
+    const amount = Math.max(1, Math.round(actor.magic * skill.effect.magicMultiplier));
+    recordHeal(actor.id, target, amount, skill.name, at, actions);
+    for (const tag of skill.upgradeTags) {
+      countTaggedUse(buffs, tag);
+      for (const { model, rank } of buffs.activeBuffs) {
+        if (model.requiredSkillTag !== tag) continue;
+        model.onHealSkill?.({
+          healOtherAlly: (fraction, label) => {
+            const other = living(squad)
+              .filter((member) => member.id !== target.id && member.health < member.maxHealth)
+              .sort((a, b) => a.health / a.maxHealth - b.health / b.maxHealth)[0];
+            if (other) recordHeal(`buff-${model.id}`, other,
+              Math.max(1, Math.round(amount * fraction)), label, at, actions);
+          },
+        }, rank);
+      }
+    }
   } else {
     actor.tauntUntil = at + TAUNT_DURATION_MS;
     actor.tauntOrder = order;
@@ -163,7 +205,7 @@ function useSkill(
 function useDamage(
   actor: Fighter, target: Fighter, label: string, multiplier: number,
   damageType: 'physical' | 'magic', at: number, random: RandomSource,
-  actions: AutoCombatAction[]
+  actions: AutoCombatAction[], actionActorId = actor.id
 ): void {
   const power = damageType === 'physical' ? actor.attack : actor.magic;
   const mitigation = damageType === 'physical' ? target.defense : target.resistance;
@@ -172,7 +214,13 @@ function useDamage(
   const variance = 0.9 + random.next() * 0.2;
   const raw = Math.max(1, Math.round((power * multiplier * variance - mitigation * 0.5) * (critical ? actor.criticalDamage : 1)));
   const amount = blocked ? Math.max(1, Math.round(raw * 0.5)) : raw;
-  recordDamage(actor.id, target, amount, label, at, actions, critical, blocked);
+  recordDamage(actionActorId, target, amount, label, at, actions, critical, blocked);
+}
+
+function countTaggedUse(buffs: BuffRuntime, tag: SkillUpgradeTag): number {
+  const count = (buffs.taggedSkillUses[tag] ?? 0) + 1;
+  buffs.taggedSkillUses[tag] = count;
+  return count;
 }
 
 function recordDamage(

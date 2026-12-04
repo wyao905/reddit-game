@@ -18,6 +18,10 @@ const enemies = {
     prototypeEnemyRegistry.get('grey-wolf').create('wolf-2', 1),
   ],
 };
+const durableEnemy = {
+  name: 'Training Enemy',
+  enemies: [{ ...enemies.enemies[0]!, maxHealth: 300, attack: 3, defense: 1 }],
+};
 
 describe('expedition auto combat', () => {
   it('uses the equipped main skill, then secondary skill, and punches without a main weapon', () => {
@@ -41,5 +45,41 @@ describe('expedition auto combat', () => {
     const fight = resolveAutoCombatFight(1, enemies, healers, {}, undefined, 3);
     expect(fight.result).toBe('timeout');
     expect(fight.duration).toBe(AUTO_COMBAT_FIGHT_LIMIT_MS);
+  });
+
+  it('adds a stronger follow-up after every third blade skill when ranked up', () => {
+    const squad = squadWithWeapons();
+    const first = resolveAutoCombatFight(1, durableEnemy, squad, { 'blade-rhythm': 1 }, undefined, 13);
+    const second = resolveAutoCombatFight(1, durableEnemy, squad, { 'blade-rhythm': 2 }, undefined, 13);
+    const bladeActions = first.actions.filter((action) => action.label === 'Stab' || action.label === 'Slice');
+    const followUps = first.actions.filter((action) => action.label === 'Blade Rhythm');
+    expect(bladeActions.length).toBeGreaterThanOrEqual(3);
+    expect(followUps.length).toBeGreaterThan(0);
+    expect(followUps[0]!.at).toBe(bladeActions[2]!.at);
+    expect(second.actions.find((action) => action.label === 'Blade Rhythm')!.amount)
+      .toBeGreaterThan(followUps[0]!.amount);
+  });
+
+  it('retaliates only when an enemy hits an active taunter', () => {
+    const squad = squadWithWeapons();
+    const guarded = resolveAutoCombatFight(1, durableEnemy, squad, { 'shield-riposte': 1 }, undefined, 21);
+    const ripostes = guarded.actions.filter((action) => action.label === 'Shield Riposte');
+    expect(ripostes.length).toBeGreaterThan(0);
+    expect(ripostes[0]!.targetId).toBe(durableEnemy.enemies[0]!.id);
+    const unguarded = squad.map(({ secondarySkillId: _skill, ...member }) => member);
+    const withoutTaunt = resolveAutoCombatFight(1, durableEnemy, unguarded, { 'shield-riposte': 1 }, undefined, 21);
+    expect(withoutTaunt.actions.some((action) => action.label === 'Shield Riposte')).toBe(false);
+  });
+
+  it('splashes healing onto another injured living member, scaling with rank', () => {
+    const squad = squadWithWeapons();
+    const health = { mara: 10, oren: 12, tavi: 14 };
+    const first = resolveAutoCombatFight(1, durableEnemy, squad, { 'restoration-echo': 1 }, health, 7);
+    const second = resolveAutoCombatFight(1, durableEnemy, squad, { 'restoration-echo': 2 }, health, 7);
+    const primary = first.actions.find((action) => action.label === 'Heal')!;
+    const echo = first.actions.find((action) => action.label === 'Restoration Echo')!;
+    expect(echo.targetId).not.toBe(primary.targetId);
+    expect(second.actions.find((action) => action.label === 'Restoration Echo')!.amount)
+      .toBeGreaterThan(echo.amount);
   });
 });

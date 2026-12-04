@@ -174,7 +174,10 @@ export function advanceAutoExpedition(current: AutoExpeditionSession): AutoExped
     session.phase = 'complete';
     return session;
   }
-  session.offers = drawAutoCombatOffers(createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)));
+  session.offers = drawAutoCombatOffers(
+    createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
+    session.squad
+  );
   session.phase = 'choose';
   return session;
 }
