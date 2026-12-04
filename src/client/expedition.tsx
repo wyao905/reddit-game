@@ -165,17 +165,17 @@ function App() {
     <AutoBattle key={sceneKey} scene={battlefieldScene} sceneKey={sceneKey}
       playback={stage.kind === 'auto-combat'} error={error}
       onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} loading={loading} />
-    {stage.kind !== 'auto-combat' && <div className={`expedition-scene-overlay ${stage.kind === 'event' || (stage.kind === 'summary' && !sceneFight) ? 'event-overlay' : ''}`}>
-    {stage.kind === 'event' && <section className="story-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
+    {stage.kind !== 'auto-combat' && <div className={`expedition-scene-overlay ${stage.kind === 'complete' ? '' : 'choice-overlay'}`}>
+    {stage.kind === 'event' && <section className="story-card expedition-choice-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
       <div className="choice-list">{stage.options.map((option) => <button key={option.action} disabled={loading}
         onClick={() => updateExpedition('/api/expeditions/action', { position: expedition.position, action: option.action })} type="button">
         <strong>{option.label}</strong><span>{option.description}</span></button>)}</div></section>}
-    {stage.kind === 'summary' && <section className="story-card summary-card"><p className="eyebrow">Encounter summary</p><h2>{stage.title}</h2>
+    {stage.kind === 'summary' && <section className="story-card summary-card expedition-choice-card"><p className="eyebrow">Encounter summary</p><h2>{stage.title}</h2>
       <p>{stage.description}</p><ul>{stage.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
       <button disabled={loading} onClick={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} type="button">
         {expedition.status !== 'active' || expedition.position === expedition.encounterCount ? 'See results' : 'Continue'}
       </button></section>}
-    {stage.kind === 'choose' && <section className="auto-combat-upgrades">{sceneFight && <p className="eyebrow">Victory</p>}
+    {stage.kind === 'choose' && <section className="auto-combat-upgrades expedition-choice-card">{sceneFight && <p className="eyebrow">Victory</p>}
       {stage.summary && <><h2>{stage.summary.title}</h2><p>{stage.summary.description}</p>
         <p className="expedition-outcome-details">{stage.summary.details.join(' · ')}</p></>}
       <h3>Choose one upgrade</h3><div className="auto-combat-upgrade-grid">
