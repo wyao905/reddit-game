@@ -11,6 +11,10 @@ export interface BattlefieldControl {
   destroy: () => void;
 }
 
+export type BattlefieldScene =
+  | { kind: 'fight'; fight: AutoCombatFight }
+  | { kind: 'idle'; units: AutoCombatUnit[] };
+
 interface UnitDisplay {
   sprite: Phaser.GameObjects.Sprite;
   bar: Phaser.GameObjects.Graphics;
@@ -19,7 +23,7 @@ interface UnitDisplay {
 
 export async function mountAutoCombatBattlefield(
   parent: HTMLElement,
-  fight: AutoCombatFight,
+  scene: BattlefieldScene,
   onAction: (action: AutoCombatAction) => void,
   onDone: () => void
 ): Promise<BattlefieldControl> {
@@ -53,11 +57,12 @@ export async function mountAutoCombatBattlefield(
       for (const key of ['member-1', 'member-2', 'member-3', 'wolf', 'golem']) {
         this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
       }
-      const squad = fight.units.filter((unit) => unit.side === 'squad');
-      const enemies = fight.units.filter((unit) => unit.side === 'enemy');
+      const units = scene.kind === 'fight' ? scene.fight.units : scene.units;
+      const squad = units.filter((unit) => unit.side === 'squad');
+      const enemies = units.filter((unit) => unit.side === 'enemy');
       squad.forEach((unit, index) => this.addUnit(unit, 135, 111 + index * 74));
       enemies.forEach((unit, index) => this.addUnit(unit, 525, enemies.length === 1 ? 198 : 139 + index * 110));
-      this.schedule();
+      if (scene.kind === 'fight') this.schedule();
     }
 
     private addUnit(unit: AutoCombatUnit, x: number, y: number): void {
@@ -83,7 +88,8 @@ export async function mountAutoCombatBattlefield(
 
     private schedule(): void {
       if (this.finished) return;
-      const action = fight.actions[this.nextAction];
+      if (scene.kind !== 'fight') return;
+      const action = scene.fight.actions[this.nextAction];
       if (!action) {
         this.timer = this.time.delayedCall(650, () => this.finish());
         return;
@@ -123,10 +129,10 @@ export async function mountAutoCombatBattlefield(
     }
 
     skip(): void {
-      if (this.finished) return;
+      if (this.finished || scene.kind !== 'fight') return;
       this.timer?.remove();
-      for (; this.nextAction < fight.actions.length; this.nextAction += 1) {
-        this.show(fight.actions[this.nextAction]!, false);
+      for (; this.nextAction < scene.fight.actions.length; this.nextAction += 1) {
+        this.show(scene.fight.actions[this.nextAction]!, false);
       }
       this.finish();
     }

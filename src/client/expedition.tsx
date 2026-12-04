@@ -4,9 +4,9 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { combatBuffs } from '../shared/auto-combat-buffs.js';
-import type { AutoCombatAction, AutoCombatFight } from '../shared/auto-combat.js';
+import type { AutoCombatAction } from '../shared/auto-combat.js';
 import type { ApiErrorResponse, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest, ExpeditionView, PreparationView, WorldView } from '../shared/api.js';
-import type { BattlefieldControl } from './auto-battlefield.js';
+import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
 import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
@@ -143,6 +143,10 @@ function App() {
 
   const stage = expedition.stage;
   const sceneFight = 'fight' in stage ? stage.fight : undefined;
+  const battlefieldScene: BattlefieldScene = sceneFight
+    ? { kind: 'fight', fight: sceneFight }
+    : { kind: 'idle', units: expedition.squad };
+  const sceneKey = sceneFight ? `combat-${expedition.position}` : `idle-${expedition.position}-${stage.kind}`;
   return <main className="game-shell">
     <header><div><p className="eyebrow">Expedition</p><h1>Veiled Frontier</h1></div>
       <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span>
@@ -158,11 +162,10 @@ function App() {
       {expedition.squad.map((member) => <span key={member.id}>{member.name}: {member.health}/{member.maxHealth} HP</span>)}
     </div>}
     <div className="expedition-scene">
-    {sceneFight ? <AutoBattle key={expedition.position} fight={sceneFight} fightKey={expedition.position}
+    <AutoBattle key={sceneKey} scene={battlefieldScene} sceneKey={sceneKey}
       playback={stage.kind === 'auto-combat'} error={error}
       onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} loading={loading} />
-      : <div className="expedition-scene-backdrop" aria-hidden="true" />}
-    {stage.kind !== 'auto-combat' && <div className="expedition-scene-overlay">
+    {stage.kind !== 'auto-combat' && <div className={`expedition-scene-overlay ${stage.kind === 'event' || (stage.kind === 'summary' && !sceneFight) ? 'event-overlay' : ''}`}>
     {stage.kind === 'event' && <section className="story-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
       <div className="choice-list">{stage.options.map((option) => <button key={option.action} disabled={loading}
         onClick={() => updateExpedition('/api/expeditions/action', { position: expedition.position, action: option.action })} type="button">
@@ -188,7 +191,7 @@ function App() {
   </main>;
 }
 
-function AutoBattle(props: { fight: AutoCombatFight; fightKey: number; playback: boolean;
+function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback: boolean;
   loading: boolean; error?: string | undefined; onContinue: () => void }) {
   const [done, setDone] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
@@ -200,23 +203,27 @@ function AutoBattle(props: { fight: AutoCombatFight; fightKey: number; playback:
     if (!element.current) return;
     let active = true;
     void import('./auto-battlefield.js').then(({ mountAutoCombatBattlefield }) =>
-      mountAutoCombatBattlefield(element.current!, props.fight,
+      mountAutoCombatBattlefield(element.current!, props.scene,
         (action) => { if (active && props.playback) setRecent((current) => [...current.slice(-3), action]); },
         () => { if (active) { setDone(true); if (props.playback) props.onContinue(); } }
-      )).then((mounted) => { if (active) { control.current = mounted; if (skip || !props.playback) mounted.skip(); } else mounted.destroy(); })
+      )).then((mounted) => { if (active) { control.current = mounted;
+        if (props.scene.kind === 'fight' && (skip || !props.playback)) mounted.skip();
+      } else mounted.destroy(); })
       .catch(() => { if (active) { setDone(true); setPlaybackFailed(true); } });
     return () => { active = false; control.current?.destroy(); control.current = null; };
-  }, [props.fightKey]);
-  return <section className="auto-combat-screen"><div className="auto-combat-status"><strong>{props.fight.name}</strong>
-    <span>{done ? props.fight.result === 'victory' ? 'Victory' : props.fight.result === 'timeout' ? 'Time ran out' : 'Squad defeated' : 'Combat in progress…'}</span></div>
+  }, [props.sceneKey]);
+  const fight = props.scene.kind === 'fight' ? props.scene.fight : undefined;
+  return <section className="auto-combat-screen">
+    {fight && <div className="auto-combat-status"><strong>{fight.name}</strong>
+      <span>{done ? fight.result === 'victory' ? 'Victory' : fight.result === 'timeout' ? 'Time ran out' : 'Squad defeated' : 'Combat in progress…'}</span></div>}
     <div className="auto-combat-battlefield" ref={element} aria-label="Animated expedition battlefield" />
-    <div className="auto-combat-playback-controls"><span>{done ? `${(props.fight.duration / 1000).toFixed(1)}s` : 'Combat in progress…'}</span>
+    {fight && <><div className="auto-combat-playback-controls"><span>{done ? `${(fight.duration / 1000).toFixed(1)}s` : 'Combat in progress…'}</span>
       <label><input checked={skip} onChange={(event) => { const enabled = event.target.checked; setSkip(enabled);
         try { localStorage.setItem('veiled-frontier:skip-animations', String(enabled)); } catch { /* Preference stays local. */ }
         if (enabled) control.current?.skip(); }} type="checkbox" /> Skip animations</label></div>
     <ol className="auto-combat-log" aria-live="polite">{recent.map((action, index) => <li key={`${action.at}-${index}`}>
-      {props.fight.units.find((unit) => unit.id === action.actorId)?.name ?? action.label} → {props.fight.units.find((unit) => unit.id === action.targetId)?.name ?? action.targetId}: {action.effect === 'taunt' ? 'taunt' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}`}
-    </li>)}</ol>
+      {fight.units.find((unit) => unit.id === action.actorId)?.name ?? action.label} → {fight.units.find((unit) => unit.id === action.targetId)?.name ?? action.targetId}: {action.effect === 'taunt' ? 'taunt' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}`}
+    </li>)}</ol></>}
     {props.playback && done && !props.loading && (props.error || playbackFailed) &&
       <button onClick={props.onContinue} type="button">Continue</button>}
   </section>;
