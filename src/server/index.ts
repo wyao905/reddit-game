@@ -36,6 +36,7 @@ import {
   createProgressionProfile,
   migrateProgressionProfile,
   chooseFaction,
+  renameSquadMember,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
 import {
@@ -163,7 +164,7 @@ app.post('/api/expeditions/start', async (request, response) => {
       const session = createAutoExpeditionSession(
         randomInt(0, 2 ** 31),
         prototypeEventRegistry,
-        createAutoCombatSquadSnapshot(profile),
+        createAutoCombatSquadSnapshot(profile, progression),
         createDefinitionLoadoutSnapshot(profile),
         area
       );
@@ -186,6 +187,39 @@ app.get('/api/equipment', async (_request, response) => {
     const equipment = await loadOrCreateEquipmentProfile();
     const progression = await loadOrCreateProgressionProfile(equipment);
     response.json(createPreparationView(equipment, progression));
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.put('/api/squad/member/name', async (request, response) => {
+  try {
+    const { memberId, name, revision } = request.body ?? {};
+    if (typeof memberId !== 'string' || typeof name !== 'string' || !Number.isInteger(revision)) {
+      throw new Error('Choose a squad member and a valid name.');
+    }
+    const equipment = await loadOrCreateEquipmentProfile();
+    await loadOrCreateProgressionProfile(equipment);
+    const profileKey = progressionProfileKey();
+    const activeKey = expeditionKey();
+    const transaction = await redis.watch(profileKey, activeKey);
+    try {
+      const [storedProfile, storedExpedition] = await Promise.all([redis.get(profileKey), redis.get(activeKey)]);
+      if (!storedProfile) throw new Error('Progression profile is missing.');
+      const current = parseProgressionProfile(storedProfile, equipment);
+      if (current.revision !== revision) throw new Error('Squad changed. Refresh and try again.');
+      const active = storedExpedition ? migrateAutoExpeditionSession(JSON.parse(storedExpedition)) : undefined;
+      if (active && active.phase !== 'complete') throw new Error('Finish the expedition before renaming a squad member.');
+      const updated = renameSquadMember(current, memberId, name);
+      await transaction.multi();
+      await transaction.set(profileKey, JSON.stringify(updated));
+      const result = await transaction.exec();
+      if (result.length === 0) throw new Error('Squad changed. Refresh and try again.');
+      response.json(createPreparationView(equipment, updated));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
   } catch (error) {
     handleExpeditionError(response, error);
   }

@@ -9,6 +9,7 @@ import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ProgressionProfile } from '../game/progression/profile.js';
+import type { SquadMemberId } from '../game/squad/identity.js';
 import type {
   CombatantView,
   EquipmentPreviewStats,
@@ -35,9 +36,6 @@ export function createPreparationView(
     definitionLoadouts,
     prototypeEquipmentRegistry
   );
-  const memberNames = new Map(
-    prototypeSquad.map((member) => [member.id, member.name])
-  );
   const equippedLocations = new Map<
     string,
     { memberId: string; memberName: string; slot: EquipmentSlot }
@@ -46,7 +44,7 @@ export function createPreparationView(
     for (const [slot, instanceId] of Object.entries(loadout)) {
       equippedLocations.set(instanceId, {
         memberId,
-        memberName: memberNames.get(memberId) ?? memberId,
+        memberName: progression.memberNames[memberId as SquadMemberId] ?? memberId,
         slot: slot as EquipmentSlot,
       });
     }
@@ -54,10 +52,12 @@ export function createPreparationView(
 
   return {
     revision: profile.revision,
+    progressionRevision: progression.revision,
     crowns: progression.resources.crowns,
     squadLevel: progression.squadLevel,
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
+      name: progression.memberNames[member.id as SquadMemberId] ?? member.name,
       blockChance: member.blockChance,
       baseStats: toPreviewStats(
         prototypeSquad.find((candidate) => candidate.id === member.id)!

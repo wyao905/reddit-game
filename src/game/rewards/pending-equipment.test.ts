@@ -34,7 +34,7 @@ describe('pending equipment rewards', () => {
 
   it('rejects invalid selections and equipped-item disposal', () => {
     const current = createStarterEquipmentProfile();
-    current.loadouts.mara = { mainHand: 'starter-short-sword-1' };
+    current.loadouts['member-1'] = { mainHand: 'starter-short-sword-1' };
     const pending = [
       { instanceId: 'reward-1', definitionId: 'copper-short-sword' },
     ];
@@ -76,7 +76,7 @@ describe('pending equipment rewards', () => {
 
   it('atomically enforces the unequipped inventory capacity', () => {
     const full: EquipmentProfile = {
-      schemaVersion: 3,
+      schemaVersion: 4,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY },
@@ -85,7 +85,7 @@ describe('pending equipment rewards', () => {
           definitionId: 'wooden-short-sword',
         })
       ),
-      loadouts: { mara: {}, oren: {}, tavi: {} },
+      loadouts: { 'member-1': {}, 'member-2': {}, 'member-3': {} },
     };
     const pending = [
       { instanceId: 'reward-1', definitionId: 'copper-short-sword' },

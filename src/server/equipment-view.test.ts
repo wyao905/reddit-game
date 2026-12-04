@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterEquipmentProfile } from '../game/equipment/profile.js';
-import { createProgressionProfile } from '../game/progression/profile.js';
+import { createProgressionProfile, renameSquadMember } from '../game/progression/profile.js';
+import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
 import { createPreparationView } from './equipment-view.js';
 
 describe('createPreparationView', () => {
@@ -11,7 +12,7 @@ describe('createPreparationView', () => {
       createStarterEquipmentProfile(),
       progression
     );
-    const mara = view.members.find((member) => member.id === 'mara');
+    const mara = view.members.find((member) => member.id === 'member-1');
     const sword = view.inventory.find(
       (item) => item.instanceId === 'starter-short-sword-1'
     );
@@ -33,5 +34,16 @@ describe('createPreparationView', () => {
       themeTags: ['frontier'],
     });
     expect(sword?.equipped).toBeUndefined();
+  });
+
+  it('uses editable names in preparation and new combat snapshots', () => {
+    const equipment = createStarterEquipmentProfile();
+    const progression = renameSquadMember(createProgressionProfile(), 'member-1', 'Rowan');
+    equipment.loadouts['member-1'] = { mainHand: 'starter-short-sword-1' };
+    const view = createPreparationView(equipment, progression);
+    expect(view.progressionRevision).toBe(1);
+    expect(view.members[0]).toMatchObject({ id: 'member-1', name: 'Rowan' });
+    expect(view.inventory.find((item) => item.instanceId === 'starter-short-sword-1')?.equipped?.memberName).toBe('Rowan');
+    expect(createAutoCombatSquadSnapshot(equipment, progression)[0]).toMatchObject({ id: 'member-1', name: 'Rowan' });
   });
 });

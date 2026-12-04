@@ -1,6 +1,7 @@
 import { isFactionId, type FactionId } from '../world/areas.js';
+import { legacyMemberNames, squadMemberIds, starterMemberNames, type SquadMemberId } from '../squad/identity.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 3;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 4;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -10,6 +11,7 @@ export interface ProgressionProfile {
   schemaVersion: number;
   revision: number;
   squadLevel: number;
+  memberNames: Record<SquadMemberId, string>;
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
   resources: {
@@ -22,6 +24,7 @@ export function createProgressionProfile(): ProgressionProfile {
     schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
     revision: 0,
     squadLevel: 1,
+    memberNames: { ...starterMemberNames },
     factionChoice: { status: 'unselected' },
     bossClears: {},
     resources: { crowns: 0 },
@@ -54,6 +57,11 @@ export function assertProgressionProfile(
   ) {
     throw new Error('Squad level is invalid.');
   }
+  if (!profile.memberNames || squadMemberIds.some((id) =>
+    typeof profile.memberNames[id] !== 'string' ||
+    profile.memberNames[id].trim().length < 1 ||
+    profile.memberNames[id].length > 24
+  )) throw new Error('Squad member names are invalid.');
   if (
     !Number.isInteger(profile.resources.crowns) ||
     profile.resources.crowns < 0
@@ -84,13 +92,26 @@ export function migrateProgressionProfile(
   const migrated = v2.schemaVersion === 2
     ? {
         ...v2,
-        schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        schemaVersion: 3,
         factionChoice: { status: 'unselected' } as FactionChoice,
         bossClears: {},
       }
     : v2;
-  assertProgressionProfile(migrated);
-  return migrated;
+  const named = migrated.schemaVersion === 3
+    ? { ...migrated, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        memberNames: { ...legacyMemberNames } }
+    : migrated;
+  assertProgressionProfile(named);
+  return named;
+}
+
+export function renameSquadMember(current: ProgressionProfile, memberId: string, name: string): ProgressionProfile {
+  assertProgressionProfile(current);
+  if (!squadMemberIds.some((id) => id === memberId)) throw new Error('Unknown squad member.');
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 24) throw new Error('Name must be 1 to 24 characters.');
+  return { ...current, revision: current.revision + 1,
+    memberNames: { ...current.memberNames, [memberId]: trimmed } };
 }
 
 export function chooseFaction(

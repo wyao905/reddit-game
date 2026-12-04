@@ -84,6 +84,7 @@ export interface EquipmentPreviewStats {
 
 export interface PreparationView {
   revision: number;
+  progressionRevision: number;
   crowns: number;
   squadLevel: number;
   members: PreparationMemberView[];

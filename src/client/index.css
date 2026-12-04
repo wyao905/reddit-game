@@ -194,6 +194,10 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .preparation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .loadout-card, .inventory-panel { padding: 16px; border: 1px solid #3a4947; border-radius: 14px; background: rgba(23, 31, 31, 0.88); }
 .loadout-card h2, .inventory-panel h2 { color: #f5d49a; }
+.member-name-control, .member-name-control form { display: flex; align-items: center; gap: 8px; }
+.member-name-control h2 { margin: 0; }
+.member-name-control input { min-width: 0; width: 8rem; padding: 6px; }
+.member-name-control button { padding: 5px 8px; }
 .loadout-stats { grid-template-columns: repeat(2, 1fr); }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }

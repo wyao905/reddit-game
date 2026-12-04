@@ -15,7 +15,7 @@ describe('development catalog inventory', () => {
 
   it('adds one visible test instance of every catalog definition', () => {
     const original = createStarterEquipmentProfile();
-    original.loadouts.mara = { mainHand: 'starter-short-sword-1' };
+    original.loadouts['member-1'] = { mainHand: 'starter-short-sword-1' };
 
     const seeded = seedDevCatalogInventory(original);
     const testItems = seeded.inventory.filter((item) =>

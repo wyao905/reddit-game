@@ -93,6 +93,12 @@ function App() {
     void run(async () => setPreparation(await request<PreparationView>('/api/equipment/loadout', 'PUT', body)));
   }
 
+  function renameMember(memberId: string, name: string, revision: number): void {
+    void run(async () => setPreparation(await request<PreparationView>('/api/squad/member/name', 'PUT', {
+      memberId, name, revision,
+    })));
+  }
+
   function updateExpedition(path: string, body: object): void {
     void run(async () => setExpedition(await request<ExpeditionView>(path, 'POST', body)));
   }
@@ -129,6 +135,7 @@ function App() {
     const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
       loading={loading} error={error} onSave={updateEquipment}
+      onRename={renameMember}
       onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id) : undefined}
       onBack={() => setScreen(squadOrigin)} />;
   }

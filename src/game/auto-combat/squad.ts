@@ -3,8 +3,10 @@ import { equipSquad } from '../equipment/loadout.js';
 import { createDefinitionLoadoutSnapshot, type EquipmentProfile } from '../equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { AutoCombatSquadMember } from '../../shared/auto-combat.js';
+import type { ProgressionProfile } from '../progression/profile.js';
+import type { SquadMemberId } from '../squad/identity.js';
 
-export function createAutoCombatSquadSnapshot(profile: EquipmentProfile): AutoCombatSquadMember[] {
+export function createAutoCombatSquadSnapshot(profile: EquipmentProfile, progression?: ProgressionProfile): AutoCombatSquadMember[] {
   const loadouts = createDefinitionLoadoutSnapshot(profile);
   return equipSquad(prototypeSquad, loadouts, prototypeEquipmentRegistry).map((member) => {
     const mainId = loadouts[member.id]?.mainHand;
@@ -15,7 +17,7 @@ export function createAutoCombatSquadSnapshot(profile: EquipmentProfile): AutoCo
       : undefined;
     return {
       id: member.id,
-      name: member.name,
+      name: progression?.memberNames[member.id as SquadMemberId] ?? member.name,
       maxHealth: member.maxHealth,
       attack: member.attack,
       defense: member.defense,

@@ -13,9 +13,9 @@ describe('equipment loadouts', () => {
       prototypeLoadouts,
       prototypeEquipmentRegistry
     );
-    const mara = squad.find((member) => member.id === 'mara');
-    const tavi = squad.find((member) => member.id === 'tavi');
-    const oren = squad.find((member) => member.id === 'oren');
+    const mara = squad.find((member) => member.id === 'member-1');
+    const tavi = squad.find((member) => member.id === 'member-3');
+    const oren = squad.find((member) => member.id === 'member-2');
 
     expect(mara).toMatchObject({
       attack: 11,
@@ -38,7 +38,7 @@ describe('equipment loadouts', () => {
     if (!mara) throw new Error('Missing Mara fixture.');
 
     expect(
-      equipCombatant(mara, prototypeLoadouts.mara ?? {}, prototypeEquipmentRegistry)
+      equipCombatant(mara, prototypeLoadouts['member-1'] ?? {}, prototypeEquipmentRegistry)
     ).toBeDefined();
   });
 
