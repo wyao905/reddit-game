@@ -1,4 +1,4 @@
-import type { PracticeBuffId, PracticeBuffRanks, PracticeUnit } from '../../shared/practice.js';
+import type { AutoCombatBuffId, AutoCombatBuffRanks, AutoCombatUnit } from '../../shared/auto-combat.js';
 
 export interface AllyHitContext {
   at: number;
@@ -12,15 +12,15 @@ export interface SquadActionContext {
   healWeakestAlly: (amount: number, label: string) => void;
 }
 
-export interface PracticeBuffModel {
-  id: PracticeBuffId;
-  applyStats?: (unit: PracticeUnit, rank: number) => void;
+export interface AutoCombatBuffModel {
+  id: AutoCombatBuffId;
+  applyStats?: (unit: AutoCombatUnit, rank: number) => void;
   onSelected?: (health: Record<string, number>, rank: number) => void;
   onAllyHit?: (context: AllyHitContext, rank: number) => void;
   onSquadAction?: (context: SquadActionContext, rank: number) => void;
 }
 
-const models: Record<PracticeBuffId, PracticeBuffModel> = {
+const models: Record<AutoCombatBuffId, AutoCombatBuffModel> = {
   thorns: {
     id: 'thorns',
     onAllyHit: (context, rank) => context.damageAttacker(rank * 2, 'Thorn Guard'),
@@ -56,15 +56,15 @@ const models: Record<PracticeBuffId, PracticeBuffModel> = {
   },
 };
 
-export function activePracticeBuffs(ranks: PracticeBuffRanks): Array<{ model: PracticeBuffModel; rank: number }> {
+export function activeAutoCombatBuffs(ranks: AutoCombatBuffRanks): Array<{ model: AutoCombatBuffModel; rank: number }> {
   return Object.entries(ranks).flatMap(([id, rank]) => {
-    const model = models[id as PracticeBuffId];
+    const model = models[id as AutoCombatBuffId];
     return model && rank && rank > 0 ? [{ model, rank }] : [];
   });
 }
 
-export function applyPracticeBuffOnSelect(
-  id: PracticeBuffId,
+export function applyAutoCombatBuffOnSelect(
+  id: AutoCombatBuffId,
   health: Record<string, number>,
   newRank: number
 ): void {

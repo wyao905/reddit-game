@@ -1,12 +1,12 @@
-import type { PracticeBuffId } from './practice.js';
+import type { AutoCombatBuffId } from './auto-combat.js';
 
-export interface PracticeBuffDefinition {
-  id: PracticeBuffId;
+export interface AutoCombatBuffDefinition {
+  id: AutoCombatBuffId;
   name: string;
   description: (rank: number) => string;
 }
 
-export const practiceBuffs: Record<PracticeBuffId, PracticeBuffDefinition> = {
+export const combatBuffs: Record<AutoCombatBuffId, AutoCombatBuffDefinition> = {
   thorns: {
     id: 'thorns', name: 'Thorn Guard',
     description: (rank) => `When an ally is hit, deal ${rank * 2} damage to the attacker.`,

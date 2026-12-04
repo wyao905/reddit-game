@@ -26,10 +26,10 @@ describe('main menu and area list', () => {
   it('keeps Discoveries out of the menu until the Archive building is implemented', () => {
     const html = renderToStaticMarkup(
       <MainMenu world={world} loading={false}
-        onSquad={() => {}} onAreas={() => {}} onPractice={() => {}} onSwitchFaction={() => {}} />
+        onSquad={() => {}} onAreas={() => {}} onSwitchFaction={() => {}} />
     );
     expect(html).not.toContain('Discoveries');
-    expect(html).toContain('Practice auto combat');
+    expect(html).toContain('Start expedition');
   });
 
   it('shows known area details and one unrevealed mystery card', () => {

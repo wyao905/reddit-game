@@ -7,7 +7,7 @@ export const prototypeAreaLevels: AreaLevelRange = {
 
 export const prototypePlanConfig: ExpeditionPlanConfig = {
   normalCombatCount: 4,
-  normalEventPools: ['risk', 'rest'],
+  normalEventPools: ['frontier', 'frontier'],
   rareEventChance: 0.2,
   rareEventPool: 'rare',
 };
