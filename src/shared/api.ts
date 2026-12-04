@@ -1,4 +1,3 @@
-export type CombatResult = 'victory' | 'defeat' | 'stalemate';
 export type CombatSide = 'squad' | 'enemy';
 
 export interface CombatantView {
@@ -13,30 +12,6 @@ export interface CombatantView {
   speed: number;
   criticalChance: number;
   criticalDamage: number;
-}
-
-export interface CombatActionView {
-  actorId: string;
-  targetId: string;
-  message: string;
-  critical: boolean;
-  blocked: boolean;
-  effect: 'damage' | 'heal' | 'status';
-  amount?: number;
-  targetHealthAfter: number;
-}
-
-export interface CombatRoundView {
-  number: number;
-  actions: CombatActionView[];
-  health: Record<string, number>;
-}
-
-export interface EncounterPreviewResponse {
-  name: string;
-  result: CombatResult;
-  combatants: CombatantView[];
-  rounds: CombatRoundView[];
 }
 
 export interface ApiErrorResponse {
@@ -147,58 +122,22 @@ export interface EquipmentLoadoutRequest {
   members: EquipmentMemberLoadoutRequest[];
 }
 
-export interface TurnCombatantView extends CombatantView {
-  health: number;
-}
-
 export interface ExpeditionEventOptionView {
   action: ExpeditionAction;
   label: string;
   description: string;
 }
 
-export interface BasicAttackRequest {
-  kind: 'basic-attack';
-  actorId: string;
-  targetId: string;
-  version: number;
-}
-
-export interface SkillRequest {
-  kind: 'skill';
-  actorId: string;
-  skillId: string;
-  targetId: string;
-  version: number;
-}
-
-export type CombatActionRequest = BasicAttackRequest | SkillRequest;
-
-export interface CombatSkillView extends EquipmentSkillView {
-  iconKey: 'dagger' | 'slash' | 'heal' | 'shield' | 'spark';
-  cooldownRemaining: number;
-  targeting: {
-    side: 'enemy' | 'ally' | 'self';
-    selection: 'single' | 'all';
-    canTargetSelf: boolean;
-    livingOnly: boolean;
-  };
-}
-
-export interface TurnCombatView {
-  name: string;
-  round: number;
-  version: number;
-  currentActorId: string;
-  combatants: TurnCombatantView[];
-  skills: CombatSkillView[];
-  recentActions: CombatActionView[];
-}
-
 export type ExpeditionStageView =
   | {
-      kind: 'combat';
-      combat: TurnCombatView;
+      kind: 'auto-combat';
+      fight: import('./auto-combat.js').AutoCombatFight;
+      buffs: import('./auto-combat.js').AutoCombatBuffRanks;
+    }
+  | {
+      kind: 'choose';
+      offers: import('./auto-combat.js').AutoCombatBuffId[];
+      buffs: import('./auto-combat.js').AutoCombatBuffRanks;
     }
   | {
       kind: 'event';
@@ -235,12 +174,11 @@ export interface ExpeditionView {
   encounterCount: number;
   squad: ExpeditionMemberView[];
   stage: ExpeditionStageView;
-  playback: CombatActionView[];
 }
 
 export interface ExpeditionActionRequest {
   position: number;
-  action: ExpeditionAction | CombatActionRequest;
+  action: ExpeditionAction;
 }
 
 export interface ExpeditionAdvanceRequest {

@@ -2,21 +2,20 @@ import type { CombatantDefinition } from '../combat/types.js';
 import { createSeededRandom, type RandomSource } from '../random.js';
 import { prototypeSkillRegistry } from '../skills/registry.js';
 import type { SkillModel } from '../skills/skill-model.js';
-import { getPracticeFight } from './content.js';
-import { activePracticeBuffs } from './buff-models.js';
+import { activeAutoCombatBuffs } from './buff-models.js';
 import type {
-  PracticeAction,
-  PracticeBuffRanks,
-  PracticeFight,
-  PracticeSquadMember,
-  PracticeUnit,
-} from '../../shared/practice.js';
+  AutoCombatAction,
+  AutoCombatBuffRanks,
+  AutoCombatFight,
+  AutoCombatSquadMember,
+  AutoCombatUnit,
+} from '../../shared/auto-combat.js';
 
-export const PRACTICE_FIGHT_LIMIT_MS = 180_000;
+export const AUTO_COMBAT_FIGHT_LIMIT_MS = 180_000;
 const TAUNT_DURATION_MS = 3_000;
 const ACTION_INTERVAL_AT_SPEED_TEN_MS = 1_500;
 
-interface Fighter extends PracticeUnit {
+interface Fighter extends AutoCombatUnit {
   nextAt: number;
   tauntUntil: number;
   tauntOrder: number;
@@ -25,20 +24,20 @@ interface Fighter extends PracticeUnit {
   basicAttackType: 'physical' | 'magic';
 }
 
-export function resolvePracticeFight(
+export function resolveAutoCombatFight(
   number: number,
-  squadSnapshot: PracticeSquadMember[],
-  buffs: PracticeBuffRanks,
+  definition: { name: string; enemies: CombatantDefinition[] },
+  squadSnapshot: AutoCombatSquadMember[],
+  buffs: AutoCombatBuffRanks,
   startingHealth: Record<string, number> | undefined,
   seed: number
-): PracticeFight {
-  const definition = getPracticeFight(number);
+): AutoCombatFight {
   const random = createSeededRandom(seed);
-  const activeBuffs = activePracticeBuffs(buffs);
+  const activeBuffs = activeAutoCombatBuffs(buffs);
   const squad = squadSnapshot.map((entry) => createSquadFighter(entry, buffs, startingHealth));
   const enemies = definition.enemies.map(createEnemyFighter);
   const initialUnits = [...squad, ...enemies].map(toUnit);
-  const actions: PracticeAction[] = [];
+  const actions: AutoCombatAction[] = [];
   let squadActions = 0;
   let tauntOrder = 0;
   let duration = 0;
@@ -47,8 +46,8 @@ export function resolvePracticeFight(
     const next = [...living(squad), ...living(enemies)].sort((a, b) =>
       a.nextAt - b.nextAt || (a.side === 'squad' ? -1 : 1) - (b.side === 'squad' ? -1 : 1)
     )[0]!;
-    if (next.nextAt > PRACTICE_FIGHT_LIMIT_MS) {
-      duration = PRACTICE_FIGHT_LIMIT_MS;
+    if (next.nextAt > AUTO_COMBAT_FIGHT_LIMIT_MS) {
+      duration = AUTO_COMBAT_FIGHT_LIMIT_MS;
       break;
     }
     duration = next.nextAt;
@@ -65,7 +64,7 @@ export function resolvePracticeFight(
       }
     } else {
       useMain(next, enemies, squad, duration, random, actions);
-      if (living(enemies).length > 0 && next.secondarySkill) {
+      if (next.secondarySkill && (living(enemies).length > 0 || next.secondarySkill.effect.kind !== 'damage')) {
         useSkill(next, next.secondarySkill, enemies, squad, duration, random, actions, ++tauntOrder);
       }
       squadActions += 1;
@@ -97,16 +96,16 @@ export function resolvePracticeFight(
 }
 
 function createSquadFighter(
-  snapshot: PracticeSquadMember,
-  buffs: PracticeBuffRanks,
+  snapshot: AutoCombatSquadMember,
+  buffs: AutoCombatBuffRanks,
   startingHealth: Record<string, number> | undefined
 ): Fighter {
-  const base: PracticeUnit = {
+  const base: AutoCombatUnit = {
     ...snapshot,
     side: 'squad',
     health: snapshot.maxHealth,
   };
-  for (const { model, rank } of activePracticeBuffs(buffs)) model.applyStats?.(base, rank);
+  for (const { model, rank } of activeAutoCombatBuffs(buffs)) model.applyStats?.(base, rank);
   base.health = Math.min(base.maxHealth, startingHealth?.[base.id] ?? base.maxHealth);
   return {
     ...base,
@@ -118,7 +117,7 @@ function createSquadFighter(
 }
 
 function createEnemyFighter(source: CombatantDefinition): Fighter {
-  const unit: PracticeUnit = {
+  const unit: AutoCombatUnit = {
     id: source.id, name: source.name, side: 'enemy',
     health: source.maxHealth, maxHealth: source.maxHealth,
     attack: source.attack, defense: source.defense, magic: source.magic,
@@ -134,7 +133,7 @@ function createEnemyFighter(source: CombatantDefinition): Fighter {
 
 function useMain(
   actor: Fighter, enemies: Fighter[], squad: Fighter[], at: number,
-  random: RandomSource, actions: PracticeAction[]
+  random: RandomSource, actions: AutoCombatAction[]
 ): void {
   if (actor.mainSkill) {
     useSkill(actor, actor.mainSkill, enemies, squad, at, random, actions, 0);
@@ -145,7 +144,7 @@ function useMain(
 
 function useSkill(
   actor: Fighter, skill: SkillModel, enemies: Fighter[], squad: Fighter[], at: number,
-  random: RandomSource, actions: PracticeAction[], order: number
+  random: RandomSource, actions: AutoCombatAction[], order: number
 ): void {
   if (skill.effect.kind === 'damage') {
     useDamage(actor, randomLiving(enemies, random), skill.name, skill.effect.multiplier,
@@ -164,7 +163,7 @@ function useSkill(
 function useDamage(
   actor: Fighter, target: Fighter, label: string, multiplier: number,
   damageType: 'physical' | 'magic', at: number, random: RandomSource,
-  actions: PracticeAction[]
+  actions: AutoCombatAction[]
 ): void {
   const power = damageType === 'physical' ? actor.attack : actor.magic;
   const mitigation = damageType === 'physical' ? target.defense : target.resistance;
@@ -178,7 +177,7 @@ function useDamage(
 
 function recordDamage(
   actorId: string, target: Fighter, amount: number, label: string, at: number,
-  actions: PracticeAction[], critical = false, blocked = false
+  actions: AutoCombatAction[], critical = false, blocked = false
 ): void {
   target.health = Math.max(0, target.health - amount);
   actions.push({ at: Math.round(at), actorId, targetId: target.id, label,
@@ -187,7 +186,7 @@ function recordDamage(
 
 function recordHeal(
   actorId: string, target: Fighter, amount: number, label: string, at: number,
-  actions: PracticeAction[]
+  actions: AutoCombatAction[]
 ): void {
   const restored = Math.min(amount, target.maxHealth - target.health);
   target.health += restored;
@@ -195,7 +194,7 @@ function recordHeal(
     effect: 'heal', amount: restored, targetHealthAfter: target.health });
 }
 
-function toUnit(fighter: Fighter): PracticeUnit {
+function toUnit(fighter: Fighter): AutoCombatUnit {
   const { id, name, side, health, maxHealth, attack, defense, magic,
     resistance, speed, criticalChance, criticalDamage, blockChance } = fighter;
   return { id, name, side, health, maxHealth, attack, defense, magic,

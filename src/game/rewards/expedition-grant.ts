@@ -1,19 +1,19 @@
 import {
   getExpeditionRewardBundle,
-  type ExpeditionSession,
+  type AutoExpeditionSession,
 } from '../expedition/session.js';
 import type { ProgressionProfile } from '../progression/profile.js';
 import { applyRewardGrants } from './grant.js';
 import type { PendingEquipmentReward } from './pending-equipment.js';
 
 export interface ExpeditionRewardResult {
-  expedition: ExpeditionSession;
+  expedition: AutoExpeditionSession;
   progression: ProgressionProfile;
   granted: boolean;
 }
 
 export function grantExpeditionRewards(
-  expedition: ExpeditionSession,
+  expedition: AutoExpeditionSession,
   progression: ProgressionProfile,
   equipmentRewards: readonly PendingEquipmentReward[] = []
 ): ExpeditionRewardResult {
@@ -40,8 +40,8 @@ export function grantExpeditionRewards(
 }
 
 export function markEquipmentRewardsResolved(
-  expedition: ExpeditionSession
-): ExpeditionSession {
+  expedition: AutoExpeditionSession
+): AutoExpeditionSession {
   if (expedition.phase !== 'complete') {
     throw new Error('Equipment rewards cannot be resolved before completion.');
   }

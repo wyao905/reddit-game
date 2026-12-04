@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
-import maraUrl from './assets/practice/mara.png';
-import orenUrl from './assets/practice/oren.png';
-import taviUrl from './assets/practice/tavi.png';
-import wolfUrl from './assets/practice/wolf.png';
-import golemUrl from './assets/practice/golem.png';
-import type { PracticeAction, PracticeFight, PracticeUnit } from '../shared/practice.js';
+import maraUrl from './assets/auto-combat/mara.png';
+import orenUrl from './assets/auto-combat/oren.png';
+import taviUrl from './assets/auto-combat/tavi.png';
+import wolfUrl from './assets/auto-combat/wolf.png';
+import golemUrl from './assets/auto-combat/golem.png';
+import type { AutoCombatAction, AutoCombatFight, AutoCombatUnit } from '../shared/auto-combat.js';
 
 export interface BattlefieldControl {
   skip: () => void;
@@ -14,25 +14,25 @@ export interface BattlefieldControl {
 interface UnitDisplay {
   sprite: Phaser.GameObjects.Sprite;
   bar: Phaser.GameObjects.Graphics;
-  unit: PracticeUnit;
+  unit: AutoCombatUnit;
 }
 
-export async function mountPracticeBattlefield(
+export async function mountAutoCombatBattlefield(
   parent: HTMLElement,
-  fight: PracticeFight,
-  onAction: (action: PracticeAction) => void,
+  fight: AutoCombatFight,
+  onAction: (action: AutoCombatAction) => void,
   onDone: () => void
 ): Promise<BattlefieldControl> {
   const PhaserRuntime = (await import('phaser')).default;
 
-  class PracticeScene extends PhaserRuntime.Scene {
+  class AutoCombatScene extends PhaserRuntime.Scene {
     private displays = new Map<string, UnitDisplay>();
     private nextAction = 0;
     private lastTime = 0;
     private finished = false;
     private timer?: Phaser.Time.TimerEvent;
 
-    constructor() { super('practice-battlefield'); }
+    constructor() { super('auto-combat-battlefield'); }
 
     preload(): void {
       for (const [key, url] of Object.entries({ mara: maraUrl, oren: orenUrl, tavi: taviUrl, wolf: wolfUrl, golem: golemUrl })) {
@@ -60,8 +60,8 @@ export async function mountPracticeBattlefield(
       this.schedule();
     }
 
-    private addUnit(unit: PracticeUnit, x: number, y: number): void {
-      const key = unit.side === 'squad' ? unit.id : unit.id.startsWith('wolf') ? 'wolf' : 'golem';
+    private addUnit(unit: AutoCombatUnit, x: number, y: number): void {
+      const key = unit.side === 'squad' ? unit.id : /wolf/i.test(unit.name) ? 'wolf' : 'golem';
       const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(3);
       if (unit.side === 'enemy') sprite.setFlipX(true);
       sprite.play(`idle-${key}`);
@@ -97,7 +97,7 @@ export async function mountPracticeBattlefield(
       });
     }
 
-    private show(action: PracticeAction, animate: boolean): void {
+    private show(action: AutoCombatAction, animate: boolean): void {
       const target = this.displays.get(action.targetId);
       const actor = this.displays.get(action.actorId);
       if (target) {
@@ -147,10 +147,18 @@ export async function mountPracticeBattlefield(
     pixelArt: true,
     roundPixels: true,
     scale: { mode: PhaserRuntime.Scale.FIT, autoCenter: PhaserRuntime.Scale.CENTER_BOTH },
-    scene: PracticeScene,
+    scene: AutoCombatScene,
   });
+  let destroyed = false;
+  let skipAttempts = 0;
+  const skipWhenReady = () => {
+    if (destroyed || skipAttempts++ > 125) return;
+    const scene = game.scene.scenes.find((candidate) => candidate.sys.settings.key === 'auto-combat-battlefield') as AutoCombatScene | undefined;
+    if (scene?.sys.isActive()) scene.skip();
+    else window.setTimeout(skipWhenReady, 16);
+  };
   return {
-    skip: () => (game.scene.getScene('practice-battlefield') as PracticeScene).skip(),
-    destroy: () => game.destroy(true),
+    skip: skipWhenReady,
+    destroy: () => { destroyed = true; game.destroy(true); },
   };
 }

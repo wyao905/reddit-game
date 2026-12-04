@@ -2,9 +2,9 @@ import { prototypeSquad } from '../combat/fixtures.js';
 import { equipSquad } from '../equipment/loadout.js';
 import { createDefinitionLoadoutSnapshot, type EquipmentProfile } from '../equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
-import type { PracticeSquadMember } from '../../shared/practice.js';
+import type { AutoCombatSquadMember } from '../../shared/auto-combat.js';
 
-export function createPracticeSquadSnapshot(profile: EquipmentProfile): PracticeSquadMember[] {
+export function createAutoCombatSquadSnapshot(profile: EquipmentProfile): AutoCombatSquadMember[] {
   const loadouts = createDefinitionLoadoutSnapshot(profile);
   return equipSquad(prototypeSquad, loadouts, prototypeEquipmentRegistry).map((member) => {
     const mainId = loadouts[member.id]?.mainHand;

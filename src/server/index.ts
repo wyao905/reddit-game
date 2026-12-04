@@ -10,12 +10,13 @@ import {
 } from '@devvit/web/server';
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  advanceExpedition,
+  advanceAutoExpedition,
   acknowledgeExpeditionResults,
-  createPrototypeExpeditionSession,
-  migrateExpeditionSession,
-  resolveExpeditionEncounter,
-  type ExpeditionSession,
+  chooseExpeditionBuff,
+  createAutoExpeditionSession,
+  migrateAutoExpeditionSession,
+  resolveExpeditionEvent,
+  type AutoExpeditionSession,
 } from '../game/expedition/session.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { prototypeEquipmentDropArea } from '../game/expedition/prototype-content.js';
@@ -44,9 +45,8 @@ import {
 import { rollEquipmentDrops } from '../game/rewards/equipment-drop.js';
 import { resolvePendingEquipmentRewards } from '../game/rewards/pending-equipment.js';
 import { createSeededRandom, deriveSeed } from '../game/random.js';
-import { choosePracticeBuff, createPracticeRun } from '../game/practice/run.js';
-import { createPracticeSquadSnapshot } from '../game/practice/squad.js';
-import { PRACTICE_BUFF_IDS, type PracticeRun } from '../shared/practice.js';
+import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
+import { AUTO_COMBAT_BUFF_IDS } from '../shared/auto-combat.js';
 import { factions, getArea, isFactionId, type FactionId } from '../game/world/areas.js';
 import { createFactionProgress, listFactionAreas, type FactionProgress } from '../game/world/access.js';
 import type {
@@ -57,7 +57,6 @@ import type {
   ExpeditionAdvanceRequest,
   WorldView,
 } from '../shared/api.js';
-import { createPrototypeEncounterPreview } from './encounter-preview.js';
 import { createPreparationView } from './equipment-view.js';
 import { createExpeditionView } from './expedition-view.js';
 import {
@@ -94,7 +93,7 @@ app.post('/api/faction/choose', async (request, response) => {
       if (!storedProfile) throw new Error('Progression profile is missing.');
       const profile = parseProgressionProfile(storedProfile, equipment);
       const active = storedExpedition
-        ? migrateExpeditionSession(JSON.parse(storedExpedition))
+        ? migrateAutoExpeditionSession(JSON.parse(storedExpedition))
         : undefined;
       if (active && (active.phase !== 'complete' || !active.resultsAcknowledged || active.pendingEquipmentRewards.length > 0)) {
         throw new Error('Finish the expedition and resolve rewards first.');
@@ -105,89 +104,6 @@ app.post('/api/faction/choose', async (request, response) => {
       const result = await transaction.exec();
       if (result.length === 0) throw new Error('Faction changed. Refresh and try again.');
       response.json(await createWorldView(updated));
-    } catch (error) {
-      try { await transaction.unwatch(); } catch { /* Already closed. */ }
-      throw error;
-    }
-  } catch (error) {
-    handleExpeditionError(response, error);
-  }
-});
-
-app.post('/api/encounters/preview', (_request, response) => {
-  try {
-    response.json(createPrototypeEncounterPreview(randomInt(0, 2 ** 31)));
-  } catch (error) {
-    console.error('Failed to create encounter preview:', error);
-    response.status(500).json({
-      message: 'Unable to start the encounter.',
-    } satisfies ApiErrorResponse);
-  }
-});
-
-const PRACTICE_SESSION_MS = 60 * 60 * 1000;
-
-app.get('/api/practice/current', async (_request, response) => {
-  try {
-    const stored = await redis.get(practiceKey());
-    if (!stored) {
-      response.status(404).json({ message: 'No practice run found.' } satisfies ApiErrorResponse);
-      return;
-    }
-    const run = JSON.parse(stored) as PracticeRun;
-    if (run.schemaVersion !== 2) {
-      response.status(404).json({ message: 'Start a new practice run.' } satisfies ApiErrorResponse);
-      return;
-    }
-    response.json(run);
-  } catch (error) {
-    handleExpeditionError(response, error);
-  }
-});
-
-app.post('/api/practice/start', async (_request, response) => {
-  try {
-    const equipment = await loadOrCreateEquipmentProfile();
-    const run = createPracticeRun(
-      createPracticeSquadSnapshot(equipment), randomInt(0, 2 ** 31), randomUUID()
-    );
-    await redis.set(practiceKey(), JSON.stringify(run), {
-      expiration: new Date(Date.now() + PRACTICE_SESSION_MS),
-    });
-    response.json(run);
-  } catch (error) {
-    handleExpeditionError(response, error);
-  }
-});
-
-app.post('/api/practice/choose', async (request, response) => {
-  try {
-    const buffId: unknown = request.body?.buffId;
-    const runId: unknown = request.body?.runId;
-    const version: unknown = request.body?.version;
-    if (typeof buffId !== 'string' || !PRACTICE_BUFF_IDS.includes(buffId as typeof PRACTICE_BUFF_IDS[number])) {
-      throw new Error('Choose a valid upgrade.');
-    }
-    if (typeof runId !== 'string' || !Number.isInteger(version)) {
-      throw new Error('The practice run request is invalid.');
-    }
-    const key = practiceKey();
-    const transaction = await redis.watch(key);
-    try {
-      const stored = await redis.get(key);
-      if (!stored) throw new Error('Practice run expired. Start again.');
-      const current = JSON.parse(stored) as PracticeRun;
-      if (current.schemaVersion !== 2) throw new Error('Practice run expired. Start again.');
-      if (current.id !== runId) throw new Error('The practice run has changed. Refresh and try again.');
-      const next = choosePracticeBuff(current, buffId as typeof PRACTICE_BUFF_IDS[number], version as number,
-        randomInt(0, 2 ** 31));
-      await transaction.multi();
-      await transaction.set(key, JSON.stringify(next), {
-        expiration: new Date(Date.now() + PRACTICE_SESSION_MS),
-      });
-      const result = await transaction.exec();
-      if (result.length === 0) throw new Error('The practice run changed. Refresh and try again.');
-      response.json(next);
     } catch (error) {
       try { await transaction.unwatch(); } catch { /* Already closed. */ }
       throw error;
@@ -239,14 +155,15 @@ app.post('/api/expeditions/start', async (request, response) => {
       if (!access?.available) throw new Error('This area is not accessible yet.');
       if (!('planConfig' in area)) throw new Error('This area is not ready for expeditions yet.');
       const existing = storedExpedition
-        ? migrateExpeditionSession(JSON.parse(storedExpedition))
+        ? migrateAutoExpeditionSession(JSON.parse(storedExpedition))
         : undefined;
       if (existing && existing.phase !== 'complete') throw new Error('Finish the active expedition first.');
       if (existing && !existing.resultsAcknowledged) throw new Error('Close expedition results first.');
       if (existing && existing.pendingEquipmentRewards.length > 0) throw new Error('Resolve pending equipment rewards first.');
-      const session = createPrototypeExpeditionSession(
+      const session = createAutoExpeditionSession(
         randomInt(0, 2 ** 31),
         prototypeEventRegistry,
+        createAutoCombatSquadSnapshot(profile),
         createDefinitionLoadoutSnapshot(profile),
         area
       );
@@ -303,15 +220,13 @@ app.put('/api/equipment/loadout', async (request, response) => {
 app.post('/api/expeditions/action', async (request, response) => {
   try {
     const body = request.body as Partial<ExpeditionActionRequest>;
-    if (body.action === undefined) {
-      throw new Error('An expedition action is required.');
-    }
+    if (typeof body.action !== 'string') throw new Error('Choose an event option.');
     const updated = await updateExpedition(
       body.position,
       (session) =>
-        resolveExpeditionEncounter(
+        resolveExpeditionEvent(
           session,
-          body.action!,
+          body.action as string,
           prototypeEventRegistry
         )
     );
@@ -319,6 +234,19 @@ app.post('/api/expeditions/action', async (request, response) => {
   } catch (error) {
     handleExpeditionError(response, error);
   }
+});
+
+app.post('/api/expeditions/choose', async (request, response) => {
+  try {
+    const position: unknown = request.body?.position;
+    const buffId: unknown = request.body?.buffId;
+    if (typeof buffId !== 'string' || !AUTO_COMBAT_BUFF_IDS.includes(buffId as typeof AUTO_COMBAT_BUFF_IDS[number])) {
+      throw new Error('Choose a valid upgrade.');
+    }
+    const updated = await updateExpedition(position as number,
+      (session) => chooseExpeditionBuff(session, buffId as typeof AUTO_COMBAT_BUFF_IDS[number], prototypeEventRegistry));
+    response.json(createExpeditionView(updated));
+  } catch (error) { handleExpeditionError(response, error); }
 });
 
 app.post('/api/expeditions/advance', async (request, response) => {
@@ -366,7 +294,8 @@ app.post('/api/expeditions/results/close', async (_request, response) => {
     try {
       const stored = await redis.get(key);
       if (!stored) throw new Error('Expedition results are missing.');
-      const current = migrateExpeditionSession(JSON.parse(stored));
+      const current = migrateAutoExpeditionSession(JSON.parse(stored));
+      if (!current) throw new Error('Expedition results are missing.');
       const closed = acknowledgeExpeditionResults(current);
       if (current.resultsAcknowledged) {
         await transaction.unwatch();
@@ -390,7 +319,7 @@ app.post('/api/expeditions/results/close', async (_request, response) => {
 app.post('/internal/menu/post-create', async (_request, response) => {
   try {
     const post = await reddit.submitCustomPost({
-      title: 'Veiled Frontier — Expedition Prototype',
+      title: 'Veiled Frontier — Expedition',
       entry: 'default',
     });
 
@@ -405,9 +334,9 @@ app.post('/internal/menu/post-create', async (_request, response) => {
   }
 });
 
-async function loadExpedition(): Promise<ExpeditionSession | undefined> {
+async function loadExpedition(): Promise<AutoExpeditionSession | undefined> {
   const stored = await redis.get(expeditionKey());
-  return stored ? migrateExpeditionSession(JSON.parse(stored)) : undefined;
+  return stored ? migrateAutoExpeditionSession(JSON.parse(stored)) : undefined;
 }
 
 async function canSwitchFaction(): Promise<boolean> {
@@ -496,11 +425,11 @@ async function updateEquipmentProfile(
       throw new Error('Equipment changed. Refresh and try again.');
     }
     if (storedExpedition) {
-      const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
-      if (expedition.phase !== 'complete') {
+      const expedition = migrateAutoExpeditionSession(JSON.parse(storedExpedition));
+      if (expedition && expedition.phase !== 'complete') {
         throw new Error('Equipment cannot change during an expedition.');
       }
-      if (expedition.pendingEquipmentRewards.length > 0) {
+      if (expedition && expedition.pendingEquipmentRewards.length > 0) {
         throw new Error('Resolve pending equipment rewards first.');
       }
     }
@@ -571,7 +500,7 @@ function parseProgressionProfile(
 
 async function advanceExpeditionAndGrantRewards(
   position: number | undefined
-): Promise<ExpeditionSession> {
+): Promise<AutoExpeditionSession> {
   const equipment = await loadOrCreateEquipmentProfile();
   await loadOrCreateProgressionProfile(equipment);
   const activeKey = expeditionKey();
@@ -585,14 +514,15 @@ async function advanceExpeditionAndGrantRewards(
     ]);
     if (!storedExpedition) throw new Error('Start an expedition first.');
     if (!storedProgression) throw new Error('Progression profile is missing.');
-    const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
+    const expedition = migrateAutoExpeditionSession(JSON.parse(storedExpedition));
+    if (!expedition) throw new Error('The old expedition has ended. Start a new one.');
     if (position !== expedition.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
       );
     }
 
-    const advanced = advanceExpedition(expedition, prototypeEventRegistry);
+    const advanced = advanceAutoExpedition(expedition);
     const currentProgression = parseProgressionProfile(
       storedProgression,
       equipment
@@ -634,7 +564,7 @@ async function advanceExpeditionAndGrantRewards(
 }
 
 function createPendingEquipmentRewards(
-  expedition: ExpeditionSession
+  expedition: AutoExpeditionSession
 ) {
   if (expedition.rewardsGranted) return [];
   return rollEquipmentDrops(
@@ -652,7 +582,7 @@ function createPendingEquipmentRewards(
 
 async function resolvePendingRewards(
   resolution: EquipmentRewardResolutionRequest
-): Promise<{ equipment: EquipmentProfile; expedition: ExpeditionSession }> {
+): Promise<{ equipment: EquipmentProfile; expedition: AutoExpeditionSession }> {
   await loadOrCreateEquipmentProfile();
   const equipmentKey = equipmentProfileKey();
   const activeKey = expeditionKey();
@@ -666,7 +596,8 @@ async function resolvePendingRewards(
     if (!storedExpedition) throw new Error('Expedition results are missing.');
 
     const equipment = parseEquipmentProfile(storedEquipment);
-    const expedition = migrateExpeditionSession(JSON.parse(storedExpedition));
+    const expedition = migrateAutoExpeditionSession(JSON.parse(storedExpedition));
+    if (!expedition) throw new Error('Expedition results are missing.');
     if (equipment.revision !== resolution.equipmentRevision) {
       throw new Error('Equipment changed. Refresh the results screen.');
     }
@@ -697,15 +628,16 @@ async function resolvePendingRewards(
 
 async function updateExpedition(
   position: number | undefined,
-  update: (session: ExpeditionSession) => ExpeditionSession
-): Promise<ExpeditionSession> {
+  update: (session: AutoExpeditionSession) => AutoExpeditionSession
+): Promise<AutoExpeditionSession> {
   const key = expeditionKey();
   const transaction = await redis.watch(key);
 
   try {
     const stored = await redis.get(key);
     if (!stored) throw new Error('Start an expedition first.');
-    const session = migrateExpeditionSession(JSON.parse(stored));
+    const session = migrateAutoExpeditionSession(JSON.parse(stored));
+    if (!session) throw new Error('The old expedition has ended. Start a new one.');
     if (position !== session.currentIndex + 1) {
       throw new Error(
         'The expedition has already advanced. Refresh and try again.'
@@ -733,11 +665,6 @@ async function updateExpedition(
 function expeditionKey(): string {
   if (!context.userId) throw new Error('Sign in to play an expedition.');
   return `expedition:active:${context.userId}`;
-}
-
-function practiceKey(): string {
-  if (!context.userId) throw new Error('Sign in to play a practice run.');
-  return `practice:run:${context.userId}`;
 }
 
 function equipmentProfileKey(): string {

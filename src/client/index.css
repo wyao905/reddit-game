@@ -54,21 +54,23 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .main-menu-actions { display: grid; gap: 10px; margin-top: 22px; }
 .main-menu-actions button { text-align: left; }
 .main-menu-actions button:disabled { cursor: default; background: #263331; color: #aab5ae; }
-.practice-screen { max-width: 1040px; }
-.practice-note { color: #b6c6ad; }
-.practice-upgrades, .practice-complete { margin-top: 18px; padding: 20px; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; }
-.practice-upgrades h2, .practice-complete h2 { color: #f5d49a; }
-.practice-upgrade-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.practice-status, .practice-playback-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
-.practice-status span { color: #b6c6ad; font-size: 0.85rem; }
-.practice-battlefield { width: 100%; aspect-ratio: 680 / 330; overflow: hidden; border: 2px solid #5e7965; border-radius: 12px; background: #22383f; image-rendering: pixelated; }
-.practice-battlefield canvas { display: block; image-rendering: pixelated; }
-.practice-playback-controls button { padding: 6px 10px; font-size: 0.8rem; }
-.practice-log { min-height: 5.5em; margin: 0; padding: 12px 12px 12px 35px; border: 1px solid #46504c; border-radius: 9px; color: #d7e4d1; background: #17201f; font-size: 0.85rem; }
-.practice-upgrade-grid button { display: grid; align-content: start; gap: 9px; min-height: 108px; text-align: left; background: #304638; }
-.practice-upgrade-grid button:hover { background: #3f6048; }
-.practice-upgrade-grid span { font-size: 0.84rem; font-weight: 400; }
-@media (max-width: 720px) { .practice-upgrade-grid { grid-template-columns: 1fr; } }
+.auto-combat-screen { max-width: 1040px; }
+.expedition-health { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.expedition-health span { padding: 7px 10px; border: 1px solid #46504c; border-radius: 8px; background: #202a2a; }
+.auto-combat-note { color: #b6c6ad; }
+.auto-combat-upgrades, .auto-combat-complete { margin-top: 18px; padding: 20px; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; }
+.auto-combat-upgrades h2, .auto-combat-complete h2 { color: #f5d49a; }
+.auto-combat-upgrade-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.auto-combat-status, .auto-combat-playback-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+.auto-combat-status span { color: #b6c6ad; font-size: 0.85rem; }
+.auto-combat-battlefield { width: 100%; aspect-ratio: 680 / 330; overflow: hidden; border: 2px solid #5e7965; border-radius: 12px; background: #22383f; image-rendering: pixelated; }
+.auto-combat-battlefield canvas { display: block; image-rendering: pixelated; }
+.auto-combat-playback-controls button { padding: 6px 10px; font-size: 0.8rem; }
+.auto-combat-log { min-height: 5.5em; margin: 0; padding: 12px 12px 12px 35px; border: 1px solid #46504c; border-radius: 9px; color: #d7e4d1; background: #17201f; font-size: 0.85rem; }
+.auto-combat-upgrade-grid button { display: grid; align-content: start; gap: 9px; min-height: 108px; text-align: left; background: #304638; }
+.auto-combat-upgrade-grid button:hover { background: #3f6048; }
+.auto-combat-upgrade-grid span { font-size: 0.84rem; font-weight: 400; }
+@media (max-width: 720px) { .auto-combat-upgrade-grid { grid-template-columns: 1fr; } }
 .area-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .area-card { border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
 .area-card.selected { border-color: #e8b768; box-shadow: 0 0 0 2px rgba(232, 183, 104, 0.16); }

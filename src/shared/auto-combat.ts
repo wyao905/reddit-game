@@ -1,4 +1,4 @@
-export const PRACTICE_BUFF_IDS = [
+export const AUTO_COMBAT_BUFF_IDS = [
   'thorns',
   'echo-strike',
   'healing-pulse',
@@ -6,10 +6,10 @@ export const PRACTICE_BUFF_IDS = [
   'vitality',
   'precision',
 ] as const;
-export type PracticeBuffId = (typeof PRACTICE_BUFF_IDS)[number];
-export type PracticeBuffRanks = Partial<Record<PracticeBuffId, number>>;
+export type AutoCombatBuffId = (typeof AUTO_COMBAT_BUFF_IDS)[number];
+export type AutoCombatBuffRanks = Partial<Record<AutoCombatBuffId, number>>;
 
-export interface PracticeUnit {
+export interface AutoCombatUnit {
   id: string;
   name: string;
   side: 'squad' | 'enemy';
@@ -25,12 +25,12 @@ export interface PracticeUnit {
   blockChance: number;
 }
 
-export interface PracticeSquadMember extends Omit<PracticeUnit, 'side' | 'health'> {
+export interface AutoCombatSquadMember extends Omit<AutoCombatUnit, 'side' | 'health'> {
   mainSkillId?: string;
   secondarySkillId?: string;
 }
 
-export interface PracticeAction {
+export interface AutoCombatAction {
   at: number;
   actorId: string;
   targetId: string;
@@ -42,23 +42,12 @@ export interface PracticeAction {
   blocked?: boolean;
 }
 
-export interface PracticeFight {
+export interface AutoCombatFight {
   number: number;
   name: string;
   result: 'victory' | 'defeat' | 'timeout';
   duration: number;
-  units: PracticeUnit[];
-  actions: PracticeAction[];
+  units: AutoCombatUnit[];
+  actions: AutoCombatAction[];
   squadHealth: Record<string, number>;
-}
-
-export interface PracticeRun {
-  schemaVersion: 2;
-  id: string;
-  version: number;
-  phase: 'choose' | 'complete';
-  squad: PracticeSquadMember[];
-  buffs: PracticeBuffRanks;
-  offers: PracticeBuffId[];
-  fight: PracticeFight;
 }
