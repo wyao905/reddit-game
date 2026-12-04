@@ -31,4 +31,16 @@ export const combatBuffs: Record<AutoCombatBuffId, AutoCombatBuffDefinition> = {
     id: 'precision', name: 'Precision',
     description: (rank) => `Each squad member gains ${rank * 5}% critical chance.`,
   },
+  'blade-rhythm': {
+    id: 'blade-rhythm', name: 'Blade Rhythm',
+    description: (rank) => `Every third blade skill makes a follow-up strike at ${rank * 50}% Attack damage.`,
+  },
+  'shield-riposte': {
+    id: 'shield-riposte', name: 'Shield Riposte',
+    description: (rank) => `A squad member struck while taunting deals ${rank * 4} damage back.`,
+  },
+  'restoration-echo': {
+    id: 'restoration-echo', name: 'Restoration Echo',
+    description: (rank) => `Healing skills also restore ${rank * 40}% of their healing power to another injured ally.`,
+  },
 };
