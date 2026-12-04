@@ -142,6 +142,7 @@ function App() {
   if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Veiled Frontier</h1><p>Unable to load the game.</p>{error && <p role="alert">{error}</p>}</main>;
 
   const stage = expedition.stage;
+  const sceneFight = 'fight' in stage ? stage.fight : undefined;
   return <main className="game-shell">
     <header><div><p className="eyebrow">Expedition</p><h1>Veiled Frontier</h1></div>
       <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span>
@@ -153,31 +154,44 @@ function App() {
       {Array.from({ length: expedition.encounterCount }, (_, index) => <span key={index}
         className={index + 1 < expedition.position ? 'completed' : index + 1 === expedition.position ? 'current' : ''}>{index + 1}</span>)}
     </div>
-    {stage.kind !== 'complete' && stage.kind !== 'auto-combat' && <div className="expedition-health" aria-label="Squad health">
+    {stage.kind !== 'complete' && !sceneFight && <div className="expedition-health" aria-label="Squad health">
       {expedition.squad.map((member) => <span key={member.id}>{member.name}: {member.health}/{member.maxHealth} HP</span>)}
     </div>}
-    {stage.kind === 'auto-combat' && <AutoBattle key={expedition.position} fight={stage.fight}
-      onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} loading={loading} />}
+    <div className="expedition-scene">
+    {sceneFight ? <AutoBattle key={expedition.position} fight={sceneFight} fightKey={expedition.position}
+      playback={stage.kind === 'auto-combat'} error={error}
+      onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} loading={loading} />
+      : <div className="expedition-scene-backdrop" aria-hidden="true" />}
+    {stage.kind !== 'auto-combat' && <div className="expedition-scene-overlay">
     {stage.kind === 'event' && <section className="story-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
       <div className="choice-list">{stage.options.map((option) => <button key={option.action} disabled={loading}
         onClick={() => updateExpedition('/api/expeditions/action', { position: expedition.position, action: option.action })} type="button">
         <strong>{option.label}</strong><span>{option.description}</span></button>)}</div></section>}
     {stage.kind === 'summary' && <section className="story-card summary-card"><p className="eyebrow">Encounter summary</p><h2>{stage.title}</h2>
       <p>{stage.description}</p><ul>{stage.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
-      <button disabled={loading} onClick={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} type="button">Continue</button></section>}
-    {stage.kind === 'choose' && <section className="auto-combat-upgrades"><h2>Choose one upgrade</h2><div className="auto-combat-upgrade-grid">
+      <button disabled={loading} onClick={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} type="button">
+        {expedition.status !== 'active' || expedition.position === expedition.encounterCount ? 'See results' : 'Continue'}
+      </button></section>}
+    {stage.kind === 'choose' && <section className="auto-combat-upgrades">{sceneFight && <p className="eyebrow">Victory</p>}
+      {stage.summary && <><h2>{stage.summary.title}</h2><p>{stage.summary.description}</p>
+        <p className="expedition-outcome-details">{stage.summary.details.join(' · ')}</p></>}
+      <h3>Choose one upgrade</h3><div className="auto-combat-upgrade-grid">
       {stage.offers.map((id) => { const rank = (stage.buffs[id] ?? 0) + 1;
         return <button disabled={loading} key={id} onClick={() => updateExpedition('/api/expeditions/choose', { position: expedition.position, buffId: id })} type="button">
           <strong>{combatBuffs[id].name} · Rank {rank}</strong><span>{combatBuffs[id].description(rank)}</span></button>; })}
     </div></section>}
     {stage.kind === 'complete' && <ExpeditionResults stage={stage} status={expedition.status} loading={loading}
       onContinue={closeResults} onResolve={resolveResults} />}
+    </div>}
+    </div>
     {error && <p role="alert" className="error">{error}</p>}
   </main>;
 }
 
-function AutoBattle(props: { fight: AutoCombatFight; loading: boolean; onContinue: () => void }) {
+function AutoBattle(props: { fight: AutoCombatFight; fightKey: number; playback: boolean;
+  loading: boolean; error?: string | undefined; onContinue: () => void }) {
   const [done, setDone] = useState(false);
+  const [playbackFailed, setPlaybackFailed] = useState(false);
   const [recent, setRecent] = useState<AutoCombatAction[]>([]);
   const [skip, setSkip] = useState(() => { try { return localStorage.getItem('veiled-frontier:skip-animations') === 'true'; } catch { return false; } });
   const element = useRef<HTMLDivElement>(null);
@@ -187,12 +201,12 @@ function AutoBattle(props: { fight: AutoCombatFight; loading: boolean; onContinu
     let active = true;
     void import('./auto-battlefield.js').then(({ mountAutoCombatBattlefield }) =>
       mountAutoCombatBattlefield(element.current!, props.fight,
-        (action) => { if (active) setRecent((current) => [...current.slice(-3), action]); },
-        () => { if (active) setDone(true); }
-      )).then((mounted) => { if (active) { control.current = mounted; if (skip) mounted.skip(); } else mounted.destroy(); })
-      .catch(() => { if (active) setDone(true); });
+        (action) => { if (active && props.playback) setRecent((current) => [...current.slice(-3), action]); },
+        () => { if (active) { setDone(true); if (props.playback) props.onContinue(); } }
+      )).then((mounted) => { if (active) { control.current = mounted; if (skip || !props.playback) mounted.skip(); } else mounted.destroy(); })
+      .catch(() => { if (active) { setDone(true); setPlaybackFailed(true); } });
     return () => { active = false; control.current?.destroy(); control.current = null; };
-  }, [props.fight]);
+  }, [props.fightKey]);
   return <section className="auto-combat-screen"><div className="auto-combat-status"><strong>{props.fight.name}</strong>
     <span>{done ? props.fight.result === 'victory' ? 'Victory' : props.fight.result === 'timeout' ? 'Time ran out' : 'Squad defeated' : 'Combat in progress…'}</span></div>
     <div className="auto-combat-battlefield" ref={element} aria-label="Animated expedition battlefield" />
@@ -203,7 +217,8 @@ function AutoBattle(props: { fight: AutoCombatFight; loading: boolean; onContinu
     <ol className="auto-combat-log" aria-live="polite">{recent.map((action, index) => <li key={`${action.at}-${index}`}>
       {props.fight.units.find((unit) => unit.id === action.actorId)?.name ?? action.label} → {props.fight.units.find((unit) => unit.id === action.targetId)?.name ?? action.targetId}: {action.effect === 'taunt' ? 'taunt' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}`}
     </li>)}</ol>
-    {done && <button disabled={props.loading} onClick={props.onContinue} type="button">Continue</button>}
+    {props.playback && done && !props.loading && (props.error || playbackFailed) &&
+      <button onClick={props.onContinue} type="button">Continue</button>}
   </section>;
 }
 

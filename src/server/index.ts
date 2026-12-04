@@ -556,7 +556,7 @@ async function advanceExpeditionAndGrantRewards(
       );
     }
 
-    const advanced = advanceAutoExpedition(expedition);
+    const advanced = advanceAutoExpedition(expedition, prototypeEventRegistry);
     const currentProgression = parseProgressionProfile(
       storedProgression,
       equipment

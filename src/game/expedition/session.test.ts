@@ -25,6 +25,7 @@ describe('auto expedition', () => {
     const seenEvents = new Set<string>();
     let fights = 0;
     let choices = 0;
+    let victoriesWithOffers = 0;
     for (let step = 0; step < 30 && session.phase !== 'complete'; step += 1) {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
         const fight = session.activeEncounter.fight;
@@ -34,14 +35,24 @@ describe('auto expedition', () => {
         }
         expect(fight.result).toBe('victory');
         fights += 1;
-        session = advanceAutoExpedition(session);
+        const shouldOffer = session.currentIndex < session.plan.encounters.length - 1;
+        session = advanceAutoExpedition(session, prototypeEventRegistry);
+        if (shouldOffer) {
+          victoriesWithOffers += 1;
+          expect(session.phase).toBe('choose');
+          expect(session.summary?.title).toBe('Encounter Cleared');
+        } else {
+          expect(session.phase).toBe('complete');
+        }
       } else if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
         expect(seenEvents.has(session.activeEncounter.modelId)).toBe(false);
         seenEvents.add(session.activeEncounter.modelId);
         const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
         session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
       } else if (session.phase === 'summary') {
-        session = advanceAutoExpedition(session);
+        const afterEvent = session.activeEncounter?.kind === 'event';
+        session = advanceAutoExpedition(session, prototypeEventRegistry);
+        if (afterEvent) expect(session.phase).not.toBe('choose');
       } else if (session.phase === 'choose') {
         expect(session.offers).toHaveLength(3);
         choices += 1;
@@ -52,7 +63,7 @@ describe('auto expedition', () => {
     expect(session.status).toBe('success');
     expect(session.plan.encounters).toHaveLength(7);
     expect(fights).toBeGreaterThanOrEqual(4);
-    expect(choices).toBe(6);
+    expect(choices).toBe(victoriesWithOffers);
     const first = grantExpeditionRewards(session, createProgressionProfile());
     const second = grantExpeditionRewards(first.expedition, first.progression);
     expect(first.granted).toBe(true);
@@ -69,8 +80,7 @@ describe('auto expedition', () => {
     } };
     let session = createAutoExpeditionSession(3, prototypeEventRegistry, healers,
       createDefinitionLoadoutSnapshot(equipment), shortArea);
-    session = advanceAutoExpedition(session);
-    session = advanceAutoExpedition(session);
+    session = advanceAutoExpedition(session, prototypeEventRegistry);
     expect(session.phase).toBe('complete');
     expect(session.status).toBe('failure');
     const granted = grantExpeditionRewards(session, createProgressionProfile());
@@ -97,7 +107,7 @@ describe('auto expedition', () => {
       if (current.phase === 'encounter' && current.activeEncounter?.kind === 'event') {
         const model = prototypeEventRegistry.get(current.activeEncounter.modelId);
         current = resolveExpeditionEvent(current, model.choices[0]!.id, prototypeEventRegistry);
-      } else if (current.phase === 'summary') current = advanceAutoExpedition(current);
+      } else if (current.phase === 'summary') current = advanceAutoExpedition(current, prototypeEventRegistry);
       else if (current.phase === 'choose') current = chooseExpeditionBuff(current, current.offers[0]!, prototypeEventRegistry);
     }
     expect(current.activeEncounter?.kind).toBe('combat');
