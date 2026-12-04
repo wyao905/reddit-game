@@ -176,7 +176,7 @@ export function resolveExpeditionEvent(current: AutoExpeditionSession, action: s
   return session;
 }
 
-export function advanceAutoExpedition(current: AutoExpeditionSession): AutoExpeditionSession {
+export function advanceAutoExpedition(current: AutoExpeditionSession, registry: EventRegistry): AutoExpeditionSession {
   const session = clone(current);
   if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
     const fight = session.activeEncounter.fight;
@@ -188,7 +188,16 @@ export function advanceAutoExpedition(current: AutoExpeditionSession): AutoExped
         fight.result === 'victory' ? `The squad defeated ${fight.name}.` : `${fight.name} defeated the squad.`,
       details: session.squad.map((member) => `${member.name}: ${session.squadHealth[member.id] ?? 0}/${member.maxHealth} HP`),
     };
-    session.phase = 'summary';
+    if (session.status !== 'active' || session.currentIndex === session.plan.encounters.length - 1) {
+      if (session.status === 'active') session.status = 'success';
+      session.phase = 'complete';
+    } else {
+      session.offers = drawAutoCombatOffers(
+        createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
+        session.squad
+      );
+      session.phase = 'choose';
+    }
     return session;
   }
   if (session.phase !== 'summary') throw new Error('Continue from the encounter summary.');
@@ -198,12 +207,18 @@ export function advanceAutoExpedition(current: AutoExpeditionSession): AutoExped
     session.phase = 'complete';
     return session;
   }
-  session.offers = drawAutoCombatOffers(
-    createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
-    session.squad
-  );
-  session.phase = 'choose';
-  return session;
+  if (session.activeEncounter?.kind === 'combat') {
+    // A saved summary from the earlier flow still leads to its combat reward.
+    session.offers = drawAutoCombatOffers(
+      createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
+      session.squad
+    );
+    session.phase = 'choose';
+    return session;
+  }
+  session.currentIndex += 1;
+  session.phase = 'encounter';
+  return enterEncounter(session, registry);
 }
 
 export function chooseExpeditionBuff(current: AutoExpeditionSession, id: AutoCombatBuffId, registry: EventRegistry): AutoExpeditionSession {
@@ -212,6 +227,7 @@ export function chooseExpeditionBuff(current: AutoExpeditionSession, id: AutoCom
   session.buffs = addAutoCombatBuff(session.buffs, id);
   applyAutoCombatBuffOnSelect(id, session.squadHealth, session.buffs[id]!);
   session.offers = [];
+  delete session.summary;
   session.currentIndex += 1;
   session.phase = 'encounter';
   return enterEncounter(session, registry);

@@ -139,6 +139,8 @@ export type ExpeditionStageView =
       kind: 'choose';
       offers: import('./auto-combat.js').AutoCombatBuffId[];
       buffs: import('./auto-combat.js').AutoCombatBuffRanks;
+      fight?: import('./auto-combat.js').AutoCombatFight;
+      summary?: { title: string; description: string; details: string[] };
     }
   | {
       kind: 'event';
@@ -151,6 +153,7 @@ export type ExpeditionStageView =
       title: string;
       description: string;
       details: string[];
+      fight?: import('./auto-combat.js').AutoCombatFight;
     }
   | {
       kind: 'complete';
@@ -159,6 +162,7 @@ export type ExpeditionStageView =
       equipmentRewards: EquipmentInventoryItemView[];
       inventory: EquipmentInventoryItemView[];
       equipmentRevision?: number;
+      fight?: import('./auto-combat.js').AutoCombatFight;
     };
 
 export interface EquipmentRewardResolutionRequest {

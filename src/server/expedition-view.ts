@@ -6,6 +6,7 @@ import { getActiveEventModel, getExpeditionRewards, type AutoExpeditionSession }
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ExpeditionStageView, ExpeditionView } from '../shared/api.js';
+import type { AutoCombatFight } from '../shared/auto-combat.js';
 import { createEquipmentInventoryItemView } from './equipment-view.js';
 
 export function createExpeditionView(session: AutoExpeditionSession, equipment?: EquipmentProfile): ExpeditionView {
@@ -28,6 +29,8 @@ export function createExpeditionView(session: AutoExpeditionSession, equipment?:
 }
 
 function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfile): ExpeditionStageView {
+  const fight = session.activeEncounter?.kind === 'combat'
+    ? session.activeEncounter.fight : undefined;
   if (session.phase === 'complete') {
     const rewards = getExpeditionRewards(session);
     const pending = session.pendingEquipmentRewards;
@@ -38,18 +41,27 @@ function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfil
       equipmentRewards: pending.map((item) => createEquipmentInventoryItemView(item)),
       inventory: (equipment?.inventory ?? []).filter((item) => !equippedIds.has(item.instanceId)).map((item) => createEquipmentInventoryItemView(item)),
       ...(equipment ? { equipmentRevision: equipment.revision } : {}),
+      ...(fight ? { fight: createFightBackdrop(fight) } : {}),
     };
   }
   if (session.phase === 'summary') {
     if (!session.summary) throw new Error('Expedition summary is missing.');
-    return { kind: 'summary', ...session.summary };
+    return { kind: 'summary', ...session.summary, ...(fight ? { fight: createFightBackdrop(fight) } : {}) };
   }
-  if (session.phase === 'choose') return { kind: 'choose', offers: session.offers, buffs: session.buffs };
+  if (session.phase === 'choose') return { kind: 'choose', offers: session.offers, buffs: session.buffs,
+    ...(fight ? { fight: createFightBackdrop(fight) } : {}), ...(session.summary ? { summary: session.summary } : {}) };
   if (session.activeEncounter?.kind === 'combat') return { kind: 'auto-combat', fight: session.activeEncounter.fight, buffs: session.buffs };
   const event = getActiveEventModel(session, prototypeEventRegistry);
   if (!event) throw new Error('Expedition encounter is missing.');
   return { kind: 'event', title: event.title, description: event.description,
     options: event.choices.map((choice) => ({ action: choice.id, label: choice.label, description: choice.description })) };
+}
+
+function createFightBackdrop(fight: AutoCombatFight): AutoCombatFight {
+  const health = new Map(fight.units.map((unit) => [unit.id, unit.health]));
+  for (const action of fight.actions) health.set(action.targetId, action.targetHealthAfter);
+  return { ...fight, actions: [],
+    units: fight.units.map((unit) => ({ ...unit, health: health.get(unit.id) ?? unit.health })) };
 }
 
 const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
