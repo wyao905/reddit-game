@@ -90,4 +90,41 @@ describe('auto expedition', () => {
     expect(migrated?.pendingEquipmentRewards).toEqual(old.pendingEquipmentRewards);
     expect(migrated?.rewardsGranted).toBe(true);
   });
+
+  it('keeps active fight health and actions when migrating old member IDs', () => {
+    let current = start(19);
+    for (let step = 0; step < 6 && current.activeEncounter?.kind !== 'combat'; step += 1) {
+      if (current.phase === 'encounter' && current.activeEncounter?.kind === 'event') {
+        const model = prototypeEventRegistry.get(current.activeEncounter.modelId);
+        current = resolveExpeditionEvent(current, model.choices[0]!.id, prototypeEventRegistry);
+      } else if (current.phase === 'summary') current = advanceAutoExpedition(current);
+      else if (current.phase === 'choose') current = chooseExpeditionBuff(current, current.offers[0]!, prototypeEventRegistry);
+    }
+    expect(current.activeEncounter?.kind).toBe('combat');
+    if (current.activeEncounter?.kind !== 'combat') throw new Error('Expected combat');
+    const old = { ...current, schemaVersion: 6,
+      squad: current.squad.map((member) => ({ ...member,
+        id: member.id === 'member-1' ? 'mara' : member.id === 'member-2' ? 'oren' : 'tavi',
+        name: member.id === 'member-1' ? 'Mara' : member.id === 'member-2' ? 'Oren' : 'Tavi',
+      })),
+      squadHealth: { mara: 9, oren: 18, tavi: 27 },
+      loadouts: { mara: { mainHand: 'wooden-short-sword' }, oren: {}, tavi: {} },
+      activeEncounter: { kind: 'combat', fight: { ...current.activeEncounter.fight,
+        units: current.activeEncounter.fight.units.map((unit) => ({ ...unit,
+          id: unit.id === 'member-1' ? 'mara' : unit.id === 'member-2' ? 'oren' : unit.id === 'member-3' ? 'tavi' : unit.id,
+        })),
+        actions: [{ at: 1, actorId: 'mara', targetId: 'oren', label: 'Heal', effect: 'heal', amount: 4, targetHealthAfter: 18 }],
+        squadHealth: { mara: 9, oren: 18, tavi: 27 },
+      } },
+    };
+    const migrated = migrateAutoExpeditionSession(old);
+    expect(migrated?.squad.map((member) => [member.id, member.name])).toEqual([
+      ['member-1', 'Mara'], ['member-2', 'Oren'], ['member-3', 'Tavi'],
+    ]);
+    expect(migrated?.squadHealth).toEqual({ 'member-1': 9, 'member-2': 18, 'member-3': 27 });
+    expect(migrated?.loadouts['member-1']).toEqual({ mainHand: 'wooden-short-sword' });
+    if (migrated?.activeEncounter?.kind !== 'combat') throw new Error('Expected migrated combat');
+    expect(migrated.activeEncounter.fight.actions[0]).toMatchObject({ actorId: 'member-1', targetId: 'member-2' });
+    expect(migrated.activeEncounter.fight.squadHealth).toEqual(migrated.squadHealth);
+  });
 });

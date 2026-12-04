@@ -21,6 +21,7 @@ import type { EventRegistry } from './events/registry.js';
 import { prototypeAreaLevels, prototypeExpeditionRewards, prototypePlanConfig } from './prototype-content.js';
 import { generateExpeditionPlan } from './planner.js';
 import type { ExpeditionPlan, PlannedCombatEncounter } from './types.js';
+import { legacyMemberNames, migrateSquadMemberId, migrateSquadMemberRecord, type SquadMemberId } from '../squad/identity.js';
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'choose' | 'complete';
@@ -30,7 +31,7 @@ export type ActiveEncounter =
   | { kind: 'event'; modelId: string; seed: number };
 
 export interface AutoExpeditionSession {
-  schemaVersion: 6;
+  schemaVersion: 7;
   seed: number;
   area?: PlayableArea;
   plan: ExpeditionPlan;
@@ -60,7 +61,7 @@ export function createAutoExpeditionSession(
   area?: PlayableArea
 ): AutoExpeditionSession {
   const session: AutoExpeditionSession = {
-    schemaVersion: 6, seed, ...(area ? { area } : {}),
+    schemaVersion: 7, seed, ...(area ? { area } : {}),
     plan: generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels, area?.planConfig ?? prototypePlanConfig),
     currentIndex: 0, phase: 'encounter', status: 'active',
     squad: squad.map((member) => ({ ...member })),
@@ -75,7 +76,30 @@ export function createAutoExpeditionSession(
 export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSession | undefined {
   if (!value || typeof value !== 'object') throw new Error('Expedition session is invalid.');
   const stored = value as Record<string, unknown>;
-  if (stored.schemaVersion === 6) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 7) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 6) {
+    const old = stored as unknown as AutoExpeditionSession;
+    const activeEncounter = old.activeEncounter?.kind === 'combat'
+      ? { kind: 'combat' as const, fight: {
+          ...old.activeEncounter.fight,
+          units: old.activeEncounter.fight.units.map((unit) => ({
+            ...unit, id: unit.side === 'squad' ? migrateSquadMemberId(unit.id) : unit.id,
+          })),
+          actions: old.activeEncounter.fight.actions.map((action) => ({
+            ...action,
+            actorId: migrateSquadMemberId(action.actorId),
+            targetId: migrateSquadMemberId(action.targetId),
+          })),
+          squadHealth: migrateSquadMemberRecord(old.activeEncounter.fight.squadHealth),
+        } }
+      : old.activeEncounter;
+    return { ...old, schemaVersion: 7,
+      squad: old.squad.map((member) => ({ ...member, id: migrateSquadMemberId(member.id) })),
+      squadHealth: migrateSquadMemberRecord(old.squadHealth),
+      loadouts: migrateSquadMemberRecord(old.loadouts),
+      ...(activeEncounter ? { activeEncounter } : {}),
+    };
+  }
   if (stored.schemaVersion !== undefined &&
     (typeof stored.schemaVersion !== 'number' || stored.schemaVersion < 1 || stored.schemaVersion > 5)) {
     throw new Error('Unsupported expedition session version.');
@@ -89,23 +113,23 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
       const migrated = Object.fromEntries(Object.entries(current).map(([slot, id]) =>
         [slot, migrateEquipmentDefinitionId(id)]));
       if (offHand && !migrated.secondary) migrated.secondary = migrateEquipmentDefinitionId(offHand);
-      return [memberId, migrated];
+      return [migrateSquadMemberId(memberId), migrated];
     })
   );
   const squad = equipSquad(prototypeSquad, loadouts, prototypeEquipmentRegistry).map((member) => ({
-    id: member.id, name: member.name, maxHealth: member.maxHealth,
+    id: member.id, name: legacyMemberNames[member.id as SquadMemberId], maxHealth: member.maxHealth,
     attack: member.attack, defense: member.defense, magic: member.magic,
     resistance: member.resistance, speed: member.speed,
     criticalChance: member.criticalChance, criticalDamage: member.criticalDamage,
     blockChance: member.blockChance,
   }));
   return {
-    schemaVersion: 6, seed: stored.seed as number,
+    schemaVersion: 7, seed: stored.seed as number,
     ...(stored.area ? { area: stored.area as PlayableArea } : {}),
     plan: stored.plan as ExpeditionPlan,
     currentIndex: stored.currentIndex as number,
     phase: 'complete', status: stored.status as ExpeditionStatus,
-    squad, squadHealth: (stored.squadHealth ?? {}) as Record<string, number>,
+    squad, squadHealth: migrateSquadMemberRecord((stored.squadHealth ?? {}) as Record<string, number>),
     loadouts, buffs: {}, offers: [], seenEventIds: (stored.seenEventIds ?? []) as string[],
     bonusCrowns: (stored.bonusCrowns ?? stored.bonusSupplies ?? 0) as number,
     rareRewards: (stored.rareRewards ?? []) as string[],
@@ -121,7 +145,7 @@ export function getEquippedSquad(session: AutoExpeditionSession) {
     if (!snapshot) throw new Error('Expedition squad snapshot is incomplete.');
     const unit = { ...snapshot, side: 'squad' as const, health: session.squadHealth[snapshot.id] ?? snapshot.maxHealth };
     for (const { model, rank } of activeAutoCombatBuffs(session.buffs)) model.applyStats?.(unit, rank);
-    return { ...equipped, maxHealth: unit.maxHealth, attack: unit.attack,
+    return { ...equipped, name: snapshot.name, maxHealth: unit.maxHealth, attack: unit.attack,
       defense: unit.defense, magic: unit.magic, resistance: unit.resistance,
       speed: unit.speed, criticalChance: unit.criticalChance,
       criticalDamage: unit.criticalDamage, blockChance: unit.blockChance };

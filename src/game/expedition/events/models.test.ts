@@ -9,13 +9,13 @@ import { VeiledDiscoveryEvent } from './veiled-discovery-event.js';
 describe('event models', () => {
   it('keeps camp presentation and healing behavior inside the camp model', () => {
     const model = new CampEvent();
-    const state = eventState({ mara: 0, oren: 10, tavi: 42 });
+    const state = eventState({ 'member-1': 0, 'member-2': 10, 'member-3': 42 });
     const resolution = model.resolve('rest', { next: () => 0 });
 
     const details = applyEventEffects(resolution.effects, state);
 
     expect(model.title).toBe('Campfire Rest');
-    expect(state.squadHealth).toEqual({ mara: 24, oren: 34, tavi: 48 });
+    expect(state.squadHealth).toEqual({ 'member-1': 24, 'member-2': 34, 'member-3': 48 });
     expect(details).toHaveLength(3);
   });
 
@@ -34,7 +34,7 @@ describe('event models', () => {
     );
 
     expect(rewardState.bonusCrowns).toBe(25);
-    expect(damageState.squadHealth).toEqual({ mara: 41, oren: 41, tavi: 41 });
+    expect(damageState.squadHealth).toEqual({ 'member-1': 41, 'member-2': 41, 'member-3': 41 });
   });
 
   it('looks up and selects event models through a registry', () => {
@@ -50,7 +50,7 @@ describe('event models', () => {
 });
 
 function eventState(
-  health: Record<string, number> = { mara: 48, oren: 48, tavi: 48 }
+  health: Record<string, number> = { 'member-1': 48, 'member-2': 48, 'member-3': 48 }
 ): EventEffectState {
   return {
     squad: prototypeSquad,

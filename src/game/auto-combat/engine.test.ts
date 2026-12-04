@@ -6,8 +6,8 @@ import { AUTO_COMBAT_FIGHT_LIMIT_MS, resolveAutoCombatFight } from './engine.js'
 
 function squadWithWeapons() {
   const profile = createStarterEquipmentProfile();
-  profile.loadouts.mara = { mainHand: 'starter-short-sword-1', secondary: 'starter-cask-lid-buckler' };
-  profile.loadouts.tavi = { mainHand: 'starter-gnarled-branch' };
+  profile.loadouts['member-1'] = { mainHand: 'starter-short-sword-1', secondary: 'starter-cask-lid-buckler' };
+  profile.loadouts['member-3'] = { mainHand: 'starter-gnarled-branch' };
   return createAutoCombatSquadSnapshot(profile);
 }
 
@@ -26,18 +26,18 @@ const durableEnemy = {
 describe('expedition auto combat', () => {
   it('uses the equipped main skill, then secondary skill, and punches without a main weapon', () => {
     const fight = resolveAutoCombatFight(1, enemies, squadWithWeapons(), {}, undefined, 17);
-    const mara = fight.actions.filter((action) => action.actorId === 'mara');
+    const mara = fight.actions.filter((action) => action.actorId === 'member-1');
     expect(mara[0]?.label).toBe('Stab');
     expect(mara[1]?.label).toBe('Taunt');
     expect(mara[0]?.at).toBe(mara[1]?.at);
-    expect(fight.actions.some((action) => action.actorId === 'oren' && action.label === 'Punch')).toBe(true);
+    expect(fight.actions.some((action) => action.actorId === 'member-2' && action.label === 'Punch')).toBe(true);
   });
 
   it('does not revive a downed member when entering the next fight', () => {
     const fight = resolveAutoCombatFight(2, enemies, squadWithWeapons(), { vitality: 1 },
-      { mara: 0, oren: 12, tavi: 12 }, 19);
-    expect(fight.units.find((unit) => unit.id === 'mara')?.health).toBe(0);
-    expect(fight.actions.some((action) => action.actorId === 'mara')).toBe(false);
+      { 'member-1': 0, 'member-2': 12, 'member-3': 12 }, 19);
+    expect(fight.units.find((unit) => unit.id === 'member-1')?.health).toBe(0);
+    expect(fight.actions.some((action) => action.actorId === 'member-1')).toBe(false);
   });
 
   it('ends a fight after three simulated minutes', () => {
@@ -73,7 +73,7 @@ describe('expedition auto combat', () => {
 
   it('splashes healing onto another injured living member, scaling with rank', () => {
     const squad = squadWithWeapons();
-    const health = { mara: 10, oren: 12, tavi: 14 };
+    const health = { 'member-1': 10, 'member-2': 12, 'member-3': 14 };
     const first = resolveAutoCombatFight(1, durableEnemy, squad, { 'restoration-echo': 1 }, health, 7);
     const second = resolveAutoCombatFight(1, durableEnemy, squad, { 'restoration-echo': 2 }, health, 7);
     const primary = first.actions.find((action) => action.label === 'Heal')!;

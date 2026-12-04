@@ -24,9 +24,9 @@ const shield = item('shield-1', ['secondary'], { defense: 2 }, 1, 'Taunt');
 const longsword = item('longsword-1', ['mainHand'], { attack: 4 }, 2, 'Slice');
 const inventory = [sword, shield, longsword];
 const saved: DraftLoadouts = {
-  mara: { mainHand: 'sword-1', secondary: 'shield-1' },
-  oren: {},
-  tavi: {},
+  'member-1': { mainHand: 'sword-1', secondary: 'shield-1' },
+  'member-2': {},
+  'member-3': {},
 };
 
 describe('equipment draft interactions', () => {
@@ -39,24 +39,24 @@ describe('equipment draft interactions', () => {
   it('moves equipment locally between members without changing the source', () => {
     const next = moveDraftItem(saved, sword, {
       kind: 'slot',
-      memberId: 'oren',
+      memberId: 'member-2',
       slot: 'mainHand',
     }, inventory);
-    expect(saved.mara?.mainHand).toBe('sword-1');
-    expect(next.mara?.mainHand).toBeUndefined();
-    expect(next.oren?.mainHand).toBe('sword-1');
+    expect(saved['member-1']?.mainHand).toBe('sword-1');
+    expect(next['member-1']?.mainHand).toBeUndefined();
+    expect(next['member-2']?.mainHand).toBe('sword-1');
   });
 
   it('resolves two-handed conflicts in both directions', () => {
     const withLongsword = moveDraftItem(saved, longsword, {
-      kind: 'slot', memberId: 'mara', slot: 'mainHand',
+      kind: 'slot', memberId: 'member-1', slot: 'mainHand',
     }, inventory);
-    expect(withLongsword.mara).toEqual({ mainHand: 'longsword-1' });
+    expect(withLongsword['member-1']).toEqual({ mainHand: 'longsword-1' });
 
     const withShield = moveDraftItem(withLongsword, shield, {
-      kind: 'slot', memberId: 'mara', slot: 'secondary',
+      kind: 'slot', memberId: 'member-1', slot: 'secondary',
     }, inventory);
-    expect(withShield.mara).toEqual({ secondary: 'shield-1' });
+    expect(withShield['member-1']).toEqual({ secondary: 'shield-1' });
   });
 
   it('moves equipped items back into inventory', () => {
@@ -71,8 +71,8 @@ describe('equipment draft interactions', () => {
 
     const dropped = updateDraftInventoryOrder(
       heldOrder,
-      { mara: {}, oren: {}, tavi: {} },
-      { mara: {}, oren: {}, tavi: {} },
+      { 'member-1': {}, 'member-2': {}, 'member-3': {} },
+      { 'member-1': {}, 'member-2': {}, 'member-3': {} },
       'shield-1',
       { kind: 'inventory' }
     );
@@ -82,36 +82,36 @@ describe('equipment draft interactions', () => {
 
   it('compacts equipped items and appends automatically displaced gear', () => {
     const after = moveDraftItem(saved, longsword, {
-      kind: 'slot', memberId: 'mara', slot: 'mainHand',
+      kind: 'slot', memberId: 'member-1', slot: 'mainHand',
     }, inventory);
     expect(updateDraftInventoryOrder(
       ['longsword-1'],
       saved,
       after,
       'longsword-1',
-      { kind: 'slot', memberId: 'mara', slot: 'mainHand' }
+      { kind: 'slot', memberId: 'member-1', slot: 'mainHand' }
     )).toEqual(['sword-1', 'shield-1']);
     expect(updateDraftInventoryOrder(
       ['longsword-1'],
       saved,
       after,
       'longsword-1',
-      { kind: 'slot', memberId: 'mara', slot: 'mainHand' },
+      { kind: 'slot', memberId: 'member-1', slot: 'mainHand' },
       'sword-1'
     )).toEqual(['shield-1']);
   });
 
   it('identifies the item handed back after click-to-equip replacement', () => {
     expect(findPrimaryDisplacedItem(saved, longsword, {
-      kind: 'slot', memberId: 'mara', slot: 'mainHand',
+      kind: 'slot', memberId: 'member-1', slot: 'mainHand',
     }, inventory)).toBe('sword-1');
 
     const withLongsword: DraftLoadouts = {
       ...saved,
-      oren: { mainHand: 'longsword-1' },
+      'member-2': { mainHand: 'longsword-1' },
     };
     expect(findPrimaryDisplacedItem(withLongsword, shield, {
-      kind: 'slot', memberId: 'oren', slot: 'secondary',
+      kind: 'slot', memberId: 'member-2', slot: 'secondary',
     }, inventory)).toBe('longsword-1');
   });
 
@@ -130,23 +130,23 @@ describe('equipment draft interactions', () => {
 
   it('detects dirty drafts and serializes the complete squad', () => {
     const next = moveDraftItem(saved, sword, {
-      kind: 'slot', memberId: 'oren', slot: 'mainHand',
+      kind: 'slot', memberId: 'member-2', slot: 'mainHand',
     }, inventory);
-    expect(draftsEqual(saved, { ...saved }, ['mara', 'oren', 'tavi'])).toBe(true);
-    expect(draftsEqual(saved, next, ['mara', 'oren', 'tavi'])).toBe(false);
+    expect(draftsEqual(saved, { ...saved }, ['member-1', 'member-2', 'member-3'])).toBe(true);
+    expect(draftsEqual(saved, next, ['member-1', 'member-2', 'member-3'])).toBe(false);
     expect(createLoadoutRequest(
       4,
       next,
       ['longsword-1'],
-      ['mara', 'oren', 'tavi']
+      ['member-1', 'member-2', 'member-3']
     ))
       .toMatchObject({
         revision: 4,
         inventoryOrder: ['longsword-1'],
         members: [
-          { memberId: 'mara', equipment: [{ slot: 'secondary', instanceId: 'shield-1' }] },
-          { memberId: 'oren', equipment: [{ slot: 'mainHand', instanceId: 'sword-1' }] },
-          { memberId: 'tavi', equipment: [] },
+          { memberId: 'member-1', equipment: [{ slot: 'secondary', instanceId: 'shield-1' }] },
+          { memberId: 'member-2', equipment: [{ slot: 'mainHand', instanceId: 'sword-1' }] },
+          { memberId: 'member-3', equipment: [] },
         ],
       });
   });
@@ -154,11 +154,12 @@ describe('equipment draft interactions', () => {
   it('derives and compares the visible inventory order', () => {
     const preparation = {
       revision: 0,
+      progressionRevision: 0,
       crowns: 0,
       squadLevel: 1,
       members: [],
       inventory: [
-        { ...sword, equipped: { memberId: 'mara', memberName: 'Mara', slot: 'mainHand' as const } },
+        { ...sword, equipped: { memberId: 'member-1', memberName: 'Mara', slot: 'mainHand' as const } },
         shield,
         longsword,
       ],
@@ -196,7 +197,7 @@ function item(
 
 function baseMember(): PreparationMemberView {
   return {
-    id: 'mara',
+    id: 'member-1',
     name: 'Mara',
     side: 'squad',
     maxHealth: 100,

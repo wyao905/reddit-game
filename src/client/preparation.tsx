@@ -76,6 +76,7 @@ export function PreparationScreen(props: {
   loading: boolean;
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
+  onRename: (memberId: string, name: string, revision: number) => void;
   onStart?: (() => void) | undefined;
   startLabel?: string | undefined;
   onBack: () => void;
@@ -96,11 +97,11 @@ export function PreparationScreen(props: {
   );
   const savedDraft = useMemo(
     () => createDraftLoadouts(props.preparation),
-    [props.preparation]
+    [props.preparation.revision]
   );
   const savedInventoryOrder = useMemo(
     () => createDraftInventoryOrder(props.preparation),
-    [props.preparation]
+    [props.preparation.revision]
   );
   const [draft, setDraft] = useState<DraftLoadouts>(savedDraft);
   const [inventoryOrder, setInventoryOrder] = useState<DraftInventoryOrder>(
@@ -362,6 +363,7 @@ export function PreparationScreen(props: {
               member={member}
               squadLevel={props.preparation.squadLevel}
               onMove={moveItem}
+              onRename={(name) => props.onRename(member.id, name, props.preparation.progressionRevision)}
               onDismissTooltip={() => setTooltip(undefined)}
               onInspect={showTooltip}
               onSelect={selectItem}
@@ -438,10 +440,27 @@ function MemberLoadout(props: {
   onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
+  onRename: (name: string) => void;
 }) {
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(props.member.name);
+  useEffect(() => { if (!editingName) setDraftName(props.member.name); }, [props.member.name, editingName]);
   return (
     <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
-      <h2>{props.member.name}</h2>
+      <div className="member-name-control">
+        {editingName ? <form onSubmit={(event) => {
+          event.preventDefault();
+          if (!draftName.trim() || draftName.trim().length > 24) return;
+          props.onRename(draftName.trim());
+          setEditingName(false);
+        }}>
+          <input aria-label={`Name for ${props.member.name}`} autoFocus maxLength={24}
+            onChange={(event) => setDraftName(event.target.value)} value={draftName} />
+          <button disabled={props.loading || !draftName.trim()} type="submit">Save</button>
+          <button onClick={() => { setDraftName(props.member.name); setEditingName(false); }} type="button">Cancel</button>
+        </form> : <><h2>{props.member.name}</h2><button aria-label={`Rename ${props.member.name}`}
+          disabled={props.loading} onClick={() => setEditingName(true)} type="button">✎</button></>}
+      </div>
       <div className="equipment-figure" aria-label={`${props.member.name} equipment`}>
         <img
           alt=""

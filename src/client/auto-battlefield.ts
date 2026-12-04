@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
-import maraUrl from './assets/auto-combat/mara.png';
-import orenUrl from './assets/auto-combat/oren.png';
-import taviUrl from './assets/auto-combat/tavi.png';
+import member1Url from './assets/auto-combat/member-1.png';
+import member2Url from './assets/auto-combat/member-2.png';
+import member3Url from './assets/auto-combat/member-3.png';
 import wolfUrl from './assets/auto-combat/wolf.png';
 import golemUrl from './assets/auto-combat/golem.png';
 import type { AutoCombatAction, AutoCombatFight, AutoCombatUnit } from '../shared/auto-combat.js';
@@ -35,7 +35,7 @@ export async function mountAutoCombatBattlefield(
     constructor() { super('auto-combat-battlefield'); }
 
     preload(): void {
-      for (const [key, url] of Object.entries({ mara: maraUrl, oren: orenUrl, tavi: taviUrl, wolf: wolfUrl, golem: golemUrl })) {
+      for (const [key, url] of Object.entries({ 'member-1': member1Url, 'member-2': member2Url, 'member-3': member3Url, wolf: wolfUrl, golem: golemUrl })) {
         this.load.spritesheet(key, url, { frameWidth: 20, frameHeight: 28 });
       }
     }
@@ -50,7 +50,7 @@ export async function mountAutoCombatBattlefield(
       ground.fillStyle(0x8baa79).fillRect(0, 278, 680, 52);
       ground.lineStyle(2, 0xbdd6ab).strokeLineShape(new PhaserRuntime.Geom.Line(0, 278, 680, 278));
 
-      for (const key of ['mara', 'oren', 'tavi', 'wolf', 'golem']) {
+      for (const key of ['member-1', 'member-2', 'member-3', 'wolf', 'golem']) {
         this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
       }
       const squad = fight.units.filter((unit) => unit.side === 'squad');

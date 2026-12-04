@@ -1,7 +1,8 @@
 import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
+import { migrateSquadMemberRecord, squadMemberIds } from '../squad/identity.js';
 
-export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 3;
+export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 4;
 export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
@@ -28,7 +29,7 @@ export function createStarterEquipmentProfile(): EquipmentProfile {
       instance('starter-cask-lid-buckler', 'cask-lid-buckler'),
       instance('starter-gnarled-branch', 'gnarled-branch'),
     ],
-    loadouts: { mara: {}, tavi: {}, oren: {} },
+    loadouts: Object.fromEntries(squadMemberIds.map((id) => [id, {}])),
   };
 }
 
@@ -206,11 +207,18 @@ export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
   if (migrated.schemaVersion === 2) {
     migrated = {
       ...migrated,
-      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      schemaVersion: 3,
       inventory: migrated.inventory.map((item) => ({
         ...item,
         definitionId: migrateEquipmentDefinitionId(item.definitionId),
       })),
+    };
+  }
+  if (migrated.schemaVersion === 3) {
+    migrated = {
+      ...migrated,
+      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      loadouts: migrateSquadMemberRecord(migrated.loadouts),
     };
   }
   assertProfile(migrated);
