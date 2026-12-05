@@ -720,13 +720,8 @@ function EquipmentSlot(props: {
           secondaryClick.current = Boolean(item && event.pointerType === 'mouse' && event.button === 2);
           if (secondaryClick.current) event.stopPropagation();
         }}
-        onContextMenu={(event) => {
-          if (!item || event.button !== 2 || props.loading) return;
-          event.preventDefault();
-          props.onMove(item, { kind: 'inventory' });
-        }}
         onClickCapture={(event) => {
-          if (item && (secondaryClick.current || event.button !== 0)) {
+          if (secondaryClick.current || (item && event.button !== 0)) {
             event.preventDefault();
             event.stopPropagation();
             return;
@@ -758,6 +753,9 @@ function EquipmentSlot(props: {
             onSelect={props.vaultMode
               ? () => props.onToggleVaultMark(item.instanceId)
               : props.onSelect}
+            onSecondaryAction={() => {
+              if (!props.vaultMode) props.onMove(item, { kind: 'inventory' });
+            }}
             selected={props.selectedItemId === item.instanceId}
             markedForVault={props.markedVaultIds.includes(item.instanceId)}
             dragDisabled={props.vaultMode}
@@ -889,6 +887,7 @@ function EquipmentTile(props: {
   loading: boolean;
   selected: boolean;
   onSelect: SelectEquipment;
+  onSecondaryAction?: () => void;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
   markedForVault?: boolean;
@@ -922,6 +921,10 @@ function EquipmentTile(props: {
       disabled={props.loading}
       onClick={(event) => {
         event.stopPropagation();
+        if (props.onSecondaryAction && event.button !== 0) {
+          event.preventDefault();
+          return;
+        }
         if (suppressClick.current) {
           suppressClick.current = false;
           return;
@@ -933,6 +936,12 @@ function EquipmentTile(props: {
           offsetX: event.clientX - bounds.left,
           offsetY: event.clientY - bounds.top,
         });
+      }}
+      onContextMenu={(event) => {
+        if (!props.onSecondaryAction || event.button !== 2 || props.loading) return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onSecondaryAction();
       }}
       onBlur={props.onDismissTooltip}
       onFocus={(event) => props.onInspect(props.item.instanceId, event.currentTarget)}
