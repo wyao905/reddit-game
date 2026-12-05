@@ -715,6 +715,11 @@ function EquipmentSlot(props: {
         aria-label={`${props.slot.label}: ${item?.name ?? 'Empty'}`}
         className="equipment-slot"
         onClick={equipSelected}
+        onContextMenu={(event) => {
+          if (!item || event.button !== 2 || props.loading) return;
+          event.preventDefault();
+          props.onMove(item, { kind: 'inventory' });
+        }}
         onClickCapture={(event) => {
           if (
             props.selectedItem &&
