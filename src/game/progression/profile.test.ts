@@ -12,7 +12,7 @@ const emptyPoints = { maxHealth: 0, attack: 0, defense: 0, magic: 0, resistance:
 describe('progression profile', () => {
   it('starts a new squad at level 1 with no Crowns', () => {
     expect(createProgressionProfile()).toMatchObject({
-      schemaVersion: 6,
+      schemaVersion: 7,
       memberNames: { 'member-1': 'Explorer 1', 'member-2': 'Explorer 2', 'member-3': 'Explorer 3' },
       squadLevel: 1,
       experienceIntoLevel: 0,
@@ -20,6 +20,7 @@ describe('progression profile', () => {
         'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints,
       },
       factionChoice: { status: 'unselected' },
+      contributedCrowns: {},
       resources: { crowns: 0 },
     });
   });
@@ -30,7 +31,7 @@ describe('progression profile', () => {
       revision: 3,
       resources: { supplies: 240 },
     }, 4)).toEqual({
-      schemaVersion: 6,
+      schemaVersion: 7,
       revision: 3,
       squadLevel: 4,
       experienceIntoLevel: 0,
@@ -39,6 +40,7 @@ describe('progression profile', () => {
       },
       factionChoice: { status: 'unselected' },
       bossClears: {},
+      contributedCrowns: {},
       memberNames: { 'member-1': 'Mara', 'member-2': 'Oren', 'member-3': 'Tavi' },
       resources: { crowns: 240 },
     });
@@ -48,7 +50,7 @@ describe('progression profile', () => {
     const { attributeAllocations: _points, ...old } = createProgressionProfile();
     const migrated = migrateProgressionProfile({ ...old, schemaVersion: 5, squadLevel: 4,
       experienceIntoLevel: 77 });
-    expect(migrated).toMatchObject({ schemaVersion: 6, squadLevel: 4, experienceIntoLevel: 77,
+    expect(migrated).toMatchObject({ schemaVersion: 7, squadLevel: 4, experienceIntoLevel: 77,
       attributeAllocations: { 'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints } });
     const assigned = replaceAttributeAllocations(migrated, [
       { memberId: 'member-1', points: { ...emptyPoints, maxHealth: 15 } },
