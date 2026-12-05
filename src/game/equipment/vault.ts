@@ -50,15 +50,20 @@ export function depositVaultItems(equipment: EquipmentProfile, vault: VaultProfi
     instanceIds.some((id) => typeof id !== 'string' || !id)) {
     throw new Error('Choose unique equipment to send to the Vault.');
   }
-  const equipped = new Set(Object.values(equipment.loadouts).flatMap((loadout) => Object.values(loadout)));
   const depositing = equipment.inventory.filter((item) => selected.has(item.instanceId));
-  if (depositing.length !== selected.size || depositing.some((item) => equipped.has(item.instanceId))) {
-    throw new Error('Choose unequipped inventory equipment.');
-  }
+  if (depositing.length !== selected.size) throw new Error('Choose owned equipment to send to the Vault.');
   if (vault.items.length + depositing.length > VAULT_CAPACITY) throw new Error('Vault is full.');
+  const updatedEquipment: EquipmentProfile = {
+    ...equipment,
+    revision: equipment.revision + 1,
+    inventory: equipment.inventory.filter((item) => !selected.has(item.instanceId)),
+    loadouts: Object.fromEntries(Object.entries(equipment.loadouts).map(([memberId, loadout]) => [
+      memberId, Object.fromEntries(Object.entries(loadout).filter(([, id]) => !selected.has(id))),
+    ])),
+  };
+  assertProfile(updatedEquipment);
   return {
-    equipment: { ...equipment, revision: equipment.revision + 1,
-      inventory: equipment.inventory.filter((item) => !selected.has(item.instanceId)) },
+    equipment: updatedEquipment,
     vault: { ...vault, revision: vault.revision + 1, items: [...vault.items, ...depositing] },
   };
 }

@@ -26,10 +26,11 @@ export type DraftInventoryOrder = string[];
 export function reconcileVaultDeposit(draft: DraftLoadouts, inventoryOrder: DraftInventoryOrder,
   depositedIds: readonly string[]): { draft: DraftLoadouts; inventoryOrder: DraftInventoryOrder } {
   const deposited = new Set(depositedIds);
-  if (Object.values(draft).some((loadout) => Object.values(loadout).some((id) => deposited.has(id)))) {
-    throw new Error('Equipped draft items cannot be sent to the Vault.');
-  }
-  return { draft, inventoryOrder: inventoryOrder.filter((id) => !deposited.has(id)) };
+  return {
+    draft: Object.fromEntries(Object.entries(draft).map(([memberId, loadout]) => [memberId,
+      Object.fromEntries(Object.entries(loadout).filter(([, id]) => !deposited.has(id)))])),
+    inventoryOrder: inventoryOrder.filter((id) => !deposited.has(id)),
+  };
 }
 
 export interface MemberEquipmentPreview {

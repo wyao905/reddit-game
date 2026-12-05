@@ -161,7 +161,9 @@ export function PreparationScreen(props: {
     const deposited = pendingVaultDeposit.current;
     pendingVaultDeposit.current = undefined;
     if (deposited) {
-      setInventoryOrder((current) => reconcileVaultDeposit(draft, current, deposited).inventoryOrder);
+      const reconciled = reconcileVaultDeposit(draft, inventoryOrder, deposited);
+      setDraft(reconciled.draft);
+      setInventoryOrder(reconciled.inventoryOrder);
     } else {
       setDraft(savedDraft);
       setInventoryOrder(savedInventoryOrder);
@@ -345,11 +347,6 @@ export function PreparationScreen(props: {
 
   function sendMarkedToVault() {
     if (props.loading || !props.vaultStatus.unlocked || !markedVaultIds.length) return;
-    const equippedInDraft = new Set(Object.values(draft).flatMap((loadout) => Object.values(loadout)));
-    if (markedVaultIds.some((id) => equippedInDraft.has(id))) {
-      setInteractionError('Remove marked equipment from the squad before sending it to the Vault.');
-      return;
-    }
     if (props.vaultStatus.stored + markedVaultIds.length > props.vaultStatus.capacity) {
       setInteractionError('Vault is full. Unmark enough equipment.');
       return;
@@ -466,6 +463,10 @@ export function PreparationScreen(props: {
               selectedItem={selectedItem}
               selectedItemId={selectedItemId}
               flashingStats={flashingStats[member.id] ?? []}
+              vaultMode={vaultMode}
+              markedVaultIds={markedVaultIds}
+              onToggleVaultMark={(id) => setMarkedVaultIds((current) => current.includes(id)
+                ? current.filter((entry) => entry !== id) : [...current, id])}
             />
           ))}
         </section>
@@ -548,6 +549,9 @@ function MemberLoadout(props: {
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
   onRename: (name: string) => void;
+  vaultMode: boolean;
+  markedVaultIds: string[];
+  onToggleVaultMark: (instanceId: string) => void;
 }) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(props.member.name);
@@ -590,6 +594,9 @@ function MemberLoadout(props: {
             selectedItem={props.selectedItem}
             selectedItemId={props.selectedItemId}
             slot={slot}
+            vaultMode={props.vaultMode}
+            markedVaultIds={props.markedVaultIds}
+            onToggleVaultMark={props.onToggleVaultMark}
           />
         ))}
       </div>
@@ -665,6 +672,9 @@ function EquipmentSlot(props: {
   onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
+  vaultMode: boolean;
+  markedVaultIds: string[];
+  onToggleVaultMark: (instanceId: string) => void;
 }) {
   const destination: EquipmentDestination = {
     kind: 'slot',
@@ -677,7 +687,7 @@ function EquipmentSlot(props: {
   const { isDropTarget, ref } = useDroppable({
     id: `slot:${props.memberId}:${props.slot.slot}`,
     data: destination,
-    disabled: props.loading,
+    disabled: props.loading || props.vaultMode,
     collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
@@ -734,8 +744,12 @@ function EquipmentSlot(props: {
             loading={props.loading}
             onDismissTooltip={props.onDismissTooltip}
             onInspect={props.onInspect}
-            onSelect={props.onSelect}
+            onSelect={props.vaultMode
+              ? () => props.onToggleVaultMark(item.instanceId)
+              : props.onSelect}
             selected={props.selectedItemId === item.instanceId}
+            markedForVault={props.markedVaultIds.includes(item.instanceId)}
+            dragDisabled={props.vaultMode}
           />
         ) : (
           <span className="empty-slot" aria-hidden="true">+</span>
@@ -814,7 +828,7 @@ function InventoryPanel(props: {
           onClick={props.onSendToVault} type="button">Send to Vault ({props.markedVaultIds.length})</button>
       </div>}
       <p className="inventory-hint">
-        {props.vaultMode ? 'Select inventory items to send to the Vault.'
+        {props.vaultMode ? 'Select equipment in the inventory or squad slots to send to the Vault.'
           : 'Drop or place carried equipment into the shared inventory.'}
       </p>
       <div className="inventory-list">

@@ -71,11 +71,18 @@ describe('Vault storage', () => {
       .toThrow('Inventory is full');
   });
 
-  it('rejects sending an equipped item or duplicate deposit IDs', () => {
+  it('unequips and stores equipped items in the same change', () => {
     const equipment = createStarterEquipmentProfile();
     equipment.loadouts['member-1'] = { mainHand: 'starter-short-sword-1' };
-    expect(() => depositVaultItems(equipment, createVaultProfile(), ['starter-short-sword-1']))
-      .toThrow('unequipped');
+    const result = depositVaultItems(equipment, createVaultProfile(), ['starter-short-sword-1']);
+    expect(result.equipment.loadouts['member-1']?.mainHand).toBeUndefined();
+    expect(result.equipment.inventory.some((item) => item.instanceId === 'starter-short-sword-1')).toBe(false);
+    expect(result.vault.items[0]?.instanceId).toBe('starter-short-sword-1');
+    expect(equipment.loadouts['member-1']?.mainHand).toBe('starter-short-sword-1');
+  });
+
+  it('rejects duplicate deposit IDs', () => {
+    const equipment = createStarterEquipmentProfile();
     expect(() => depositVaultItems(equipment, createVaultProfile(),
       ['starter-short-sword-2', 'starter-short-sword-2'])).toThrow('unique');
   });
