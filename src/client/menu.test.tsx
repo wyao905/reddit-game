@@ -26,7 +26,7 @@ describe('main menu and area list', () => {
   it('keeps Discoveries out of the menu until the Archive building is implemented', () => {
     const html = renderToStaticMarkup(
       <MainMenu world={world} loading={false}
-        onSquad={() => {}} onAreas={() => {}} onSwitchFaction={() => {}} />
+        onSquad={() => {}} onAreas={() => {}} onWorks={() => {}} onSwitchFaction={() => {}} />
     );
     expect(html).not.toContain('Discoveries');
     expect(html).toContain('Start expedition');

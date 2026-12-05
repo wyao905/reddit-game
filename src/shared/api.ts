@@ -118,6 +118,33 @@ export interface WorldView {
   canSwitchFaction: boolean;
 }
 
+export interface FactionWorksView {
+  factionName: string;
+  crowns: number;
+  progressionRevision: number;
+  initiatives: Array<{
+    id: string;
+    kind: 'route' | 'building';
+    name: string;
+    description: string;
+    targetCrowns: number;
+    contributedCrowns: number;
+    personalContributedCrowns: number;
+  }>;
+}
+
+export interface FactionContributionRequest {
+  initiativeId: string;
+  requestedCrowns: number;
+  requestId: string;
+  progressionRevision: number;
+}
+
+export interface FactionContributionResponse {
+  works: FactionWorksView;
+  chargedCrowns: number;
+}
+
 export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;

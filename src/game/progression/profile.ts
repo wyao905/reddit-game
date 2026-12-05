@@ -4,7 +4,7 @@ import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel, emptyAttributeAllocation,
   type AttributeAllocation } from '../../shared/attributes.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 6;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 7;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -19,6 +19,9 @@ export interface ProgressionProfile {
   memberNames: Record<SquadMemberId, string>;
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
+  contributedCrowns: Record<string, number>;
+  lastContribution?: { requestId: string; factionId: FactionId; initiativeId: string;
+    requestedCrowns: number; chargedCrowns: number };
   resources: {
     crowns: number;
   };
@@ -34,6 +37,7 @@ export function createProgressionProfile(): ProgressionProfile {
     memberNames: { ...starterMemberNames },
     factionChoice: { status: 'unselected' },
     bossClears: {},
+    contributedCrowns: {},
     resources: { crowns: 0 },
   };
 }
@@ -57,6 +61,19 @@ export function assertProgressionProfile(
   }
   if (!profile.bossClears || typeof profile.bossClears !== 'object') {
     throw new Error('Boss clear record is invalid.');
+  }
+  if (!profile.contributedCrowns || typeof profile.contributedCrowns !== 'object' ||
+    Object.values(profile.contributedCrowns).some((amount) =>
+      !Number.isSafeInteger(amount) || amount < 0)) {
+    throw new Error('Contribution record is invalid.');
+  }
+  if (profile.lastContribution && (
+    typeof profile.lastContribution.requestId !== 'string' ||
+    !isFactionId(profile.lastContribution.factionId) ||
+    typeof profile.lastContribution.initiativeId !== 'string' ||
+    !Number.isSafeInteger(profile.lastContribution.requestedCrowns) ||
+    !Number.isSafeInteger(profile.lastContribution.chargedCrowns))) {
+    throw new Error('Last contribution is invalid.');
   }
   if (
     !Number.isInteger(profile.squadLevel) ||
@@ -119,11 +136,14 @@ export function migrateProgressionProfile(
         experienceIntoLevel: 0 }
     : named;
   const allocated = experienced.schemaVersion === 5
-    ? { ...experienced, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+    ? { ...experienced, schemaVersion: 6,
         attributeAllocations: emptyMemberAttributes() }
     : experienced;
-  assertProgressionProfile(allocated);
-  return allocated;
+  const contributed = allocated.schemaVersion === 6
+    ? { ...allocated, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION, contributedCrowns: {} }
+    : allocated;
+  assertProgressionProfile(contributed);
+  return contributed;
 }
 
 export function replaceAttributeAllocations(

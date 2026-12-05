@@ -5,20 +5,26 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { combatBuffs } from '../shared/auto-combat-buffs.js';
 import type { AutoCombatAction } from '../shared/auto-combat.js';
-import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest, ExpeditionView, PreparationView, WorldView } from '../shared/api.js';
+import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest,
+  ExpeditionView, FactionContributionRequest, FactionContributionResponse, FactionWorksView, PreparationView,
+  WorldView } from '../shared/api.js';
 import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
 import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
+import { FactionWorksScreen } from './faction-works.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 
-type Screen = 'title' | 'loading' | 'faction' | 'menu' | 'areas' | 'squad' | 'expedition';
+type Screen = 'title' | 'loading' | 'faction' | 'menu' | 'works' | 'areas' | 'squad' | 'expedition';
 type SquadOrigin = 'menu' | 'areas';
 
 function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const [world, setWorld] = useState<WorldView>();
   const [preparation, setPreparation] = useState<PreparationView>();
+  const [works, setWorks] = useState<FactionWorksView>();
+  const [contributionMessage, setContributionMessage] = useState<string>();
+  const pendingContribution = useRef<FactionContributionRequest | undefined>(undefined);
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [selectedAreaId, setSelectedAreaId] = useState<string>();
   const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
@@ -82,6 +88,36 @@ function App() {
     });
   }
 
+  function openWorks(): void {
+    void run(async () => {
+      setWorks(await request<FactionWorksView>('/api/faction/works'));
+      setContributionMessage(undefined);
+      setScreen('works');
+    });
+  }
+
+  function refreshWorks(): void {
+    void run(async () => setWorks(await request<FactionWorksView>('/api/faction/works')));
+  }
+
+  function contribute(initiativeId: string, requestedCrowns: number): void {
+    if (!works || loading) return;
+    const previous = pendingContribution.current;
+    const command: FactionContributionRequest = previous &&
+      previous.initiativeId === initiativeId && previous.requestedCrowns === requestedCrowns &&
+      previous.progressionRevision === works.progressionRevision
+      ? previous
+      : { initiativeId, requestedCrowns, progressionRevision: works.progressionRevision,
+          requestId: globalThis.crypto.randomUUID() };
+    pendingContribution.current = command;
+    void run(async () => {
+      const result = await request<FactionContributionResponse>('/api/faction/works/contribute', 'POST', command);
+      pendingContribution.current = undefined;
+      setWorks(result.works);
+      setContributionMessage(`Contributed ${result.chargedCrowns} Crowns.`);
+    });
+  }
+
   function startExpedition(areaId: string): void {
     void run(async () => {
       setExpedition(await request<ExpeditionView>('/api/expeditions/start', 'POST', { areaId }));
@@ -131,7 +167,11 @@ function App() {
     {error && <p role="alert" className="error">{error}</p>}
   </main>;
   if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
-    onSquad={() => openSquad('menu')} onAreas={openAreas} onSwitchFaction={() => setScreen('faction')} />;
+    onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
+    onSwitchFaction={() => setScreen('faction')} />;
+  if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
+    error={error} message={contributionMessage} onContribute={contribute} onRefresh={refreshWorks}
+    onBack={() => setScreen('menu')} />;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
     onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
