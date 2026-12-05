@@ -672,6 +672,7 @@ function EquipmentSlot(props: {
   markedVaultIds: string[];
   onToggleVaultMark: (instanceId: string) => void;
 }) {
+  const secondaryClick = useRef(false);
   const destination: EquipmentDestination = {
     kind: 'slot',
     memberId: props.memberId,
@@ -715,12 +716,21 @@ function EquipmentSlot(props: {
         aria-label={`${props.slot.label}: ${item?.name ?? 'Empty'}`}
         className="equipment-slot"
         onClick={equipSelected}
+        onPointerDownCapture={(event) => {
+          secondaryClick.current = Boolean(item && event.pointerType === 'mouse' && event.button === 2);
+          if (secondaryClick.current) event.stopPropagation();
+        }}
         onContextMenu={(event) => {
           if (!item || event.button !== 2 || props.loading) return;
           event.preventDefault();
           props.onMove(item, { kind: 'inventory' });
         }}
         onClickCapture={(event) => {
+          if (item && (secondaryClick.current || event.button !== 0)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           if (
             props.selectedItem &&
             props.selectedItem.instanceId !== item?.instanceId &&
