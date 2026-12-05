@@ -2,7 +2,6 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { useEffect, useRef } from 'react';
 
 export function GameHeader(props: {
-  isTitle: boolean;
   busy: boolean;
   onExit: () => void;
   onError: (message: string) => void;
@@ -47,14 +46,14 @@ export function GameHeader(props: {
           }} type="button">Open Full View</button>
         </div>
       </details>
-      {!props.isTitle && <button aria-label="Exit game" className="game-header-icon"
+      <button aria-label="Exit game" className="game-header-icon"
         disabled={props.busy} onClick={props.onExit} title="Exit game" type="button">
         <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round"
           strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
           <path d="M10 3H4v18h6M10 3l8 2v14l-8 2z" />
           <path d="M12 12h10m-3-3 3 3-3 3" />
         </svg>
-      </button>}
+      </button>
     </nav>
   </header>;
 }

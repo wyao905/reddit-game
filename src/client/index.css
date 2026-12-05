@@ -60,7 +60,7 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .game-settings-menu button:hover { background: #3b5045; }
 .game-header-icon:disabled { cursor: default; }
 .game-shell { min-height: calc(100vh - 60px); max-width: 1400px; margin: 0 auto; padding: 20px; }
-.title-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.title-screen { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .title-screen h1 { font-size: clamp(2.5rem, 8vw, 5rem); }
 .title-screen button { min-width: 180px; margin-top: 18px; }
 .main-menu { max-width: 680px; }

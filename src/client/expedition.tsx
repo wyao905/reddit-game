@@ -234,8 +234,8 @@ function App() {
   }
 
   return <>
-    <GameHeader isTitle={screen === 'title'} busy={loading}
-      onExit={() => { setError(undefined); setScreen('title'); }} onError={setError} />
+    {screen !== 'title' && <GameHeader busy={loading}
+      onExit={() => { setError(undefined); setScreen('title'); }} onError={setError} />}
     {renderScreen()}
   </>;
 }
