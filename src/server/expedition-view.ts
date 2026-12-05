@@ -41,6 +41,7 @@ function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfil
       equipmentRewards: pending.map((item) => createEquipmentInventoryItemView(item)),
       inventory: (equipment?.inventory ?? []).filter((item) => !equippedIds.has(item.instanceId)).map((item) => createEquipmentInventoryItemView(item)),
       ...(equipment ? { equipmentRevision: equipment.revision } : {}),
+      ...(session.experienceResult ? { experienceResult: session.experienceResult } : {}),
       ...(fight ? { fight: createFightBackdrop(fight) } : {}),
     };
   }

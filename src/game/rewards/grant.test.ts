@@ -15,6 +15,20 @@ describe('applyRewardGrants', () => {
     expect(current.resources.crowns).toBe(0);
   });
 
+  it('grants crowns and XP in one profile revision', () => {
+    const current = createProgressionProfile();
+    const updated = applyRewardGrants({ progression: current }, [
+      { type: 'resource', resourceId: 'crowns', amount: 20 },
+      { type: 'experience', amount: 230 },
+    ]);
+    expect(updated.progression).toMatchObject({
+      revision: 1, squadLevel: 3, experienceIntoLevel: 10,
+      resources: { crowns: 20 },
+    });
+    expect(updated.experienceApplied).toBe(230);
+    expect(current.squadLevel).toBe(1);
+  });
+
   it('rejects reward types whose ownership model is not implemented', () => {
     expect(() =>
       applyRewardGrants(

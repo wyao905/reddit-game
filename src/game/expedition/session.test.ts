@@ -26,6 +26,7 @@ describe('auto expedition', () => {
     let fights = 0;
     let choices = 0;
     let victoriesWithOffers = 0;
+    let expectedExperience = 0;
     for (let step = 0; step < 30 && session.phase !== 'complete'; step += 1) {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
         const fight = session.activeEncounter.fight;
@@ -34,6 +35,9 @@ describe('auto expedition', () => {
           expect(unit.health).toBe(Math.min(unit.maxHealth, session.squadHealth[unit.id] ?? unit.maxHealth));
         }
         expect(fight.result).toBe('victory');
+        expectedExperience += (fight.defeatedEnemyIds ?? []).reduce((total, id) =>
+          total + (session.activeEncounter?.kind === 'combat'
+            ? session.activeEncounter.experienceByEnemyId?.[id] ?? 0 : 0), 0);
         fights += 1;
         const shouldOffer = session.currentIndex < session.plan.encounters.length - 1;
         session = advanceAutoExpedition(session, prototypeEventRegistry);
@@ -45,10 +49,12 @@ describe('auto expedition', () => {
           expect(session.phase).toBe('complete');
         }
       } else if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
+        const experienceBeforeEvent = session.experienceEarned;
         expect(seenEvents.has(session.activeEncounter.modelId)).toBe(false);
         seenEvents.add(session.activeEncounter.modelId);
         const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
         session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
+        expect(session.experienceEarned).toBe(experienceBeforeEvent);
       } else if (session.phase === 'summary') {
         const afterEvent = session.activeEncounter?.kind === 'event';
         session = advanceAutoExpedition(session, prototypeEventRegistry);
@@ -64,11 +70,38 @@ describe('auto expedition', () => {
     expect(session.plan.encounters).toHaveLength(7);
     expect(fights).toBeGreaterThanOrEqual(4);
     expect(choices).toBe(victoriesWithOffers);
+    expect(session.experienceEarned).toBe(expectedExperience);
     const first = grantExpeditionRewards(session, createProgressionProfile());
     const second = grantExpeditionRewards(first.expedition, first.progression);
     expect(first.granted).toBe(true);
     expect(second.granted).toBe(false);
     expect(first.progression.resources.crowns).toBeGreaterThanOrEqual(100);
+    expect(first.expedition.experienceResult?.earned).toBe(expectedExperience);
+    expect(first.expedition.experienceResult?.experienceBefore).toBe(0);
+    expect(second.progression.experienceIntoLevel).toBe(first.progression.experienceIntoLevel);
+  });
+
+  it('keeps XP for enemies defeated before a failed fight', () => {
+    let session = start(19);
+    for (let step = 0; step < 6 && session.activeEncounter?.kind !== 'combat'; step += 1) {
+      if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
+        const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
+        session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
+      } else if (session.phase === 'summary') {
+        session = advanceAutoExpedition(session, prototypeEventRegistry);
+      }
+    }
+    if (session.activeEncounter?.kind !== 'combat') throw new Error('Expected combat');
+    const enemyId = session.activeEncounter.fight.units.find((unit) => unit.side === 'enemy')!.id;
+    const xp = session.activeEncounter.experienceByEnemyId![enemyId]!;
+    session.activeEncounter.fight.result = 'defeat';
+    session.activeEncounter.fight.defeatedEnemyIds = [enemyId];
+    session = advanceAutoExpedition(session, prototypeEventRegistry);
+    expect(session).toMatchObject({ phase: 'complete', status: 'failure', experienceEarned: xp });
+    const granted = grantExpeditionRewards(session, createProgressionProfile());
+    expect(granted.expedition.experienceResult?.earned).toBe(xp);
+    expect(granted.expedition.experienceResult?.experienceBefore).toBe(0);
+    expect(granted.progression.experienceIntoLevel).toBe(xp);
   });
 
   it('ends a timed-out expedition and grants only reduced Crowns', () => {

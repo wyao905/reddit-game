@@ -169,6 +169,12 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .result-victory, .result-success { background: #234a36; } .result-defeat, .result-failure { background: #5a2929; } .result-stalemate { background: #4c4430; }
 .button-row { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
 .expedition-results { --equipment-slot-size: 54px; text-align: left; }
+.experience-progress { margin: 18px 0 20px; }
+.experience-earned { margin: 0 0 10px; color: #f5d49a; }
+.experience-levels { display: flex; justify-content: space-between; margin-bottom: 6px; color: #f5d49a; }
+.experience-track { height: 16px; overflow: hidden; border: 1px solid #ba9770; border-radius: 8px; background: #17211f; }
+.experience-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #d9903d, #f5ce73); }
+.experience-count { margin: 7px 0 0; color: #e7e9df; text-align: center; font-variant-numeric: tabular-nums; }
 .reward-heading { margin-top: 22px; }
 .reward-heading .eyebrow { margin-bottom: 8px; }
 .reward-mode-list { display: flex; align-items: center; gap: 8px; }

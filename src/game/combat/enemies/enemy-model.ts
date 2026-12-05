@@ -17,11 +17,17 @@ export abstract class EnemyModel {
   abstract readonly minimumLevel: number;
   abstract readonly maximumLevel: number;
   abstract readonly basicAttackType: DamageType;
+  protected abstract readonly baseExperience: number;
   protected abstract readonly baseStats: EnemyStats;
   protected abstract readonly levelGains: readonly Partial<EnemyStats>[];
 
   supportsLevel(level: number): boolean {
     return Number.isInteger(level) && level >= this.minimumLevel && level <= this.maximumLevel;
+  }
+
+  experienceAtLevel(level: number): number {
+    if (!this.supportsLevel(level)) throw new Error(`${this.name} does not support level ${level}.`);
+    return this.baseExperience + 2 * (level - 1);
   }
 
   create(instanceId: string, level: number): CombatantDefinition {
