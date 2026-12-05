@@ -30,6 +30,14 @@ const saved: DraftLoadouts = {
 };
 
 describe('equipment draft interactions', () => {
+  it('previews attribute changes alongside equipment bonuses', () => {
+    const member = baseMember();
+    const preview = createMemberPreview(member, saved, inventory,
+      { ...member.attributePoints, maxHealth: 2, attack: 1 });
+    expect(preview.stats.maxHealth).toBe(110);
+    expect(preview.stats.attack).toBe(13);
+    expect(preview.stats.defense).toBe(11);
+  });
   it('only accepts slots supported by the equipment definition', () => {
     expect(canEquipItem(sword, 'mainHand')).toBe(true);
     expect(canEquipItem(sword, 'secondary')).toBe(false);
@@ -211,6 +219,7 @@ function baseMember(): PreparationMemberView {
     criticalChance: 0.05,
     criticalDamage: 1.5,
     blockChance: 0.05,
+    attributePoints: { maxHealth: 0, attack: 0, defense: 0, magic: 0, resistance: 0 },
     baseStats: {
       maxHealth: 100,
       attack: 10,

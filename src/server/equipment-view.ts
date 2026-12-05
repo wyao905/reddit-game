@@ -11,6 +11,7 @@ import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ProgressionProfile } from '../game/progression/profile.js';
 import { experienceToNextLevel } from '../game/progression/experience.js';
 import type { SquadMemberId } from '../game/squad/identity.js';
+import { createSquadBaseCombatants } from '../game/squad/stats.js';
 import type {
   CombatantView,
   EquipmentPreviewStats,
@@ -32,8 +33,9 @@ export function createPreparationView(
   progression: ProgressionProfile
 ): PreparationView {
   const definitionLoadouts = createDefinitionLoadoutSnapshot(profile);
+  const squadBase = createSquadBaseCombatants(progression);
   const equippedSquad = equipSquad(
-    prototypeSquad,
+    squadBase,
     definitionLoadouts,
     prototypeEquipmentRegistry
   );
@@ -62,8 +64,9 @@ export function createPreparationView(
       ...toCombatantView(member),
       name: progression.memberNames[member.id as SquadMemberId] ?? member.name,
       blockChance: member.blockChance,
+      attributePoints: { ...progression.attributeAllocations[member.id as SquadMemberId] },
       baseStats: toPreviewStats(
-        prototypeSquad.find((candidate) => candidate.id === member.id)!
+        squadBase.find((candidate) => candidate.id === member.id)!
       ),
       equipment: createEquipmentView(profile, member.id),
       skills: member.availableSkillIds.map((skillId) => {

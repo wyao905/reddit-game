@@ -37,6 +37,7 @@ import {
   migrateProgressionProfile,
   chooseFaction,
   renameSquadMember,
+  replaceAttributeAllocations,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
 import {
@@ -52,6 +53,7 @@ import { factions, getArea, isFactionId, type FactionId } from '../game/world/ar
 import { createFactionProgress, listFactionAreas, type FactionProgress } from '../game/world/access.js';
 import type {
   ApiErrorResponse,
+  AttributeAllocationRequest,
   EquipmentLoadoutRequest,
   EquipmentRewardResolutionRequest,
   ExpeditionActionRequest,
@@ -211,6 +213,44 @@ app.put('/api/squad/member/name', async (request, response) => {
       const active = storedExpedition ? migrateAutoExpeditionSession(JSON.parse(storedExpedition)) : undefined;
       if (active && active.phase !== 'complete') throw new Error('Finish the expedition before renaming a squad member.');
       const updated = renameSquadMember(current, memberId, name);
+      await transaction.multi();
+      await transaction.set(profileKey, JSON.stringify(updated));
+      const result = await transaction.exec();
+      if (result.length === 0) throw new Error('Squad changed. Refresh and try again.');
+      response.json(createPreparationView(equipment, updated));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) {
+    handleExpeditionError(response, error);
+  }
+});
+
+app.put('/api/squad/attributes', async (request, response) => {
+  try {
+    const body = request.body as Partial<AttributeAllocationRequest>;
+    if (!Number.isSafeInteger(body?.revision) || body.revision! < 0 || !Array.isArray(body?.members)) {
+      throw new Error('Provide attributes for all three squad members.');
+    }
+    const equipment = await loadOrCreateEquipmentProfile();
+    await loadOrCreateProgressionProfile(equipment);
+    const profileKey = progressionProfileKey();
+    const activeKey = expeditionKey();
+    const transaction = await redis.watch(profileKey, activeKey);
+    try {
+      const [storedProfile, storedExpedition] = await Promise.all([redis.get(profileKey), redis.get(activeKey)]);
+      if (!storedProfile) throw new Error('Progression profile is missing.');
+      const current = parseProgressionProfile(storedProfile, equipment);
+      const active = storedExpedition ? migrateAutoExpeditionSession(JSON.parse(storedExpedition)) : undefined;
+      if (active && active.phase !== 'complete') throw new Error('Finish the expedition before changing attributes.');
+      const updated = replaceAttributeAllocations(current, body.members);
+      if (updated === current) {
+        await transaction.unwatch();
+        response.json(createPreparationView(equipment, current));
+        return;
+      }
+      if (current.revision !== body.revision) throw new Error('Squad changed. Refresh and try again.');
       await transaction.multi();
       await transaction.set(profileKey, JSON.stringify(updated));
       const result = await transaction.exec();

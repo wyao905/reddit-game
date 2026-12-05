@@ -7,6 +7,7 @@ import type {
   PreparationMemberView,
   PreparationView,
 } from '../shared/api.js';
+import { attributeIds, attributeStatBonus } from '../shared/attributes.js';
 
 export type EquipmentDestination =
   | {
@@ -206,9 +207,14 @@ export function countUnequippedItems(
 export function createMemberPreview(
   member: PreparationMemberView,
   loadouts: DraftLoadouts,
-  inventory: readonly EquipmentInventoryItemView[]
+  inventory: readonly EquipmentInventoryItemView[],
+  attributePoints = member.attributePoints
 ): MemberEquipmentPreview {
   const stats = { ...member.baseStats };
+  for (const attribute of attributeIds) {
+    stats[attribute] += attributeStatBonus(attribute,
+      attributePoints[attribute] - member.attributePoints[attribute]);
+  }
   const skills: EquipmentSkillView[] = [];
   for (const instanceId of Object.values(loadouts[member.id] ?? {})) {
     const item = inventory.find((candidate) => candidate.instanceId === instanceId);
