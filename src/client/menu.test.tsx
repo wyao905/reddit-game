@@ -30,6 +30,8 @@ describe('main menu and area list', () => {
     );
     expect(html).not.toContain('Discoveries');
     expect(html).toContain('Start expedition');
+    expect(html).toContain('Faction Works');
+    expect(html).not.toContain('Faction details');
   });
 
   it('shows known area details and one unrevealed mystery card', () => {
