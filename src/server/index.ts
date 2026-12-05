@@ -50,7 +50,9 @@ import { createSeededRandom, deriveSeed } from '../game/random.js';
 import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
 import { AUTO_COMBAT_BUFF_IDS } from '../shared/auto-combat.js';
 import { factions, getArea, isFactionId, type FactionId } from '../game/world/areas.js';
-import { createFactionProgress, listFactionAreas, type FactionProgress } from '../game/world/access.js';
+import { createFactionProgress, listFactionAreas, migrateFactionProgress,
+  type FactionProgress } from '../game/world/access.js';
+import { contributeToFaction } from '../game/world/contribution.js';
 import type {
   ApiErrorResponse,
   AttributeAllocationRequest,
@@ -58,10 +60,12 @@ import type {
   EquipmentRewardResolutionRequest,
   ExpeditionActionRequest,
   ExpeditionAdvanceRequest,
+  FactionContributionRequest,
   WorldView,
 } from '../shared/api.js';
 import { createPreparationView } from './equipment-view.js';
 import { createExpeditionView } from './expedition-view.js';
+import { createFactionWorksView } from './faction-works-view.js';
 import {
   isDevCatalogSubreddit,
   seedDevCatalogInventory,
@@ -114,6 +118,62 @@ app.post('/api/faction/choose', async (request, response) => {
   } catch (error) {
     handleExpeditionError(response, error);
   }
+});
+
+app.get('/api/faction/works', async (_request, response) => {
+  try {
+    const equipment = await loadOrCreateEquipmentProfile();
+    const profile = await loadOrCreateProgressionProfile(equipment);
+    if (profile.factionChoice.status !== 'selected') throw new Error('Choose a faction first.');
+    const progress = await loadOrCreateFactionProgress(profile.factionChoice.factionId);
+    response.json(createFactionWorksView(profile, progress));
+  } catch (error) { handleExpeditionError(response, error); }
+});
+
+app.post('/api/faction/works/contribute', async (request, response) => {
+  try {
+    const body = request.body as Partial<FactionContributionRequest>;
+    if (!Number.isSafeInteger(body?.progressionRevision) || body.progressionRevision! < 0) {
+      throw new Error('Refresh faction works and try again.');
+    }
+    const equipment = await loadOrCreateEquipmentProfile();
+    const initialProfile = await loadOrCreateProgressionProfile(equipment);
+    if (initialProfile.factionChoice.status !== 'selected') throw new Error('Choose a faction first.');
+    const factionId = initialProfile.factionChoice.factionId;
+    await loadOrCreateFactionProgress(factionId);
+    const profileKey = progressionProfileKey();
+    const progressKey = `faction:progress:${factionId}`;
+    const transaction = await redis.watch(profileKey, progressKey);
+    try {
+      const [storedProfile, storedProgress] = await Promise.all([
+        redis.get(profileKey), redis.get(progressKey),
+      ]);
+      if (!storedProfile || !storedProgress) throw new Error('Faction progress is unavailable.');
+      const profile = parseProgressionProfile(storedProfile, equipment);
+      const progress = migrateFactionProgress(JSON.parse(storedProgress), factionId);
+      const result = contributeToFaction(profile, progress, {
+        initiativeId: body.initiativeId as string,
+        requestedCrowns: body.requestedCrowns as number,
+        requestId: body.requestId as string,
+      });
+      if (result.duplicate) {
+        await transaction.unwatch();
+        response.json({ works: createFactionWorksView(profile, progress), chargedCrowns: result.chargedCrowns });
+        return;
+      }
+      if (profile.revision !== body.progressionRevision) throw new Error('Squad changed. Refresh and try again.');
+      await transaction.multi();
+      await transaction.set(profileKey, JSON.stringify(result.profile));
+      await transaction.set(progressKey, JSON.stringify(result.progress));
+      const committed = await transaction.exec();
+      if (committed.length === 0) throw new Error('Faction funding changed. Refresh and try again.');
+      response.json({ works: createFactionWorksView(result.profile, result.progress),
+        chargedCrowns: result.chargedCrowns });
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) { handleExpeditionError(response, error); }
 });
 
 app.post('/api/expeditions/current', async (_request, response) => {
@@ -427,11 +487,7 @@ async function loadOrCreateFactionProgress(factionId: FactionId): Promise<Factio
     stored = await redis.get(key);
   }
   if (!stored) throw new Error('Faction progress is unavailable.');
-  const progress = JSON.parse(stored) as FactionProgress;
-  if (progress.factionId !== factionId || !Array.isArray(progress.completedProjectIds)) {
-    throw new Error('Faction progress is invalid.');
-  }
-  return progress;
+  return migrateFactionProgress(JSON.parse(stored), factionId);
 }
 
 async function createWorldView(profile: ProgressionProfile): Promise<WorldView> {
@@ -449,7 +505,8 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
           ...('unlockProjectName' in area ? {
             project: {
               name: area.unlockProjectName,
-              percent: progress.completedProjectIds.includes(area.unlockProjectId) ? 100 : 0,
+              percent: Math.floor(100 * (progress.funding[area.unlockProjectId]?.contributedCrowns ?? 0) /
+                (progress.funding[area.unlockProjectId]?.targetCrowns ?? 1)),
             },
           } : {}),
           available, playable: 'planConfig' in area, missing,
