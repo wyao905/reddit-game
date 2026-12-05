@@ -211,6 +211,13 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .member-name-control input { min-width: 0; width: 8rem; padding: 6px; }
 .member-name-control button { padding: 5px 8px; }
 .loadout-stats { grid-template-columns: repeat(2, 1fr); }
+.member-attributes { display: grid; gap: 5px; margin-top: 12px; padding: 10px; border: 1px solid #3a4947; border-radius: 8px; }
+.member-attributes-heading, .attribute-row { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.member-attributes-heading { margin-bottom: 3px; color: #f5d49a; }
+.attribute-help { margin: 0 0 4px; color: #b7c2bd; font-size: 12px; }
+.attribute-row > span:first-child { flex: 1; }
+.attribute-row button { width: 28px; height: 28px; min-width: 28px; padding: 0; }
+.attribute-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }
 .equipment-figure { position: relative; height: 320px; margin: 10px 0 16px; overflow: hidden; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }

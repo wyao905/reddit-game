@@ -1,4 +1,4 @@
-import { prototypeSquad } from '../combat/fixtures.js';
+import { createSquadBaseCombatants } from '../squad/stats.js';
 import { equipSquad } from '../equipment/loadout.js';
 import { createDefinitionLoadoutSnapshot, type EquipmentProfile } from '../equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
@@ -8,7 +8,7 @@ import type { SquadMemberId } from '../squad/identity.js';
 
 export function createAutoCombatSquadSnapshot(profile: EquipmentProfile, progression?: ProgressionProfile): AutoCombatSquadMember[] {
   const loadouts = createDefinitionLoadoutSnapshot(profile);
-  return equipSquad(prototypeSquad, loadouts, prototypeEquipmentRegistry).map((member) => {
+  return equipSquad(createSquadBaseCombatants(progression), loadouts, prototypeEquipmentRegistry).map((member) => {
     const mainId = loadouts[member.id]?.mainHand;
     const secondaryId = loadouts[member.id]?.secondary;
     const mainSkillId = mainId ? prototypeEquipmentRegistry.get(mainId).skillIds[0] : undefined;

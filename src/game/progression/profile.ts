@@ -1,8 +1,10 @@
 import { isFactionId, type FactionId } from '../world/areas.js';
 import { legacyMemberNames, squadMemberIds, starterMemberNames, type SquadMemberId } from '../squad/identity.js';
 import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
+import { allocatedAttributePoints, attributeIds, attributePointsAtLevel, emptyAttributeAllocation,
+  type AttributeAllocation } from '../../shared/attributes.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 5;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 6;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -13,6 +15,7 @@ export interface ProgressionProfile {
   revision: number;
   squadLevel: number;
   experienceIntoLevel: number;
+  attributeAllocations: Record<SquadMemberId, AttributeAllocation>;
   memberNames: Record<SquadMemberId, string>;
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
@@ -27,6 +30,7 @@ export function createProgressionProfile(): ProgressionProfile {
     revision: 0,
     squadLevel: 1,
     experienceIntoLevel: 0,
+    attributeAllocations: emptyMemberAttributes(),
     memberNames: { ...starterMemberNames },
     factionChoice: { status: 'unselected' },
     bossClears: {},
@@ -65,6 +69,7 @@ export function assertProgressionProfile(
     (nextLevelCost === null ? profile.experienceIntoLevel !== 0 : profile.experienceIntoLevel >= nextLevelCost)) {
     throw new Error('Squad experience is invalid.');
   }
+  validateMemberAttributes(profile.attributeAllocations, profile.squadLevel);
   if (!profile.memberNames || squadMemberIds.some((id) =>
     typeof profile.memberNames[id] !== 'string' ||
     profile.memberNames[id].trim().length < 1 ||
@@ -110,11 +115,57 @@ export function migrateProgressionProfile(
         memberNames: { ...legacyMemberNames } }
     : migrated;
   const experienced = named.schemaVersion === 4
-    ? { ...named, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+    ? { ...named, schemaVersion: 5,
         experienceIntoLevel: 0 }
     : named;
-  assertProgressionProfile(experienced);
-  return experienced;
+  const allocated = experienced.schemaVersion === 5
+    ? { ...experienced, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        attributeAllocations: emptyMemberAttributes() }
+    : experienced;
+  assertProgressionProfile(allocated);
+  return allocated;
+}
+
+export function replaceAttributeAllocations(
+  current: ProgressionProfile,
+  members: readonly { memberId: string; points: AttributeAllocation }[]
+): ProgressionProfile {
+  assertProgressionProfile(current);
+  if (!Array.isArray(members) || members.length !== squadMemberIds.length ||
+    new Set(members.map((member) => member?.memberId)).size !== squadMemberIds.length) {
+    throw new Error('Provide attributes for all three squad members.');
+  }
+  const allocations = Object.fromEntries(members.map((member) => [member.memberId, member.points]));
+  validateMemberAttributes(allocations, current.squadLevel);
+  return { ...current, revision: current.revision + 1,
+    attributeAllocations: Object.fromEntries(squadMemberIds.map((id) =>
+      [id, { ...allocations[id] }])) as Record<SquadMemberId, AttributeAllocation> };
+}
+
+function emptyMemberAttributes(): Record<SquadMemberId, AttributeAllocation> {
+  return Object.fromEntries(squadMemberIds.map((id) =>
+    [id, emptyAttributeAllocation()])) as Record<SquadMemberId, AttributeAllocation>;
+}
+
+function validateMemberAttributes(value: unknown, level: number): void {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+    Object.keys(value).length !== squadMemberIds.length) {
+    throw new Error('Squad attributes are invalid.');
+  }
+  const members = value as Record<string, unknown>;
+  for (const id of squadMemberIds) {
+    const points = members[id];
+    if (!points || typeof points !== 'object' || Array.isArray(points) ||
+      Object.keys(points).length !== attributeIds.length) {
+      throw new Error('Squad attributes are invalid.');
+    }
+    const allocation = points as Record<string, unknown>;
+    if (attributeIds.some((attribute) =>
+      !Number.isSafeInteger(allocation[attribute]) || (allocation[attribute] as number) < 0) ||
+      allocatedAttributePoints(allocation as AttributeAllocation) > attributePointsAtLevel(level)) {
+      throw new Error('Squad attributes exceed available points.');
+    }
+  }
 }
 
 export function renameSquadMember(current: ProgressionProfile, memberId: string, name: string): ProgressionProfile {

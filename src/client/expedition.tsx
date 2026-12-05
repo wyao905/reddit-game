@@ -5,7 +5,7 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { combatBuffs } from '../shared/auto-combat-buffs.js';
 import type { AutoCombatAction } from '../shared/auto-combat.js';
-import type { ApiErrorResponse, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest, ExpeditionView, PreparationView, WorldView } from '../shared/api.js';
+import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest, ExpeditionView, PreparationView, WorldView } from '../shared/api.js';
 import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
 import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
@@ -93,6 +93,10 @@ function App() {
     void run(async () => setPreparation(await request<PreparationView>('/api/equipment/loadout', 'PUT', body)));
   }
 
+  function updateAttributes(body: AttributeAllocationRequest): void {
+    void run(async () => setPreparation(await request<PreparationView>('/api/squad/attributes', 'PUT', body)));
+  }
+
   function renameMember(memberId: string, name: string, revision: number): void {
     void run(async () => setPreparation(await request<PreparationView>('/api/squad/member/name', 'PUT', {
       memberId, name, revision,
@@ -135,6 +139,7 @@ function App() {
     const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
       loading={loading} error={error} onSave={updateEquipment}
+      onSaveAttributes={updateAttributes}
       onRename={renameMember}
       onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id) : undefined}
       onBack={() => setScreen(squadOrigin)} />;

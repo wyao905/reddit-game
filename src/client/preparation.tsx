@@ -12,13 +12,18 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
 import { EquipmentIcon } from './equipment-icon.js';
+import { allocatedAttributePoints, attributeIds, attributePointsAtLevel,
+  type AttributeAllocation, type AttributeId } from '../shared/attributes.js';
 import type {
+  AttributeAllocationRequest,
   EquipmentInventoryItemView,
   EquipmentLoadoutRequest,
   EquipmentSlotView,
   PreparationMemberView,
   PreparationView,
 } from '../shared/api.js';
+import { adjustAttributeDraft, attributeDraftsEqual, createAttributeDraft,
+  createAttributeRequest } from './attribute-interactions.js';
 import {
   canEquipItem,
   changedPreviewStats,
@@ -63,6 +68,10 @@ type SelectEquipment = (
 ) => void;
 
 const inventoryCapacity = 60;
+const attributeLabels: Record<AttributeId, string> = {
+  maxHealth: 'Health', attack: 'Attack', defense: 'Defense',
+  magic: 'Magic', resistance: 'Resistance',
+};
 
 const equipmentPointerSensor = PointerSensor.configure({
   activationConstraints: [
@@ -76,6 +85,7 @@ export function PreparationScreen(props: {
   loading: boolean;
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
+  onSaveAttributes: (request: AttributeAllocationRequest) => void;
   onRename: (memberId: string, name: string, revision: number) => void;
   onStart?: (() => void) | undefined;
   startLabel?: string | undefined;
@@ -103,6 +113,13 @@ export function PreparationScreen(props: {
     () => createDraftInventoryOrder(props.preparation),
     [props.preparation.revision]
   );
+  const savedAttributeKey = JSON.stringify(props.preparation.members.map((member) =>
+    [member.id, member.attributePoints]));
+  const savedAttributes = useMemo(
+    () => createAttributeDraft(props.preparation),
+    [savedAttributeKey]
+  );
+  const [attributeDraft, setAttributeDraft] = useState(savedAttributes);
   const [draft, setDraft] = useState<DraftLoadouts>(savedDraft);
   const [inventoryOrder, setInventoryOrder] = useState<DraftInventoryOrder>(
     savedInventoryOrder
@@ -131,6 +148,7 @@ export function PreparationScreen(props: {
   const dirty =
     !draftsEqual(savedDraft, draft, memberIds) ||
     !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
+  const attributesDirty = !attributeDraftsEqual(savedAttributes, attributeDraft);
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
@@ -142,6 +160,8 @@ export function PreparationScreen(props: {
     setInteractionError(undefined);
     setFlashingStats({});
   }, [savedDraft, savedInventoryOrder]);
+
+  useEffect(() => setAttributeDraft(savedAttributes), [savedAttributes]);
 
   useEffect(() => {
     function followPointer(event: PointerEvent) {
@@ -207,12 +227,14 @@ export function PreparationScreen(props: {
         const before = createMemberPreview(
           member,
           draft,
-          props.preparation.inventory
+          props.preparation.inventory,
+          attributeDraft[member.id]
         ).stats;
         const after = createMemberPreview(
           member,
           next,
-          props.preparation.inventory
+          props.preparation.inventory,
+          attributeDraft[member.id]
         ).stats;
         const stats = changedPreviewStats(before, after);
         return stats.length > 0 ? [[member.id, stats]] : [];
@@ -225,6 +247,22 @@ export function PreparationScreen(props: {
     setCarryVisible(Boolean(displacedItemId));
     setTooltip(undefined);
     setFlashingStats(changed);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashingStats({}), 500);
+  }
+
+  function adjustAttribute(memberId: string, attribute: AttributeId, delta: -1 | 1): void {
+    if (props.loading) return;
+    const next = adjustAttributeDraft(attributeDraft, memberId, attribute, delta,
+      props.preparation.squadLevel);
+    if (next === attributeDraft) return;
+    const member = props.preparation.members.find((entry) => entry.id === memberId)!;
+    const before = createMemberPreview(member, draft, props.preparation.inventory,
+      attributeDraft[memberId]).stats;
+    const after = createMemberPreview(member, draft, props.preparation.inventory,
+      next[memberId]).stats;
+    setAttributeDraft(next);
+    setFlashingStats({ [memberId]: changedPreviewStats(before, after) });
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlashingStats({}), 500);
   }
@@ -330,6 +368,16 @@ export function PreparationScreen(props: {
             >
               {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
             </button>
+            <button
+              className="save-loadout-button"
+              disabled={props.loading || !attributesDirty}
+              onClick={() => props.onSaveAttributes(createAttributeRequest(
+                props.preparation.progressionRevision, attributeDraft, memberIds
+              ))}
+              type="button"
+            >
+              {props.loading && attributesDirty ? 'Saving...' : 'Save Attributes'}
+            </button>
             {props.onStart && (
               <button disabled={props.loading} onClick={props.onStart} type="button">
                 {props.loading ? 'Preparing...' : props.startLabel ?? 'Begin expedition'}
@@ -340,7 +388,7 @@ export function PreparationScreen(props: {
         </header>
         <p className="preparation-intro">
           Drag equipment into a compatible slot, or select an item and then a
-          slot. Save the complete loadout when you are satisfied with the draft.
+          slot. Allocate points for each member. Save loadout and attributes when ready.
         </p>
         <nav className="member-tabs" aria-label="Squad members">
           {props.preparation.members.map((member) => (
@@ -373,8 +421,13 @@ export function PreparationScreen(props: {
               preview={createMemberPreview(
                 member,
                 draft,
-                props.preparation.inventory
+                props.preparation.inventory,
+                attributeDraft[member.id]
               )}
+              attributePoints={attributeDraft[member.id] ?? member.attributePoints}
+              attributePointsAvailable={attributePointsAtLevel(props.preparation.squadLevel) -
+                allocatedAttributePoints(attributeDraft[member.id] ?? member.attributePoints)}
+              onAdjustAttribute={(attribute, delta) => adjustAttribute(member.id, attribute, delta)}
               selectedItem={selectedItem}
               selectedItemId={selectedItemId}
               flashingStats={flashingStats[member.id] ?? []}
@@ -430,6 +483,9 @@ function MemberLoadout(props: {
   squadLevel: number;
   loadout: DraftLoadouts[string];
   preview: MemberEquipmentPreview;
+  attributePoints: AttributeAllocation;
+  attributePointsAvailable: number;
+  onAdjustAttribute: (attribute: AttributeId, delta: -1 | 1) => void;
   flashingStats: PreviewStat[];
   inventoryById: Map<string, EquipmentInventoryItemView>;
   selectedItem?: EquipmentInventoryItemView | undefined;
@@ -487,6 +543,25 @@ function MemberLoadout(props: {
             selectedItemId={props.selectedItemId}
             slot={slot}
           />
+        ))}
+      </div>
+      <div className="member-attributes">
+        <div className="member-attributes-heading">
+          <strong>Attributes</strong>
+          <span>{props.attributePointsAvailable} available</span>
+        </div>
+        <p className="attribute-help">Health +5 per point; others +1.</p>
+        {attributeIds.map((attribute) => (
+          <div className="attribute-row" key={attribute}>
+            <span>{attributeLabels[attribute]}</span>
+            <button aria-label={`Remove ${attributeLabels[attribute]} point from ${props.member.name}`}
+              disabled={props.loading || props.attributePoints[attribute] === 0}
+              onClick={() => props.onAdjustAttribute(attribute, -1)} type="button">−</button>
+            <span className="attribute-count">{props.attributePoints[attribute]}</span>
+            <button aria-label={`Add ${attributeLabels[attribute]} point to ${props.member.name}`}
+              disabled={props.loading || props.attributePointsAvailable === 0}
+              onClick={() => props.onAdjustAttribute(attribute, 1)} type="button">+</button>
+          </div>
         ))}
       </div>
       <dl className="loadout-stats">

@@ -46,4 +46,23 @@ describe('createPreparationView', () => {
     expect(view.inventory.find((item) => item.instanceId === 'starter-short-sword-1')?.equipped?.memberName).toBe('Rowan');
     expect(createAutoCombatSquadSnapshot(equipment, progression)[0]).toMatchObject({ id: 'member-1', name: 'Rowan' });
   });
+
+  it('uses saved member points in both preparation and combat while keeping equipment bonuses', () => {
+    const equipment = createStarterEquipmentProfile();
+    equipment.loadouts['member-1'] = { mainHand: 'starter-short-sword-1' };
+    const progression = createProgressionProfile();
+    progression.squadLevel = 2;
+    progression.attributeAllocations['member-1'] = {
+      maxHealth: 2, attack: 3, defense: 0, magic: 0, resistance: 0,
+    };
+    const prepared = createPreparationView(equipment, progression).members[0]!;
+    const combat = createAutoCombatSquadSnapshot(equipment, progression)[0]!;
+    expect(prepared.attributePoints).toEqual(progression.attributeAllocations['member-1']);
+    expect(prepared.baseStats).toMatchObject({ maxHealth: 58, attack: 12 });
+    expect(prepared.maxHealth).toBe(combat.maxHealth);
+    expect(prepared.attack).toBe(combat.attack);
+    expect(prepared.speed).toBe(combat.speed);
+    expect(prepared.criticalChance).toBe(combat.criticalChance);
+    expect(createPreparationView(equipment, progression).members[1]?.baseStats.maxHealth).toBe(48);
+  });
 });

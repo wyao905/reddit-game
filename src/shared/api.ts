@@ -1,4 +1,5 @@
 import type { ExperienceResult } from './experience.js';
+import type { AttributeAllocation } from './attributes.js';
 
 export type CombatSide = 'squad' | 'enemy';
 
@@ -68,6 +69,7 @@ export interface EquipmentInventoryItemView {
 export interface PreparationMemberView extends CombatantView {
   blockChance: number;
   baseStats: EquipmentPreviewStats;
+  attributePoints: AttributeAllocation;
   equipment: EquipmentSlotView[];
   skills: EquipmentSkillView[];
 }
@@ -93,6 +95,11 @@ export interface PreparationView {
   experienceToNextLevel: number | null;
   members: PreparationMemberView[];
   inventory: EquipmentInventoryItemView[];
+}
+
+export interface AttributeAllocationRequest {
+  revision: number;
+  members: Array<{ memberId: string; points: AttributeAllocation }>;
 }
 
 export interface WorldView {
