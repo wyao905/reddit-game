@@ -145,6 +145,39 @@ export interface FactionContributionResponse {
   chargedCrowns: number;
 }
 
+export interface VaultView {
+  unlocked: boolean;
+  capacity: number;
+  vaultRevision: number;
+  equipmentRevision: number;
+  inventory: EquipmentInventoryItemView[];
+  items: EquipmentInventoryItemView[];
+}
+
+export interface VaultStatusView {
+  unlocked: boolean;
+  capacity: number;
+  stored: number;
+  revision: number;
+}
+
+export interface VaultWithdrawalRequest {
+  instanceId: string;
+  vaultRevision: number;
+  equipmentRevision: number;
+}
+
+export interface VaultDepositRequest {
+  instanceIds: string[];
+  vaultRevision: number;
+  equipmentRevision: number;
+}
+
+export interface VaultDepositResponse {
+  preparation: PreparationView;
+  vaultRevision: number;
+}
+
 export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;
@@ -200,6 +233,7 @@ export type ExpeditionStageView =
       equipmentRewards: EquipmentInventoryItemView[];
       inventory: EquipmentInventoryItemView[];
       equipmentRevision?: number;
+      vault?: { capacity: number; stored: number };
       fight?: import('./auto-combat.js').AutoCombatFight;
       experienceResult?: ExperienceResult;
     };

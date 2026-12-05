@@ -17,17 +17,22 @@ const routeInitiatives: FactionInitiative[] = areas.flatMap((area) =>
         kind: 'route' as const,
         name: area.unlockProjectName,
         description: `Open the route to ${area.name}.`,
-        targetCrowns: 500,
+        targetCrowns: 250_000,
       }]
     : []
 );
 
 export function factionInitiatives(factionId: FactionId): FactionInitiative[] {
-  return routeInitiatives.filter((initiative) => initiative.factionId === factionId);
+  return [
+    ...routeInitiatives.filter((initiative) => initiative.factionId === factionId),
+    { id: 'vault', factionId, kind: 'building', name: 'Vault',
+      description: 'Unlock personal equipment storage for every faction member.',
+      targetCrowns: 500_000 },
+  ];
 }
 
 export function getFactionInitiative(factionId: FactionId, id: string): FactionInitiative {
   const initiative = factionInitiatives(factionId).find((entry) => entry.id === id);
-  if (!initiative) throw new Error('Choose a project from your faction.');
+  if (!initiative) throw new Error('Choose a faction work.');
   return initiative;
 }

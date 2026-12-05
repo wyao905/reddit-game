@@ -7,6 +7,7 @@ export function FactionWorksScreen(props: {
   error?: string | undefined;
   message?: string | undefined;
   onContribute: (initiativeId: string, requestedCrowns: number) => void;
+  onVisitVault: () => void;
   onRefresh: () => void;
   onBack: () => void;
 }) {
@@ -48,7 +49,8 @@ export function FactionWorksScreen(props: {
       if (validAmount && !complete && !props.loading) props.onContribute(selected.id, requested);
     }}>
       <h2>{selected.name}</h2>
-      {complete ? <p>Complete</p> : <>
+      {complete ? <><p>Complete</p>{selected.kind === 'building' && selected.id === 'vault' &&
+        <button disabled={props.loading} onClick={props.onVisitVault} type="button">Visit Vault</button>}</> : <>
         <label htmlFor="faction-donation">Crowns to contribute</label>
         <input id="faction-donation" min="1" onChange={(event) => setAmount(event.target.value)}
           step="1" type="number" value={amount} />

@@ -6,22 +6,26 @@ import { combatBuffs } from '../shared/auto-combat-buffs.js';
 import type { AutoCombatAction } from '../shared/auto-combat.js';
 import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest,
   ExpeditionView, FactionContributionRequest, FactionContributionResponse, FactionWorksView, PreparationView,
+  VaultDepositRequest, VaultDepositResponse, VaultStatusView, VaultWithdrawalRequest, VaultView,
   WorldView } from '../shared/api.js';
 import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
 import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
 import { GameHeader } from './game-header.js';
 import { FactionWorksScreen } from './faction-works.js';
+import { VaultScreen } from './vault.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 
-type Screen = 'title' | 'loading' | 'faction' | 'menu' | 'works' | 'areas' | 'squad' | 'expedition';
+type Screen = 'title' | 'loading' | 'faction' | 'menu' | 'works' | 'areas' | 'squad' | 'vault' | 'expedition';
 type SquadOrigin = 'menu' | 'areas';
 
 function App() {
   const [screen, setScreen] = useState<Screen>('title');
   const [world, setWorld] = useState<WorldView>();
   const [preparation, setPreparation] = useState<PreparationView>();
+  const [vault, setVault] = useState<VaultView>();
+  const [vaultStatus, setVaultStatus] = useState<VaultStatusView>();
   const [works, setWorks] = useState<FactionWorksView>();
   const [contributionMessage, setContributionMessage] = useState<string>();
   const pendingContribution = useRef<FactionContributionRequest | undefined>(undefined);
@@ -76,7 +80,11 @@ function App() {
 
   function openSquad(origin: SquadOrigin): void {
     void run(async () => {
-      setPreparation(await request<PreparationView>('/api/equipment'));
+      const [nextPreparation, nextVaultStatus] = await Promise.all([
+        request<PreparationView>('/api/equipment'), request<VaultStatusView>('/api/vault/status'),
+      ]);
+      setPreparation(nextPreparation);
+      setVaultStatus(nextVaultStatus);
       setSquadOrigin(origin); setScreen('squad');
     });
   }
@@ -85,6 +93,33 @@ function App() {
     void run(async () => {
       setWorld(await request<WorldView>('/api/world'));
       setSelectedAreaId(undefined); setScreen('areas');
+    });
+  }
+
+  function openVault(): void {
+    void run(async () => {
+      setVault(await request<VaultView>('/api/vault'));
+      setScreen('vault');
+    });
+  }
+
+  function withdrawVaultItem(instanceId: string): void {
+    if (!vault || loading) return;
+    void run(async () => setVault(await request<VaultView>('/api/vault/withdraw', 'POST', {
+      instanceId, vaultRevision: vault.vaultRevision,
+      equipmentRevision: vault.equipmentRevision,
+    } satisfies VaultWithdrawalRequest)));
+  }
+
+  function sendToVault(instanceIds: string[]): void {
+    if (!preparation || !vaultStatus || loading) return;
+    void run(async () => {
+      const result = await request<VaultDepositResponse>('/api/vault/deposit', 'POST', {
+        instanceIds, equipmentRevision: preparation.revision, vaultRevision: vaultStatus.revision,
+      } satisfies VaultDepositRequest);
+      setPreparation(result.preparation);
+      setVaultStatus({ ...vaultStatus, stored: vaultStatus.stored + instanceIds.length,
+        revision: result.vaultRevision });
     });
   }
 
@@ -172,15 +207,18 @@ function App() {
     onSwitchFaction={() => setScreen('faction')} />;
   if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
     error={error} message={contributionMessage} onContribute={contribute} onRefresh={refreshWorks}
-    onBack={() => setScreen('menu')} />;
+    onVisitVault={openVault} onBack={() => setScreen('menu')} />;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
     onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
-  if (screen === 'squad' && preparation) {
+  if (screen === 'vault' && vault) return <VaultScreen vault={vault} loading={loading}
+    error={error} onWithdraw={withdrawVaultItem} onBack={() => setScreen('works')} />;
+  if (screen === 'squad' && preparation && vaultStatus) {
     const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
       loading={loading} error={error} onSave={updateEquipment}
       onSaveAttributes={updateAttributes}
+      vaultStatus={vaultStatus} onSendToVault={sendToVault}
       onRename={renameMember}
       onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id) : undefined}
       onBack={() => setScreen(squadOrigin)} />;

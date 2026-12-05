@@ -23,6 +23,16 @@ export type DraftLoadout = Partial<
 export type DraftLoadouts = Record<string, DraftLoadout>;
 export type DraftInventoryOrder = string[];
 
+export function reconcileVaultDeposit(draft: DraftLoadouts, inventoryOrder: DraftInventoryOrder,
+  depositedIds: readonly string[]): { draft: DraftLoadouts; inventoryOrder: DraftInventoryOrder } {
+  const deposited = new Set(depositedIds);
+  return {
+    draft: Object.fromEntries(Object.entries(draft).map(([memberId, loadout]) => [memberId,
+      Object.fromEntries(Object.entries(loadout).filter(([, id]) => !deposited.has(id)))])),
+    inventoryOrder: inventoryOrder.filter((id) => !deposited.has(id)),
+  };
+}
+
 export interface MemberEquipmentPreview {
   stats: EquipmentPreviewStats;
   skills: EquipmentSkillView[];

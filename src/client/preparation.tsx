@@ -21,6 +21,7 @@ import type {
   EquipmentSlotView,
   PreparationMemberView,
   PreparationView,
+  VaultStatusView,
 } from '../shared/api.js';
 import { adjustAttributeDraft, createAttributeDraft,
   createAttributeRequest } from './attribute-interactions.js';
@@ -31,10 +32,10 @@ import {
   createDraftLoadouts,
   createLoadoutRequest,
   createMemberPreview,
-  draftsEqual,
   findPrimaryDisplacedItem,
   inventoryOrdersEqual,
   moveDraftItem,
+  reconcileVaultDeposit,
   updateDraftInventoryOrder,
   type DraftInventoryOrder,
   type DraftLoadouts,
@@ -86,6 +87,8 @@ export function PreparationScreen(props: {
   error?: string | undefined;
   onSave: (request: EquipmentLoadoutRequest) => void;
   onSaveAttributes: (request: AttributeAllocationRequest) => void;
+  vaultStatus: VaultStatusView;
+  onSendToVault: (instanceIds: string[]) => void;
   onRename: (memberId: string, name: string, revision: number) => void;
   onStart?: (() => void) | undefined;
   startLabel?: string | undefined;
@@ -102,6 +105,9 @@ export function PreparationScreen(props: {
   const [carryVisible, setCarryVisible] = useState(false);
   const [tooltip, setTooltip] = useState<EquipmentTooltipState>();
   const [interactionError, setInteractionError] = useState<string>();
+  const [vaultMode, setVaultMode] = useState(false);
+  const [markedVaultIds, setMarkedVaultIds] = useState<string[]>([]);
+  const pendingVaultDeposit = useRef<string[] | undefined>(undefined);
   const [mobileMemberId, setMobileMemberId] = useState(
     props.preparation.members[0]?.id
   );
@@ -145,20 +151,31 @@ export function PreparationScreen(props: {
   const draggedItem = draggedItemId
     ? inventoryById.get(draggedItemId)
     : undefined;
-  const dirty =
-    !draftsEqual(savedDraft, draft, memberIds) ||
-    !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
-    setDraft(savedDraft);
-    setInventoryOrder(savedInventoryOrder);
+    const deposited = pendingVaultDeposit.current;
+    pendingVaultDeposit.current = undefined;
+    if (deposited) {
+      const reconciled = reconcileVaultDeposit(draft, inventoryOrder, deposited);
+      setDraft(reconciled.draft);
+      setInventoryOrder(reconciled.inventoryOrder);
+    } else {
+      setDraft(savedDraft);
+      setInventoryOrder(savedInventoryOrder);
+    }
+    setMarkedVaultIds([]);
+    setVaultMode(false);
     setSelectedItemId(undefined);
     setCarryVisible(false);
     setTooltip(undefined);
     setInteractionError(undefined);
     setFlashingStats({});
   }, [savedDraft, savedInventoryOrder]);
+
+  useEffect(() => {
+    if (props.error) pendingVaultDeposit.current = undefined;
+  }, [props.error]);
 
   useEffect(() => setAttributeDraft(savedAttributes), [savedAttributes]);
 
@@ -240,6 +257,7 @@ export function PreparationScreen(props: {
       }
     ));
     setDraft(next);
+    setMarkedVaultIds((current) => current.filter((id) => id !== item.instanceId));
     setInventoryOrder(nextInventoryOrder);
     setInteractionError(undefined);
     setSelectedItemId(displacedItemId);
@@ -323,6 +341,17 @@ export function PreparationScreen(props: {
     setCarryVisible(false);
   }
 
+  function sendMarkedToVault() {
+    if (props.loading || !props.vaultStatus.unlocked || !markedVaultIds.length) return;
+    if (props.vaultStatus.stored + markedVaultIds.length > props.vaultStatus.capacity) {
+      setInteractionError('Vault is full. Unmark enough equipment.');
+      return;
+    }
+    pendingVaultDeposit.current = markedVaultIds;
+    setInteractionError(undefined);
+    props.onSendToVault(markedVaultIds);
+  }
+
   function showTooltip(itemId: string, element: HTMLElement) {
     const bounds = element.getBoundingClientRect();
     const x = Math.max(130, Math.min(window.innerWidth - 130, bounds.left + bounds.width / 2));
@@ -356,7 +385,7 @@ export function PreparationScreen(props: {
             </strong>
             <button
               className="save-loadout-button"
-              disabled={props.loading || !dirty || carrying}
+              disabled={props.loading}
               onClick={() => props.onSave(createLoadoutRequest(
                 props.preparation.revision,
                 draft,
@@ -365,7 +394,7 @@ export function PreparationScreen(props: {
               ))}
               type="button"
             >
-              {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
+              {props.loading ? 'Saving...' : 'Save Loadout'}
             </button>
             <button
               className="save-loadout-button"
@@ -430,6 +459,10 @@ export function PreparationScreen(props: {
               selectedItem={selectedItem}
               selectedItemId={selectedItemId}
               flashingStats={flashingStats[member.id] ?? []}
+              vaultMode={vaultMode}
+              markedVaultIds={markedVaultIds}
+              onToggleVaultMark={(id) => setMarkedVaultIds((current) => current.includes(id)
+                ? current.filter((entry) => entry !== id) : [...current, id])}
             />
           ))}
         </section>
@@ -445,6 +478,19 @@ export function PreparationScreen(props: {
           onSelect={selectItem}
           selectedItem={selectedItem}
           selectedItemId={selectedItemId}
+          vaultUnlocked={props.vaultStatus.unlocked}
+          vaultStored={props.vaultStatus.stored}
+          vaultCapacity={props.vaultStatus.capacity}
+          vaultMode={vaultMode}
+          markedVaultIds={markedVaultIds}
+          onToggleVaultMode={() => {
+            setSelectedItemId(undefined);
+            setCarryVisible(false);
+            setVaultMode((current) => !current);
+          }}
+          onToggleVaultMark={(id) => setMarkedVaultIds((current) => current.includes(id)
+            ? current.filter((entry) => entry !== id) : [...current, id])}
+          onSendToVault={sendMarkedToVault}
         />
         {(props.error || interactionError) && (
           <p className="error">{props.error ?? interactionError}</p>
@@ -499,6 +545,9 @@ function MemberLoadout(props: {
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
   onRename: (name: string) => void;
+  vaultMode: boolean;
+  markedVaultIds: string[];
+  onToggleVaultMark: (instanceId: string) => void;
 }) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(props.member.name);
@@ -541,6 +590,9 @@ function MemberLoadout(props: {
             selectedItem={props.selectedItem}
             selectedItemId={props.selectedItemId}
             slot={slot}
+            vaultMode={props.vaultMode}
+            markedVaultIds={props.markedVaultIds}
+            onToggleVaultMark={props.onToggleVaultMark}
           />
         ))}
       </div>
@@ -616,6 +668,9 @@ function EquipmentSlot(props: {
   onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
+  vaultMode: boolean;
+  markedVaultIds: string[];
+  onToggleVaultMark: (instanceId: string) => void;
 }) {
   const destination: EquipmentDestination = {
     kind: 'slot',
@@ -628,7 +683,7 @@ function EquipmentSlot(props: {
   const { isDropTarget, ref } = useDroppable({
     id: `slot:${props.memberId}:${props.slot.slot}`,
     data: destination,
-    disabled: props.loading,
+    disabled: props.loading || props.vaultMode,
     collisionDetector: pointerIntersection,
     accept: (source) => {
       const data = source.data as EquipmentDragData;
@@ -685,8 +740,12 @@ function EquipmentSlot(props: {
             loading={props.loading}
             onDismissTooltip={props.onDismissTooltip}
             onInspect={props.onInspect}
-            onSelect={props.onSelect}
+            onSelect={props.vaultMode
+              ? () => props.onToggleVaultMark(item.instanceId)
+              : props.onSelect}
             selected={props.selectedItemId === item.instanceId}
+            markedForVault={props.markedVaultIds.includes(item.instanceId)}
+            dragDisabled={props.vaultMode}
           />
         ) : (
           <span className="empty-slot" aria-hidden="true">+</span>
@@ -711,6 +770,14 @@ function InventoryPanel(props: {
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
   onReturnSelected: () => void;
+  vaultUnlocked: boolean;
+  vaultStored: number;
+  vaultCapacity: number;
+  vaultMode: boolean;
+  markedVaultIds: string[];
+  onToggleVaultMode: () => void;
+  onToggleVaultMark: (instanceId: string) => void;
+  onSendToVault: () => void;
 }) {
   const destination: EquipmentDestination = { kind: 'inventory' };
   const canStowSelected = Boolean(
@@ -747,8 +814,18 @@ function InventoryPanel(props: {
         <div><p className="eyebrow">Shared inventory</p><h2>Owned equipment</h2></div>
         <strong>{props.inventoryOrder.length}/{inventoryCapacity}</strong>
       </div>
+      {props.vaultUnlocked && <div className="vault-deposit-controls">
+        <span>Vault {props.vaultStored}/{props.vaultCapacity}</span>
+        <button aria-pressed={props.vaultMode} className={props.vaultMode ? 'active' : ''}
+          disabled={props.loading} onClick={props.onToggleVaultMode} type="button">
+          {props.vaultMode ? 'Stop marking' : 'Mark for Vault'}
+        </button>
+        <button disabled={props.loading || props.markedVaultIds.length === 0}
+          onClick={props.onSendToVault} type="button">Send to Vault ({props.markedVaultIds.length})</button>
+      </div>}
       <p className="inventory-hint">
-        Drop or place carried equipment into the shared inventory.
+        {props.vaultMode ? 'Select equipment in the inventory or squad slots to send to the Vault.'
+          : 'Drop or place carried equipment into the shared inventory.'}
       </p>
       <div className="inventory-list">
         {cells.map((item, index) => (
@@ -777,8 +854,12 @@ function InventoryPanel(props: {
                 onInspect={props.onInspect}
                 onSelect={canStowSelected
                   ? () => props.onReturnSelected()
-                  : props.onSelect}
+                  : props.vaultMode
+                    ? () => props.onToggleVaultMark(item.instanceId)
+                    : props.onSelect}
                 selected={props.selectedItemId === item.instanceId}
+                markedForVault={props.markedVaultIds.includes(item.instanceId)}
+                dragDisabled={props.vaultMode}
               />
             )}
           </div>
@@ -795,6 +876,8 @@ function EquipmentTile(props: {
   onSelect: SelectEquipment;
   onInspect: (itemId: string, element: HTMLElement) => void;
   onDismissTooltip: () => void;
+  markedForVault?: boolean;
+  dragDisabled?: boolean;
 }) {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -803,7 +886,7 @@ function EquipmentTile(props: {
   const { handleRef, isDragging, ref } = useDraggable({
     id: `equipment:${props.item.instanceId}`,
     data: { kind: 'equipment', instanceId: props.item.instanceId },
-    disabled: props.loading,
+    disabled: Boolean(props.loading || props.dragDisabled),
   });
 
   useEffect(() => () => {
@@ -813,11 +896,12 @@ function EquipmentTile(props: {
 
   return (
     <button
-      aria-pressed={props.selected}
+      aria-pressed={Boolean(props.selected || props.markedForVault)}
       className={[
         'equipment-tile',
         `rarity-${props.item.rarity}`,
         props.selected ? 'selected' : '',
+        props.markedForVault ? 'marked-for-vault' : '',
         isDragging ? 'dragging' : '',
       ].filter(Boolean).join(' ')}
       disabled={props.loading}
