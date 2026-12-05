@@ -665,7 +665,7 @@ async function updateEquipmentProfile(
   revision: number | undefined,
   update: (profile: EquipmentProfile) => EquipmentProfile
 ): Promise<EquipmentProfile> {
-  if (!Number.isInteger(revision)) {
+  if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0) {
     throw new Error('Refresh the equipment screen and try again.');
   }
   await loadOrCreateEquipmentProfile();
@@ -679,9 +679,6 @@ async function updateEquipmentProfile(
     ]);
     if (!storedProfile) throw new Error('Equipment profile is missing.');
     const profile = parseEquipmentProfile(storedProfile);
-    if (profile.revision !== revision) {
-      throw new Error('Equipment changed. Refresh and try again.');
-    }
     if (storedExpedition) {
       const expedition = migrateAutoExpeditionSession(JSON.parse(storedExpedition));
       if (expedition && expedition.phase !== 'complete') {
@@ -693,6 +690,13 @@ async function updateEquipmentProfile(
     }
 
     const updated = update(profile);
+    if (updated === profile) {
+      await transaction.unwatch();
+      return profile;
+    }
+    if (profile.revision !== revision) {
+      throw new Error('Equipment changed. Refresh and try again.');
+    }
     await transaction.multi();
     await transaction.set(profileKey, JSON.stringify(updated));
     const results = await transaction.exec();

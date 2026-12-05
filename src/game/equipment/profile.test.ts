@@ -51,6 +51,21 @@ describe('equipment profile', () => {
     });
   });
 
+  it('returns the current profile when a loadout save changes nothing', () => {
+    const starter = createStarterEquipmentProfile();
+    const emptyLoadouts = { 'member-1': {}, 'member-2': {}, 'member-3': {} };
+    const starterOrder = starter.inventory.map((item) => item.instanceId);
+    expect(replaceLoadouts(starter, emptyLoadouts, members,
+      prototypeEquipmentRegistry, 1, starterOrder)).toBe(starter);
+
+    const equipped = replaceLoadouts(starter, {
+      ...emptyLoadouts, 'member-1': { mainHand: 'starter-short-sword-1' },
+    }, members, prototypeEquipmentRegistry, 1, starterOrder.slice(1));
+    expect(replaceLoadouts(equipped, equipped.loadouts, members,
+      prototypeEquipmentRegistry, 1, starterOrder.slice(1))).toBe(equipped);
+    expect(equipped.revision).toBe(1);
+  });
+
   it('rejects invalid or over-level loadouts', () => {
     const starter = withLongsword(createStarterEquipmentProfile());
     expect(() => replaceLoadouts(

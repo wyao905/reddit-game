@@ -82,6 +82,21 @@ export function replaceLoadouts(
   }
 
   profile.inventory = reorderInventory(profile, inventoryOrder);
+  const currentEquipped = new Set(Object.values(current.loadouts)
+    .flatMap((loadout) => Object.values(loadout)));
+  const currentInventoryOrder = current.inventory
+    .filter((item) => !currentEquipped.has(item.instanceId))
+    .map((item) => item.instanceId);
+  const sameLoadouts = memberIds.every((memberId) => {
+    const before = current.loadouts[memberId] ?? {};
+    const after = profile.loadouts[memberId] ?? {};
+    const slots = new Set([...Object.keys(before), ...Object.keys(after)]);
+    return [...slots].every((slot) =>
+      before[slot as EquipmentSlot] === after[slot as EquipmentSlot]);
+  });
+  if (sameLoadouts && inventoryOrder.every((id, index) => id === currentInventoryOrder[index])) {
+    return current;
+  }
   profile.revision += 1;
   assertProfile(profile);
 

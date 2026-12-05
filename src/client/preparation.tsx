@@ -32,7 +32,6 @@ import {
   createDraftLoadouts,
   createLoadoutRequest,
   createMemberPreview,
-  draftsEqual,
   findPrimaryDisplacedItem,
   inventoryOrdersEqual,
   moveDraftItem,
@@ -152,9 +151,6 @@ export function PreparationScreen(props: {
   const draggedItem = draggedItemId
     ? inventoryById.get(draggedItemId)
     : undefined;
-  const dirty =
-    !draftsEqual(savedDraft, draft, memberIds) ||
-    !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
@@ -389,7 +385,7 @@ export function PreparationScreen(props: {
             </strong>
             <button
               className="save-loadout-button"
-              disabled={props.loading || !dirty || carrying}
+              disabled={props.loading}
               onClick={() => props.onSave(createLoadoutRequest(
                 props.preparation.revision,
                 draft,
@@ -398,7 +394,7 @@ export function PreparationScreen(props: {
               ))}
               type="button"
             >
-              {props.loading && dirty ? 'Saving...' : 'Save Loadout'}
+              {props.loading ? 'Saving...' : 'Save Loadout'}
             </button>
             <button
               className="save-loadout-button"
