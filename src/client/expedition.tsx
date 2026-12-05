@@ -1,6 +1,5 @@
 import './index.css';
 
-import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { combatBuffs } from '../shared/auto-combat-buffs.js';
@@ -11,6 +10,7 @@ import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequ
 import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
 import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
+import { GameHeader } from './game-header.js';
 import { FactionWorksScreen } from './faction-works.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
@@ -157,7 +157,8 @@ function App() {
     });
   }
 
-  if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={play} type="button">Play</button></main>;
+  function renderScreen() {
+  if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'loading') return <main className="game-shell"><h1>Veiled Frontier</h1><p>Loading…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'faction' && world) return <main className="game-shell">
     <h1>Choose your faction</h1><p>{world.factionChoice.status === 'selected' ? 'Development account: choose a faction to test.' : 'Your faction choice is permanent.'}</p>
@@ -194,11 +195,7 @@ function App() {
   const sceneKey = sceneFight ? `combat-${expedition.position}` : `idle-${expedition.position}-${stage.kind}`;
   return <main className="game-shell">
     <header><div><p className="eyebrow">Expedition</p><h1>Veiled Frontier</h1></div>
-      <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span>
-        <button className="expand-button" onClick={(event) => {
-          try { requestExpandedMode(event.nativeEvent as PointerEvent, 'game'); }
-          catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to expand.'); }
-        }} type="button">Expand Game</button></div></header>
+      <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span></div></header>
     <div className="expedition-progress" aria-label="Expedition progress">
       {Array.from({ length: expedition.encounterCount }, (_, index) => <span key={index}
         className={index + 1 < expedition.position ? 'completed' : index + 1 === expedition.position ? 'current' : ''}>{index + 1}</span>)}
@@ -234,6 +231,13 @@ function App() {
     </div>
     {error && <p role="alert" className="error">{error}</p>}
   </main>;
+  }
+
+  return <>
+    <GameHeader isTitle={screen === 'title'} busy={loading}
+      onExit={() => { setError(undefined); setScreen('title'); }} onError={setError} />
+    {renderScreen()}
+  </>;
 }
 
 function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback: boolean;

@@ -26,7 +26,6 @@ export function MainMenu(props: {
         <button disabled={props.loading} onClick={props.onAreas} type="button">Start expedition</button>
         <button disabled={props.loading} onClick={props.onWorks} type="button">Faction Works</button>
         <button disabled type="button">Faction details · Coming later</button>
-        <button disabled type="button">Settings · Coming later</button>
         {props.world.canSwitchFaction && (
           <button disabled={props.loading} onClick={props.onSwitchFaction} type="button">Change faction (dev)</button>
         )}
