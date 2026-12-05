@@ -68,7 +68,6 @@ export async function mountAutoCombatBattlefield(
     private addUnit(unit: AutoCombatUnit, x: number, y: number): void {
       const key = unit.side === 'squad' ? unit.id : /wolf/i.test(unit.name) ? 'wolf' : 'golem';
       const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(3);
-      if (unit.side === 'enemy') sprite.setFlipX(true);
       sprite.play(`idle-${key}`);
       this.add.text(x, y - 96, unit.name, { fontFamily: 'sans-serif', fontSize: '14px', color: '#f6e8c8', stroke: '#1b2829', strokeThickness: 3 }).setOrigin(0.5);
       const bar = this.add.graphics();
