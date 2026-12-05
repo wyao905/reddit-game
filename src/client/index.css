@@ -56,10 +56,10 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .main-menu-actions button:disabled { cursor: default; background: #263331; color: #aab5ae; }
 .auto-combat-screen { max-width: 1040px; }
 .expedition-scene { position: relative; max-width: 1040px; min-height: 520px; margin: 0 auto; overflow: hidden; border: 1px solid #46504c; border-radius: 14px; background: #22383f; }
-.expedition-scene-backdrop { min-height: 520px; background: radial-gradient(circle at 50% 28%, #426b5b 0, transparent 38%), linear-gradient(165deg, #263f46 0%, #284b41 62%, #182c2d 100%); }
 .expedition-scene-overlay { position: absolute; z-index: 2; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(11, 20, 20, 0.72); }
-.expedition-scene-overlay > .story-card, .expedition-scene-overlay > .auto-combat-upgrades { width: min(100%, 900px); max-height: 100%; margin: auto; overflow-y: auto; }
-.expedition-scene-overlay > .expedition-results { max-width: 900px; }
+.expedition-scene-overlay.choice-overlay { background: rgba(11, 20, 20, 0.48); }
+.expedition-scene-overlay > .expedition-choice-card { width: min(700px, 100%); height: min(440px, 100%); max-width: none; max-height: 100%; margin: 0; padding: 22px; overflow-y: auto; border: 1px solid #65766c; border-radius: 14px; background: rgba(23, 31, 31, 0.96); }
+.expedition-scene-overlay > .expedition-results { width: min(100%, 900px); max-width: 900px; max-height: 100%; margin: auto; overflow-y: auto; }
 .expedition-outcome-details { color: #c9d9cc; font-size: 0.85rem; }
 .expedition-health { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
 .expedition-health span { padding: 7px 10px; border: 1px solid #46504c; border-radius: 8px; background: #202a2a; }
