@@ -67,6 +67,11 @@ describe('progression profile', () => {
       { memberId: 'member-3', points: { ...emptyPoints } },
     ];
     const assigned = replaceAttributeAllocations(profile, members);
+    expect(replaceAttributeAllocations(profile, [
+      { memberId: 'member-1', points: { ...emptyPoints } },
+      ...members.slice(1),
+    ])).toBe(profile);
+    expect(replaceAttributeAllocations(assigned, members)).toBe(assigned);
     const reassigned = replaceAttributeAllocations(assigned, [
       { memberId: 'member-1', points: { ...emptyPoints, resistance: 5 } },
       ...members.slice(1),

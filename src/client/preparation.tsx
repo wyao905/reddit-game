@@ -22,7 +22,7 @@ import type {
   PreparationMemberView,
   PreparationView,
 } from '../shared/api.js';
-import { adjustAttributeDraft, attributeDraftsEqual, createAttributeDraft,
+import { adjustAttributeDraft, createAttributeDraft,
   createAttributeRequest } from './attribute-interactions.js';
 import {
   canEquipItem,
@@ -148,7 +148,6 @@ export function PreparationScreen(props: {
   const dirty =
     !draftsEqual(savedDraft, draft, memberIds) ||
     !inventoryOrdersEqual(savedInventoryOrder, inventoryOrder);
-  const attributesDirty = !attributeDraftsEqual(savedAttributes, attributeDraft);
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
 
   useEffect(() => {
@@ -370,13 +369,13 @@ export function PreparationScreen(props: {
             </button>
             <button
               className="save-loadout-button"
-              disabled={props.loading || !attributesDirty}
+              disabled={props.loading}
               onClick={() => props.onSaveAttributes(createAttributeRequest(
                 props.preparation.progressionRevision, attributeDraft, memberIds
               ))}
               type="button"
             >
-              {props.loading && attributesDirty ? 'Saving...' : 'Save Attributes'}
+              {props.loading ? 'Saving...' : 'Save Attributes'}
             </button>
             {props.onStart && (
               <button disabled={props.loading} onClick={props.onStart} type="button">

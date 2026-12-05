@@ -137,6 +137,8 @@ export function replaceAttributeAllocations(
   }
   const allocations = Object.fromEntries(members.map((member) => [member.memberId, member.points]));
   validateMemberAttributes(allocations, current.squadLevel);
+  if (squadMemberIds.every((id) => attributeIds.every((attribute) =>
+    current.attributeAllocations[id][attribute] === allocations[id][attribute]))) return current;
   return { ...current, revision: current.revision + 1,
     attributeAllocations: Object.fromEntries(squadMemberIds.map((id) =>
       [id, { ...allocations[id] }])) as Record<SquadMemberId, AttributeAllocation> };

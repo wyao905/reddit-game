@@ -230,7 +230,7 @@ app.put('/api/squad/member/name', async (request, response) => {
 app.put('/api/squad/attributes', async (request, response) => {
   try {
     const body = request.body as Partial<AttributeAllocationRequest>;
-    if (!Number.isInteger(body?.revision) || !Array.isArray(body?.members)) {
+    if (!Number.isSafeInteger(body?.revision) || body.revision! < 0 || !Array.isArray(body?.members)) {
       throw new Error('Provide attributes for all three squad members.');
     }
     const equipment = await loadOrCreateEquipmentProfile();
@@ -242,10 +242,15 @@ app.put('/api/squad/attributes', async (request, response) => {
       const [storedProfile, storedExpedition] = await Promise.all([redis.get(profileKey), redis.get(activeKey)]);
       if (!storedProfile) throw new Error('Progression profile is missing.');
       const current = parseProgressionProfile(storedProfile, equipment);
-      if (current.revision !== body.revision) throw new Error('Squad changed. Refresh and try again.');
       const active = storedExpedition ? migrateAutoExpeditionSession(JSON.parse(storedExpedition)) : undefined;
       if (active && active.phase !== 'complete') throw new Error('Finish the expedition before changing attributes.');
       const updated = replaceAttributeAllocations(current, body.members);
+      if (updated === current) {
+        await transaction.unwatch();
+        response.json(createPreparationView(equipment, current));
+        return;
+      }
+      if (current.revision !== body.revision) throw new Error('Squad changed. Refresh and try again.');
       await transaction.multi();
       await transaction.set(profileKey, JSON.stringify(updated));
       const result = await transaction.exec();

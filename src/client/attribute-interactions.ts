@@ -1,4 +1,4 @@
-import { allocatedAttributePoints, attributeIds, attributePointsAtLevel,
+import { allocatedAttributePoints, attributePointsAtLevel,
   type AttributeAllocation, type AttributeId } from '../shared/attributes.js';
 import type { AttributeAllocationRequest, PreparationView } from '../shared/api.js';
 
@@ -20,12 +20,6 @@ export function adjustAttributeDraft(
   if (!points || points[attribute] + delta < 0 ||
     allocatedAttributePoints(points) + delta > attributePointsAtLevel(squadLevel)) return current;
   return { ...current, [memberId]: { ...points, [attribute]: points[attribute] + delta } };
-}
-
-export function attributeDraftsEqual(left: DraftAttributes, right: DraftAttributes): boolean {
-  return Object.keys(left).length === Object.keys(right).length &&
-    Object.keys(left).every((id) => attributeIds.every((attribute) =>
-      left[id]?.[attribute] === right[id]?.[attribute]));
 }
 
 export function createAttributeRequest(
