@@ -77,6 +77,7 @@ describe('auto expedition', () => {
     expect(second.granted).toBe(false);
     expect(first.progression.resources.crowns).toBeGreaterThanOrEqual(100);
     expect(first.expedition.experienceResult?.earned).toBe(expectedExperience);
+    expect(first.expedition.experienceResult?.experienceBefore).toBe(0);
     expect(second.progression.experienceIntoLevel).toBe(first.progression.experienceIntoLevel);
   });
 
@@ -99,6 +100,7 @@ describe('auto expedition', () => {
     expect(session).toMatchObject({ phase: 'complete', status: 'failure', experienceEarned: xp });
     const granted = grantExpeditionRewards(session, createProgressionProfile());
     expect(granted.expedition.experienceResult?.earned).toBe(xp);
+    expect(granted.expedition.experienceResult?.experienceBefore).toBe(0);
     expect(granted.progression.experienceIntoLevel).toBe(xp);
   });
 

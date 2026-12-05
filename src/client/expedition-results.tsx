@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
+import { ExperienceProgress } from './experience-progress.js';
 import type { EquipmentInventoryItemView, EquipmentRewardResolutionRequest, ExpeditionStageView, ExpeditionView } from '../shared/api.js';
 type CompleteStage = Extract<ExpeditionStageView, { kind: 'complete' }>;
 
@@ -120,14 +121,7 @@ export function ExpeditionResults(props: {
         ? 'The squad returned victorious'
         : 'The expedition was forced to retreat'}</h2>
       <p>Rewards earned: {props.stage.crowns} Crowns</p>
-      {props.stage.experienceResult && <p>
-        XP from defeated enemies: +{props.stage.experienceResult.applied}
-        {props.stage.experienceResult.applied < props.stage.experienceResult.earned && ' (level cap reached)'}
-        {' · '}Squad Lv. {props.stage.experienceResult.levelAfter}
-        {props.stage.experienceResult.levelAfter > props.stage.experienceResult.levelBefore && ' · Level up!'}
-        {props.stage.experienceResult.experienceToNextLevel !== null &&
-          ` · ${props.stage.experienceResult.experienceIntoLevel}/${props.stage.experienceResult.experienceToNextLevel} XP`}
-      </p>}
+      {props.stage.experienceResult && <ExperienceProgress result={props.stage.experienceResult} />}
       {props.stage.rareRewards.length > 0 && (
         <p>Rare discoveries: {props.stage.rareRewards.join(', ')}</p>
       )}

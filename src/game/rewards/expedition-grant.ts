@@ -37,6 +37,7 @@ export function grantExpeditionRewards(
         earned: expedition.experienceEarned,
         applied: updated.experienceApplied,
         levelBefore: progression.squadLevel,
+        experienceBefore: progression.experienceIntoLevel,
         levelAfter: updated.progression.squadLevel,
         experienceIntoLevel: updated.progression.experienceIntoLevel,
         experienceToNextLevel: experienceToNextLevel(updated.progression.squadLevel),
