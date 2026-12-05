@@ -13,6 +13,7 @@ import { createSeededRandom, deriveSeed } from '../random.js';
 import type { PendingEquipmentReward } from '../rewards/pending-equipment.js';
 import type { RewardBundle } from '../rewards/types.js';
 import type { AutoCombatBuffId, AutoCombatBuffRanks, AutoCombatFight, AutoCombatSquadMember } from '../../shared/auto-combat.js';
+import type { ExperienceResult } from '../../shared/experience.js';
 import type { PlayableArea } from '../world/areas.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
 import { applyEventEffects, type EventEffectState } from './events/effects.js';
@@ -27,11 +28,11 @@ export type ExpeditionStatus = 'active' | 'success' | 'failure';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'choose' | 'complete';
 export interface EncounterSummary { title: string; description: string; details: string[] }
 export type ActiveEncounter =
-  | { kind: 'combat'; fight: AutoCombatFight }
+  | { kind: 'combat'; fight: AutoCombatFight; experienceByEnemyId?: Record<string, number> }
   | { kind: 'event'; modelId: string; seed: number };
 
 export interface AutoExpeditionSession {
-  schemaVersion: 7;
+  schemaVersion: 8;
   seed: number;
   area?: PlayableArea;
   plan: ExpeditionPlan;
@@ -45,6 +46,8 @@ export interface AutoExpeditionSession {
   offers: AutoCombatBuffId[];
   seenEventIds: string[];
   bonusCrowns: number;
+  experienceEarned: number;
+  experienceResult?: ExperienceResult;
   rareRewards: string[];
   rewardsGranted: boolean;
   resultsAcknowledged: boolean;
@@ -61,13 +64,13 @@ export function createAutoExpeditionSession(
   area?: PlayableArea
 ): AutoExpeditionSession {
   const session: AutoExpeditionSession = {
-    schemaVersion: 7, seed, ...(area ? { area } : {}),
+    schemaVersion: 8, seed, ...(area ? { area } : {}),
     plan: generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels, area?.planConfig ?? prototypePlanConfig),
     currentIndex: 0, phase: 'encounter', status: 'active',
     squad: squad.map((member) => ({ ...member })),
     squadHealth: Object.fromEntries(squad.map((member) => [member.id, member.maxHealth])),
     loadouts: clone(loadouts), buffs: {}, offers: [], seenEventIds: [],
-    bonusCrowns: 0, rareRewards: [], rewardsGranted: false, resultsAcknowledged: false,
+    bonusCrowns: 0, experienceEarned: 0, rareRewards: [], rewardsGranted: false, resultsAcknowledged: false,
     pendingEquipmentRewards: [],
   };
   return enterEncounter(session, registry);
@@ -76,7 +79,10 @@ export function createAutoExpeditionSession(
 export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSession | undefined {
   if (!value || typeof value !== 'object') throw new Error('Expedition session is invalid.');
   const stored = value as Record<string, unknown>;
-  if (stored.schemaVersion === 7) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 8) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 7) {
+    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 8, experienceEarned: 0 };
+  }
   if (stored.schemaVersion === 6) {
     const old = stored as unknown as AutoExpeditionSession;
     const activeEncounter = old.activeEncounter?.kind === 'combat'
@@ -93,7 +99,7 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
           squadHealth: migrateSquadMemberRecord(old.activeEncounter.fight.squadHealth),
         } }
       : old.activeEncounter;
-    return { ...old, schemaVersion: 7,
+    return { ...old, schemaVersion: 8, experienceEarned: 0,
       squad: old.squad.map((member) => ({ ...member, id: migrateSquadMemberId(member.id) })),
       squadHealth: migrateSquadMemberRecord(old.squadHealth),
       loadouts: migrateSquadMemberRecord(old.loadouts),
@@ -124,7 +130,7 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
     blockChance: member.blockChance,
   }));
   return {
-    schemaVersion: 7, seed: stored.seed as number,
+    schemaVersion: 8, seed: stored.seed as number,
     ...(stored.area ? { area: stored.area as PlayableArea } : {}),
     plan: stored.plan as ExpeditionPlan,
     currentIndex: stored.currentIndex as number,
@@ -132,6 +138,7 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
     squad, squadHealth: migrateSquadMemberRecord((stored.squadHealth ?? {}) as Record<string, number>),
     loadouts, buffs: {}, offers: [], seenEventIds: (stored.seenEventIds ?? []) as string[],
     bonusCrowns: (stored.bonusCrowns ?? stored.bonusSupplies ?? 0) as number,
+    experienceEarned: 0,
     rareRewards: (stored.rareRewards ?? []) as string[],
     rewardsGranted: Boolean(stored.rewardsGranted),
     resultsAcknowledged: Boolean(stored.resultsAcknowledged),
@@ -179,7 +186,12 @@ export function resolveExpeditionEvent(current: AutoExpeditionSession, action: s
 export function advanceAutoExpedition(current: AutoExpeditionSession, registry: EventRegistry): AutoExpeditionSession {
   const session = clone(current);
   if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
-    const fight = session.activeEncounter.fight;
+    const combat = session.activeEncounter;
+    const fight = combat.fight;
+    const defeated = new Set(fight.defeatedEnemyIds ?? []);
+    const fightExperience = [...defeated].reduce((total, id) =>
+      total + (combat.experienceByEnemyId?.[id] ?? 0), 0);
+    session.experienceEarned += fightExperience;
     session.squadHealth = { ...fight.squadHealth };
     if (fight.result !== 'victory') session.status = 'failure';
     session.summary = {
@@ -188,6 +200,7 @@ export function advanceAutoExpedition(current: AutoExpeditionSession, registry: 
         fight.result === 'victory' ? `The squad defeated ${fight.name}.` : `${fight.name} defeated the squad.`,
       details: session.squad.map((member) => `${member.name}: ${session.squadHealth[member.id] ?? 0}/${member.maxHealth} HP`),
     };
+    session.summary.details.push(`${fightExperience} XP from defeated enemies.`);
     if (session.status !== 'active' || session.currentIndex === session.plan.encounters.length - 1) {
       if (session.status === 'active') session.status = 'success';
       session.phase = 'complete';
@@ -248,7 +261,10 @@ export function getExpeditionRewards(session: AutoExpeditionSession) {
 
 export function getExpeditionRewardBundle(session: AutoExpeditionSession): RewardBundle {
   const rewards = getExpeditionRewards(session);
-  return { grants: [{ type: 'resource', resourceId: 'crowns', amount: rewards.crowns }], rareDiscoveries: rewards.rare };
+  return { grants: [
+    { type: 'resource', resourceId: 'crowns', amount: rewards.crowns },
+    { type: 'experience', amount: session.experienceEarned },
+  ], rareDiscoveries: rewards.rare };
 }
 
 function enterEncounter(session: AutoExpeditionSession, registry: EventRegistry): AutoExpeditionSession {
@@ -266,7 +282,8 @@ function enterEncounter(session: AutoExpeditionSession, registry: EventRegistry)
     };
     const encounter = materializeCombatEncounter(combat, getEquippedSquad(session),
       prototypeCombatEncounterRegistry, prototypeEnemyRegistry, session.area?.combatPool);
-    session.activeEncounter = { kind: 'combat', fight: resolveAutoCombatFight(combat.combatNumber,
+    session.activeEncounter = { kind: 'combat', experienceByEnemyId: encounter.experienceByEnemyId,
+      fight: resolveAutoCombatFight(combat.combatNumber,
       encounter, session.squad, session.buffs, session.squadHealth,
       deriveSeed(combat.seed, 'combat-resolution')) };
   }

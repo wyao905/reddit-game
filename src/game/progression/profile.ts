@@ -1,7 +1,8 @@
 import { isFactionId, type FactionId } from '../world/areas.js';
 import { legacyMemberNames, squadMemberIds, starterMemberNames, type SquadMemberId } from '../squad/identity.js';
+import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 4;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 5;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -11,6 +12,7 @@ export interface ProgressionProfile {
   schemaVersion: number;
   revision: number;
   squadLevel: number;
+  experienceIntoLevel: number;
   memberNames: Record<SquadMemberId, string>;
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
@@ -24,6 +26,7 @@ export function createProgressionProfile(): ProgressionProfile {
     schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
     revision: 0,
     squadLevel: 1,
+    experienceIntoLevel: 0,
     memberNames: { ...starterMemberNames },
     factionChoice: { status: 'unselected' },
     bossClears: {},
@@ -53,9 +56,14 @@ export function assertProgressionProfile(
   }
   if (
     !Number.isInteger(profile.squadLevel) ||
-    profile.squadLevel < 1
+    profile.squadLevel < 1 || profile.squadLevel > MAX_SQUAD_LEVEL
   ) {
     throw new Error('Squad level is invalid.');
+  }
+  const nextLevelCost = experienceToNextLevel(profile.squadLevel);
+  if (!Number.isInteger(profile.experienceIntoLevel) || profile.experienceIntoLevel < 0 ||
+    (nextLevelCost === null ? profile.experienceIntoLevel !== 0 : profile.experienceIntoLevel >= nextLevelCost)) {
+    throw new Error('Squad experience is invalid.');
   }
   if (!profile.memberNames || squadMemberIds.some((id) =>
     typeof profile.memberNames[id] !== 'string' ||
@@ -98,11 +106,15 @@ export function migrateProgressionProfile(
       }
     : v2;
   const named = migrated.schemaVersion === 3
-    ? { ...migrated, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+    ? { ...migrated, schemaVersion: 4,
         memberNames: { ...legacyMemberNames } }
     : migrated;
-  assertProgressionProfile(named);
-  return named;
+  const experienced = named.schemaVersion === 4
+    ? { ...named, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        experienceIntoLevel: 0 }
+    : named;
+  assertProgressionProfile(experienced);
+  return experienced;
 }
 
 export function renameSquadMember(current: ProgressionProfile, memberId: string, name: string): ProgressionProfile {

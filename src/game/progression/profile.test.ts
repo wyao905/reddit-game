@@ -9,9 +9,10 @@ import {
 describe('progression profile', () => {
   it('starts a new squad at level 1 with no Crowns', () => {
     expect(createProgressionProfile()).toMatchObject({
-      schemaVersion: 4,
+      schemaVersion: 5,
       memberNames: { 'member-1': 'Explorer 1', 'member-2': 'Explorer 2', 'member-3': 'Explorer 3' },
       squadLevel: 1,
+      experienceIntoLevel: 0,
       factionChoice: { status: 'unselected' },
       resources: { crowns: 0 },
     });
@@ -23,9 +24,10 @@ describe('progression profile', () => {
       revision: 3,
       resources: { supplies: 240 },
     }, 4)).toEqual({
-      schemaVersion: 4,
+      schemaVersion: 5,
       revision: 3,
       squadLevel: 4,
+      experienceIntoLevel: 0,
       factionChoice: { status: 'unselected' },
       bossClears: {},
       memberNames: { 'member-1': 'Mara', 'member-2': 'Oren', 'member-3': 'Tavi' },

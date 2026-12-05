@@ -102,6 +102,7 @@ export function resolveAutoCombatFight(
     units: initialUnits,
     actions,
     squadHealth: Object.fromEntries(squad.map((member) => [member.id, member.health])),
+    defeatedEnemyIds: enemies.filter((enemy) => enemy.health <= 0).map((enemy) => enemy.id),
   };
 }
 

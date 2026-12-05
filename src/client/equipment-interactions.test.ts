@@ -157,6 +157,8 @@ describe('equipment draft interactions', () => {
       progressionRevision: 0,
       crowns: 0,
       squadLevel: 1,
+      experienceIntoLevel: 0,
+      experienceToNextLevel: 100,
       members: [],
       inventory: [
         { ...sword, equipped: { memberId: 'member-1', memberName: 'Mara', slot: 'mainHand' as const } },
