@@ -11,7 +11,7 @@ describe('faction area access', () => {
     expect(initial[0]?.available).toBe(true);
     expect(initial[1]).toMatchObject({ available: false, missing: ['Faction route project', 'Defeat the Frontier boss'] });
 
-    progress.funding['stone-bridge']!.contributedCrowns = 500;
+    progress.funding['stone-bridge']!.contributedCrowns = 250_000;
     expect(listFactionAreas(profile, progress)[1]?.available).toBe(false);
     profile.bossClears['argent-vanguard'] = ['argent-frontier'];
     expect(listFactionAreas(profile, progress)[1]?.available).toBe(true);
@@ -22,7 +22,7 @@ describe('faction area access', () => {
     profile.bossClears.ironborne = ['ironborne-frontier'];
     const switched = chooseFaction(profile, 'aether-corps', true);
     const progress = createFactionProgress('aether-corps');
-    progress.funding['ice-block']!.contributedCrowns = 500;
+    progress.funding['ice-block']!.contributedCrowns = 250_000;
     expect(listFactionAreas(switched, progress)[1]?.available).toBe(false);
     expect(switched.bossClears.ironborne).toEqual(['ironborne-frontier']);
   });

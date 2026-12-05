@@ -15,6 +15,7 @@ import {
   findPrimaryDisplacedItem,
   inventoryOrdersEqual,
   moveDraftItem,
+  reconcileVaultDeposit,
   updateDraftInventoryOrder,
   type DraftLoadouts,
 } from './equipment-interactions.js';
@@ -30,6 +31,15 @@ const saved: DraftLoadouts = {
 };
 
 describe('equipment draft interactions', () => {
+  it('keeps unsaved loadouts and reordering when unrelated items go to the Vault', () => {
+    const draft = { ...saved, 'member-2': { mainHand: 'longsword-1' } };
+    const result = reconcileVaultDeposit(draft, ['spare-1', 'spare-2', 'spare-3'], ['spare-2']);
+    expect(result.draft).toBe(draft);
+    expect(result.draft['member-2']).toEqual({ mainHand: 'longsword-1' });
+    expect(result.inventoryOrder).toEqual(['spare-1', 'spare-3']);
+    expect(() => reconcileVaultDeposit(draft, ['longsword-1'], ['longsword-1']))
+      .toThrow('Equipped draft items');
+  });
   it('previews attribute changes alongside equipment bonuses', () => {
     const member = baseMember();
     const preview = createMemberPreview(member, saved, inventory,

@@ -31,6 +31,9 @@ export function ExpeditionResults(props: {
   const keepAllCount =
     props.stage.inventory.length + props.stage.equipmentRewards.length;
   const inventoryCapacity = 60;
+  const vaultSpace = props.stage.vault
+    ? props.stage.vault.capacity - props.stage.vault.stored : 0;
+  const vaultOverflow = Math.max(0, resolvedCount - inventoryCapacity);
 
   useEffect(() => {
     if (!trashMode && !carriedId && !draggedId) {
@@ -220,23 +223,26 @@ export function ExpeditionResults(props: {
           </div>
           <div className="reward-resolution-buttons">
             <button
-              disabled={props.loading || Boolean(carriedId) || keepAllCount > inventoryCapacity}
+              disabled={props.loading || Boolean(carriedId) || keepAllCount > inventoryCapacity + vaultSpace}
               onClick={() => resolve(true)}
               type="button"
             >
               Keep All
             </button>
             <button
-              disabled={props.loading || Boolean(carriedId) || resolvedCount > inventoryCapacity}
+              disabled={props.loading || Boolean(carriedId) || vaultOverflow > vaultSpace}
               onClick={() => resolve(false)}
               type="button"
             >
               Confirm
             </button>
           </div>
-          {resolvedCount > inventoryCapacity && (
-            <p className="error">Trash enough equipment to fit the 60-slot inventory.</p>
-          )}
+          {vaultOverflow > 0 && vaultOverflow <= vaultSpace &&
+            <p>{vaultOverflow} reward item{vaultOverflow === 1 ? '' : 's'} will go to your Vault.</p>}
+          {vaultOverflow > vaultSpace && <p className="error">
+            {props.stage.vault ? 'Inventory and Vault are full. Trash enough equipment.'
+              : 'Trash enough equipment to fit the 60-slot inventory.'}
+          </p>}
         </>
       )}
       {(trashMode || carriedId || draggedId) && cursor && (

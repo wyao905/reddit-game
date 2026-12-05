@@ -3,13 +3,13 @@ import { areas, type AreaDefinition, type FactionId } from './areas.js';
 import { factionInitiatives } from './initiatives.js';
 
 export interface FactionProgress {
-  schemaVersion: 2;
+  schemaVersion: 3;
   factionId: FactionId;
   funding: Record<string, { targetCrowns: number; contributedCrowns: number }>;
 }
 
 export function createFactionProgress(factionId: FactionId): FactionProgress {
-  return { schemaVersion: 2, factionId, funding: Object.fromEntries(
+  return { schemaVersion: 3, factionId, funding: Object.fromEntries(
     factionInitiatives(factionId).map((initiative) => [initiative.id,
       { targetCrowns: initiative.targetCrowns, contributedCrowns: 0 }])
   ) };
@@ -17,23 +17,36 @@ export function createFactionProgress(factionId: FactionId): FactionProgress {
 
 export function migrateFactionProgress(value: unknown, factionId: FactionId): FactionProgress {
   if (!value || typeof value !== 'object') throw new Error('Faction progress is invalid.');
-  const stored = value as Partial<FactionProgress> & { completedProjectIds?: string[] };
+  const stored = value as Omit<Partial<FactionProgress>, 'schemaVersion'> & {
+    schemaVersion?: 2 | 3;
+    completedProjectIds?: string[];
+  };
   if (stored.factionId !== factionId) throw new Error('Faction progress is invalid.');
-  if (stored.schemaVersion !== 2 && (
+  if (stored.schemaVersion !== 2 && stored.schemaVersion !== 3 && (
     stored.schemaVersion !== undefined || !Array.isArray(stored.completedProjectIds) ||
     stored.completedProjectIds.some((id) => typeof id !== 'string')
   )) throw new Error('Faction progress is invalid.');
-  if (stored.schemaVersion === 2 && (!stored.funding || typeof stored.funding !== 'object' ||
+  if ((stored.schemaVersion === 2 || stored.schemaVersion === 3) &&
+    (!stored.funding || typeof stored.funding !== 'object' ||
     Array.isArray(stored.funding))) throw new Error('Faction progress is invalid.');
-  const progress = stored.schemaVersion === 2
-    ? { ...stored, funding: { ...stored.funding } } as FactionProgress
+  const progress = stored.schemaVersion === 2 || stored.schemaVersion === 3
+    ? { ...stored, schemaVersion: 3 as const, funding: { ...stored.funding } } as FactionProgress
     : { ...createFactionProgress(factionId), funding: Object.fromEntries(
         factionInitiatives(factionId).map((initiative) => [initiative.id, {
-          targetCrowns: initiative.targetCrowns,
-          contributedCrowns: stored.completedProjectIds?.includes(initiative.id)
-            ? initiative.targetCrowns : 0,
+          targetCrowns: stored.completedProjectIds?.includes(initiative.id) && initiative.kind === 'route'
+            ? 500 : initiative.targetCrowns,
+          contributedCrowns: stored.completedProjectIds?.includes(initiative.id) && initiative.kind === 'route'
+            ? 500 : 0,
         }])
       ) };
+  if (stored.schemaVersion === 2) {
+    for (const initiative of factionInitiatives(factionId).filter((entry) => entry.kind === 'route')) {
+      const funding = progress.funding[initiative.id];
+      if (funding && funding.contributedCrowns < funding.targetCrowns) {
+        progress.funding[initiative.id] = { ...funding, targetCrowns: initiative.targetCrowns };
+      }
+    }
+  }
   for (const initiative of factionInitiatives(factionId)) {
     progress.funding[initiative.id] ??= {
       targetCrowns: initiative.targetCrowns, contributedCrowns: 0,

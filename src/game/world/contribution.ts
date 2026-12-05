@@ -30,7 +30,7 @@ export function contributeToFaction(
     return { profile, progress, chargedCrowns: previous.chargedCrowns, duplicate: true };
   }
   const funded = progress.funding[command.initiativeId];
-  if (!funded) throw new Error('Faction project is unavailable.');
+  if (!funded) throw new Error('Faction work is unavailable.');
   const remaining = funded.targetCrowns - funded.contributedCrowns;
   if (remaining <= 0) throw new Error('This faction work is complete.');
   const chargedCrowns = Math.min(command.requestedCrowns, remaining);
