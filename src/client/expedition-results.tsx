@@ -120,6 +120,14 @@ export function ExpeditionResults(props: {
         ? 'The squad returned victorious'
         : 'The expedition was forced to retreat'}</h2>
       <p>Rewards earned: {props.stage.crowns} Crowns</p>
+      {props.stage.experienceResult && <p>
+        XP from defeated enemies: +{props.stage.experienceResult.applied}
+        {props.stage.experienceResult.applied < props.stage.experienceResult.earned && ' (level cap reached)'}
+        {' · '}Squad Lv. {props.stage.experienceResult.levelAfter}
+        {props.stage.experienceResult.levelAfter > props.stage.experienceResult.levelBefore && ' · Level up!'}
+        {props.stage.experienceResult.experienceToNextLevel !== null &&
+          ` · ${props.stage.experienceResult.experienceIntoLevel}/${props.stage.experienceResult.experienceToNextLevel} XP`}
+      </p>}
       {props.stage.rareRewards.length > 0 && (
         <p>Rare discoveries: {props.stage.rareRewards.join(', ')}</p>
       )}

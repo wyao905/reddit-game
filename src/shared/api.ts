@@ -1,3 +1,5 @@
+import type { ExperienceResult } from './experience.js';
+
 export type CombatSide = 'squad' | 'enemy';
 
 export interface CombatantView {
@@ -87,6 +89,8 @@ export interface PreparationView {
   progressionRevision: number;
   crowns: number;
   squadLevel: number;
+  experienceIntoLevel: number;
+  experienceToNextLevel: number | null;
   members: PreparationMemberView[];
   inventory: EquipmentInventoryItemView[];
 }
@@ -163,6 +167,7 @@ export type ExpeditionStageView =
       inventory: EquipmentInventoryItemView[];
       equipmentRevision?: number;
       fight?: import('./auto-combat.js').AutoCombatFight;
+      experienceResult?: ExperienceResult;
     };
 
 export interface EquipmentRewardResolutionRequest {

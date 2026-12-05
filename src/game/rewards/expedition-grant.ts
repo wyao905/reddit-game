@@ -5,6 +5,7 @@ import {
 import type { ProgressionProfile } from '../progression/profile.js';
 import { applyRewardGrants } from './grant.js';
 import type { PendingEquipmentReward } from './pending-equipment.js';
+import { experienceToNextLevel } from '../progression/experience.js';
 
 export interface ExpeditionRewardResult {
   expedition: AutoExpeditionSession;
@@ -32,6 +33,14 @@ export function grantExpeditionRewards(
     expedition: {
       ...expedition,
       rewardsGranted: true,
+      experienceResult: {
+        earned: expedition.experienceEarned,
+        applied: updated.experienceApplied,
+        levelBefore: progression.squadLevel,
+        levelAfter: updated.progression.squadLevel,
+        experienceIntoLevel: updated.progression.experienceIntoLevel,
+        experienceToNextLevel: experienceToNextLevel(updated.progression.squadLevel),
+      },
       pendingEquipmentRewards: equipmentRewards.map((item) => ({ ...item })),
     },
     progression: updated.progression,

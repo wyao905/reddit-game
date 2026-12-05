@@ -313,6 +313,9 @@ export function PreparationScreen(props: {
           <div className="preparation-header-actions">
             <strong>
               {props.preparation.crowns} Crowns · Squad Lv. {props.preparation.squadLevel}
+              {' · '}{props.preparation.experienceToNextLevel === null
+                ? 'Max level'
+                : `${props.preparation.experienceIntoLevel}/${props.preparation.experienceToNextLevel} XP`}
             </strong>
             <button
               className="save-loadout-button"

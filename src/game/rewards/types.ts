@@ -1,11 +1,17 @@
 export type RewardGrant =
   | ResourceRewardGrant
+  | ExperienceRewardGrant
   | EquipmentRewardGrant
   | ItemRewardGrant;
 
 export interface ResourceRewardGrant {
   type: 'resource';
   resourceId: 'crowns';
+  amount: number;
+}
+
+export interface ExperienceRewardGrant {
+  type: 'experience';
   amount: number;
 }
 

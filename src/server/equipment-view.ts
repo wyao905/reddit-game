@@ -9,6 +9,7 @@ import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
 import type { EquipmentSlot } from '../game/equipment/types.js';
 import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ProgressionProfile } from '../game/progression/profile.js';
+import { experienceToNextLevel } from '../game/progression/experience.js';
 import type { SquadMemberId } from '../game/squad/identity.js';
 import type {
   CombatantView,
@@ -55,6 +56,8 @@ export function createPreparationView(
     progressionRevision: progression.revision,
     crowns: progression.resources.crowns,
     squadLevel: progression.squadLevel,
+    experienceIntoLevel: progression.experienceIntoLevel,
+    experienceToNextLevel: experienceToNextLevel(progression.squadLevel),
     members: equippedSquad.map((member) => ({
       ...toCombatantView(member),
       name: progression.memberNames[member.id as SquadMemberId] ?? member.name,

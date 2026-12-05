@@ -35,6 +35,21 @@ describe('materializeCombatEncounter', () => {
       'grey-wolf-2',
       'grey-wolf-3',
     ]);
+    expect(encounter.experienceByEnemyId).toEqual({
+      'grey-wolf-1': 14, 'grey-wolf-2': 14, 'grey-wolf-3': 14,
+    });
+  });
+
+  it('assigns XP by enemy model and level', () => {
+    const baseXp = {
+      'grey-wolf': 8, 'goblin-scout': 8, 'badland-hyena': 10,
+      'gnoll-scout': 12, 'snow-wolf': 10, 'snow-troll-scout': 15,
+    } as const;
+    for (const [id, xp] of Object.entries(baseXp)) {
+      const model = prototypeEnemyRegistry.get(id);
+      expect(model.experienceAtLevel(1)).toBe(xp);
+      expect(model.experienceAtLevel(5)).toBe(xp + 8);
+    }
   });
 
   it('uses explicit per-level gains for early enemies while preserving level 5 stats', () => {

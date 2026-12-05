@@ -53,4 +53,5 @@ export interface AutoCombatFight {
   units: AutoCombatUnit[];
   actions: AutoCombatAction[];
   squadHealth: Record<string, number>;
+  defeatedEnemyIds?: string[];
 }
