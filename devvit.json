@@ -18,15 +18,6 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
-  "settings": {
-    "global": {
-      "devRedditUserId": {
-        "type": "string",
-        "label": "Development player Reddit user ID",
-        "isSecret": true
-      }
-    }
-  },
   "menu": {
     "items": [
       {

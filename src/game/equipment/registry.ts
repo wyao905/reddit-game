@@ -1,5 +1,6 @@
 import { prototypeSkillRegistry, type SkillRegistry } from '../skills/registry.js';
 import { equipmentCatalog } from './catalog.js';
+import { vendorEquipmentCatalog } from './shop.js';
 import type { EquipmentDefinition, ItemRarity } from './types.js';
 
 export interface EquipmentPoolQuery {
@@ -46,6 +47,6 @@ export class EquipmentRegistry {
 }
 
 export const prototypeEquipmentRegistry = new EquipmentRegistry(
-  equipmentCatalog,
+  [...equipmentCatalog, ...vendorEquipmentCatalog],
   prototypeSkillRegistry
 );

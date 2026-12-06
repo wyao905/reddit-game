@@ -3,6 +3,7 @@ import { createStarterEquipmentProfile } from '../game/equipment/profile.js';
 import { createProgressionProfile, renameSquadMember } from '../game/progression/profile.js';
 import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
 import { createPreparationView } from './equipment-view.js';
+import { createFactionProgress } from '../game/world/access.js';
 
 describe('createPreparationView', () => {
   it('shows owned instances, equipped locations, stats, and skills', () => {
@@ -64,5 +65,17 @@ describe('createPreparationView', () => {
     expect(prepared.speed).toBe(combat.speed);
     expect(prepared.criticalChance).toBe(combat.criticalChance);
     expect(createPreparationView(equipment, progression).members[1]?.baseStats.maxHealth).toBe(48);
+  });
+
+  it('shows completed building bonuses in both the preview and new combat snapshots', () => {
+    const equipment = createStarterEquipmentProfile();
+    const progression = createProgressionProfile();
+    const settlement = createFactionProgress('argent-vanguard');
+    settlement.funding['weaponsmith-1']!.contributedCrowns = 200;
+    const before = createPreparationView(equipment, progression);
+    const after = createPreparationView(equipment, progression, settlement);
+    expect(after.members.map((member, index) => member.attack - before.members[index]!.attack)).toEqual([1, 1, 1]);
+    expect(after.members[0]?.baseStats.attack).toBe(before.members[0]!.baseStats.attack + 1);
+    expect(createAutoCombatSquadSnapshot(equipment, progression, settlement)[0]?.attack).toBe(after.members[0]?.attack);
   });
 });

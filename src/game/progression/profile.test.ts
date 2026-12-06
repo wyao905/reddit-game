@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createProgressionProfile,
   migrateProgressionProfile,
-  chooseFaction,
   renameSquadMember,
   replaceAttributeAllocations,
 } from './profile.js';
@@ -12,15 +11,18 @@ const emptyPoints = { maxHealth: 0, attack: 0, defense: 0, magic: 0, resistance:
 describe('progression profile', () => {
   it('starts a new squad at level 1 with no Crowns', () => {
     expect(createProgressionProfile()).toMatchObject({
-      schemaVersion: 7,
+      schemaVersion: 8,
       memberNames: { 'member-1': 'Explorer 1', 'member-2': 'Explorer 2', 'member-3': 'Explorer 3' },
       squadLevel: 1,
       experienceIntoLevel: 0,
       attributeAllocations: {
         'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints,
       },
-      factionChoice: { status: 'unselected' },
+      factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
       contributedCrowns: {},
+      discoveries: [],
+      legacySharedAccess: false,
+      legacyDonationsRefunded: false,
       resources: { crowns: 0 },
     });
   });
@@ -31,16 +33,19 @@ describe('progression profile', () => {
       revision: 3,
       resources: { supplies: 240 },
     }, 4)).toEqual({
-      schemaVersion: 7,
+      schemaVersion: 8,
       revision: 3,
       squadLevel: 4,
       experienceIntoLevel: 0,
       attributeAllocations: {
         'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints,
       },
-      factionChoice: { status: 'unselected' },
+      factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
       bossClears: {},
       contributedCrowns: {},
+      discoveries: [],
+      legacySharedAccess: true,
+      legacyDonationsRefunded: false,
       memberNames: { 'member-1': 'Mara', 'member-2': 'Oren', 'member-3': 'Tavi' },
       resources: { crowns: 240 },
     });
@@ -50,7 +55,7 @@ describe('progression profile', () => {
     const { attributeAllocations: _points, ...old } = createProgressionProfile();
     const migrated = migrateProgressionProfile({ ...old, schemaVersion: 5, squadLevel: 4,
       experienceIntoLevel: 77 });
-    expect(migrated).toMatchObject({ schemaVersion: 7, squadLevel: 4, experienceIntoLevel: 77,
+    expect(migrated).toMatchObject({ schemaVersion: 8, squadLevel: 4, experienceIntoLevel: 77,
       attributeAllocations: { 'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints } });
     const assigned = replaceAttributeAllocations(migrated, [
       { memberId: 'member-1', points: { ...emptyPoints, maxHealth: 15 } },
@@ -92,21 +97,13 @@ describe('progression profile', () => {
     ])).toThrow('exceed available points');
   });
 
-  it('keeps a regular faction choice permanent and preserves progression', () => {
-    const initial = { ...createProgressionProfile(), resources: { crowns: 80 } };
-    const chosen = chooseFaction(initial, 'ironborne');
-    expect(chosen).toMatchObject({
+  it('migrates a prior faction into the solo Vanguard without losing Crowns or clears', () => {
+    const old = { ...createProgressionProfile(), schemaVersion: 7,
       factionChoice: { status: 'selected', factionId: 'ironborne' },
-      resources: { crowns: 80 },
-      revision: 1,
-    });
-    expect(() => chooseFaction(chosen, 'aether-corps')).toThrow('already been chosen');
-    expect(chooseFaction(chosen, 'aether-corps', true).resources.crowns).toBe(80);
-  });
-
-  it('rejects a damaged selected faction instead of treating it as new', () => {
-    const damaged = { ...createProgressionProfile(), factionChoice: { status: 'selected' } };
-    expect(() => migrateProgressionProfile(damaged)).toThrow('Faction choice is damaged');
+      bossClears: { ironborne: ['ironborne-frontier'] }, resources: { crowns: 80 } };
+    const migrated = migrateProgressionProfile(old);
+    expect(migrated).toMatchObject({ factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
+      bossClears: { ironborne: ['ironborne-frontier'] }, resources: { crowns: 80 }, discoveries: [] });
   });
 
   it('renames only the selected member and preserves the others', () => {

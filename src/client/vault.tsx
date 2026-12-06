@@ -9,10 +9,10 @@ export function VaultScreen(props: {
   onBack: () => void;
 }) {
   return <main className="game-shell vault-shell">
-    <header><div><p className="eyebrow">Faction building</p><h1>Vault</h1></div>
-      <button disabled={props.loading} onClick={props.onBack} type="button">Back to squad</button></header>
+    <header><div><p className="eyebrow">Vanguard Settlement</p><h1>Vault</h1></div>
+      <button disabled={props.loading} onClick={props.onBack} type="button">Back</button></header>
     {props.error && <p className="error" role="alert">{props.error}</p>}
-    {!props.vault.unlocked ? <p>Your faction must fund the Vault in Faction Works before you can store equipment.</p> : <>
+    {!props.vault.unlocked ? <p>Build the Vault in Vanguard Settlement before storing equipment.</p> : <>
       <p>Select an item in the Vault to withdraw it. Send items here from squad setup.</p>
       <VaultGrid capacity={60} items={props.vault.inventory} loading={props.loading}
         title="Inventory" />

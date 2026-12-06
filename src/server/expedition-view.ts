@@ -10,7 +10,7 @@ import type { AutoCombatFight } from '../shared/auto-combat.js';
 import { createEquipmentInventoryItemView } from './equipment-view.js';
 
 export function createExpeditionView(session: AutoExpeditionSession, equipment?: EquipmentProfile,
-  vault?: { capacity: number; stored: number }): ExpeditionView {
+  vault?: { capacity: number; stored: number }, marketplaceUnlocked = false): ExpeditionView {
   return {
     status: session.status,
     resultsAcknowledged: session.resultsAcknowledged,
@@ -25,12 +25,12 @@ export function createExpeditionView(session: AutoExpeditionSession, equipment?:
         return { id, name: skill.name, description: skill.description };
       }),
     })),
-    stage: createStage(session, equipment, vault),
+    stage: createStage(session, equipment, vault, marketplaceUnlocked),
   };
 }
 
 function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfile,
-  vault?: { capacity: number; stored: number }): ExpeditionStageView {
+  vault?: { capacity: number; stored: number }, marketplaceUnlocked = false): ExpeditionStageView {
   const fight = session.activeEncounter?.kind === 'combat'
     ? session.activeEncounter.fight : undefined;
   if (session.phase === 'complete') {
@@ -44,6 +44,7 @@ function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfil
       inventory: (equipment?.inventory ?? []).filter((item) => !equippedIds.has(item.instanceId)).map((item) => createEquipmentInventoryItemView(item)),
       ...(equipment ? { equipmentRevision: equipment.revision } : {}),
       ...(vault ? { vault } : {}),
+      marketplaceUnlocked,
       ...(session.experienceResult ? { experienceResult: session.experienceResult } : {}),
       ...(fight ? { fight: createFightBackdrop(fight) } : {}),
     };

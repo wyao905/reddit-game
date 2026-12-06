@@ -12,8 +12,11 @@ export function ExpeditionResults(props: {
   onResolve: (request: EquipmentRewardResolutionRequest) => void;
 }) {
   const [trashMode, setTrashMode] = useState(false);
+  const [sellMode, setSellMode] = useState(false);
   const [trashRewardIds, setTrashRewardIds] = useState<string[]>([]);
   const [trashInventoryIds, setTrashInventoryIds] = useState<string[]>([]);
+  const [sellRewardIds, setSellRewardIds] = useState<string[]>([]);
+  const [sellInventoryIds, setSellInventoryIds] = useState<string[]>([]);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [inventoryOrder, setInventoryOrder] = useState(() =>
     props.stage.inventory.map((item) => item.instanceId)
@@ -26,8 +29,8 @@ export function ExpeditionResults(props: {
   const suppressClick = useRef(false);
   const inventoryRef = useRef<HTMLDivElement>(null);
   const hasEquipment = props.stage.equipmentRewards.length > 0;
-  const resolvedCount = props.stage.inventory.length - trashInventoryIds.length +
-    props.stage.equipmentRewards.length - trashRewardIds.length;
+  const resolvedCount = props.stage.inventory.length - trashInventoryIds.length - sellInventoryIds.length +
+    props.stage.equipmentRewards.length - trashRewardIds.length - sellRewardIds.length;
   const keepAllCount =
     props.stage.inventory.length + props.stage.equipmentRewards.length;
   const inventoryCapacity = 60;
@@ -36,7 +39,7 @@ export function ExpeditionResults(props: {
   const vaultOverflow = Math.max(0, resolvedCount - inventoryCapacity);
 
   useEffect(() => {
-    if (!trashMode && !carriedId && !draggedId) {
+    if (!trashMode && !sellMode && !carriedId && !draggedId) {
       setCursor(undefined);
       return;
     }
@@ -49,7 +52,7 @@ export function ExpeditionResults(props: {
       document.body.classList.remove('reward-trash-active');
       window.removeEventListener('pointermove', follow);
     };
-  }, [trashMode, carriedId, draggedId]);
+  }, [trashMode, sellMode, carriedId, draggedId]);
 
   function dropInventoryItem(id: string): void {
     setInventoryOrder((current) => [...current.filter((entry) => entry !== id), id]);
@@ -91,10 +94,14 @@ export function ExpeditionResults(props: {
     item: EquipmentInventoryItemView,
     source: 'reward' | 'inventory'
   ): void {
-    if (!trashMode) return;
+    if (!trashMode && !sellMode) return;
     const update = source === 'reward'
-      ? setTrashRewardIds
-      : setTrashInventoryIds;
+      ? (trashMode ? setTrashRewardIds : setSellRewardIds)
+      : (trashMode ? setTrashInventoryIds : setSellInventoryIds);
+    if (source === 'reward') (trashMode ? setSellRewardIds : setTrashRewardIds)
+      ((current) => current.filter((id) => id !== item.instanceId));
+    else (trashMode ? setSellInventoryIds : setTrashInventoryIds)
+      ((current) => current.filter((id) => id !== item.instanceId));
     update((current) => current.includes(item.instanceId)
       ? current.filter((instanceId) => instanceId !== item.instanceId)
       : [...current, item.instanceId]
@@ -105,15 +112,21 @@ export function ExpeditionResults(props: {
     if (props.stage.equipmentRevision === undefined) return;
     const rewardIds = keepAll ? [] : trashRewardIds;
     const inventoryIds = keepAll ? [] : trashInventoryIds;
+    const soldRewards = keepAll ? [] : sellRewardIds;
+    const soldInventory = keepAll ? [] : sellInventoryIds;
     if (keepAll) {
       setTrashRewardIds([]);
       setTrashInventoryIds([]);
+      setSellRewardIds([]);
+      setSellInventoryIds([]);
     }
     props.onResolve({
       equipmentRevision: props.stage.equipmentRevision,
-      inventoryOrder: inventoryOrder.filter((id) => !inventoryIds.includes(id)),
+      inventoryOrder: inventoryOrder.filter((id) => !inventoryIds.includes(id) && !soldInventory.includes(id)),
       trashRewardInstanceIds: rewardIds,
       trashInventoryInstanceIds: inventoryIds,
+      sellRewardInstanceIds: soldRewards,
+      sellInventoryInstanceIds: soldInventory,
     });
   }
 
@@ -126,7 +139,11 @@ export function ExpeditionResults(props: {
       <p>Rewards earned: {props.stage.crowns} Crowns</p>
       {props.stage.experienceResult && <ExperienceProgress result={props.stage.experienceResult} />}
       {props.stage.rareRewards.length > 0 && (
-        <p>Rare discoveries: {props.stage.rareRewards.join(', ')}</p>
+        <div className="discovery-list" aria-label="Rare discoveries">
+          {props.stage.rareRewards.map((name, index) => <div className="discovery-entry" key={`${name}-${index}`}>
+            <span className="discovery-tile" title={name}>✦</span><span>{name}</span>
+          </div>)}
+        </div>
       )}
       {props.status === 'failure' && (
         <p>Rare rewards were lost; 20% of basic Crowns were recovered.</p>
@@ -148,6 +165,7 @@ export function ExpeditionResults(props: {
                 disabled={props.loading}
                 onClick={() => {
                   setCarriedId(undefined);
+                  setSellMode(false);
                   setTrashMode((active) => !active);
                 }}
                 title="Mark items to trash"
@@ -155,6 +173,10 @@ export function ExpeditionResults(props: {
               >
                 <TrashIcon />
               </button>
+              {props.stage.marketplaceUnlocked && <button aria-label="Sell" aria-pressed={sellMode}
+                className={`reward-mode-button ${sellMode ? 'active' : ''}`} disabled={props.loading}
+                onClick={() => { setCarriedId(undefined); setTrashMode(false); setSellMode((active) => !active); }}
+                title="Mark equipment to sell" type="button">♛</button>}
             </div>
           </div>
           <div className="reward-items">
@@ -162,7 +184,7 @@ export function ExpeditionResults(props: {
               <ResultEquipmentTile
                 item={item}
                 key={item.instanceId}
-                marked={trashRewardIds.includes(item.instanceId)}
+                marked={trashRewardIds.includes(item.instanceId) ? 'trash' : sellRewardIds.includes(item.instanceId) ? 'sell' : undefined}
                 onClick={() => toggleMarked(item, 'reward')}
               />
             ))}
@@ -194,10 +216,10 @@ export function ExpeditionResults(props: {
                   {item && item.instanceId !== carriedId && (
                     <ResultEquipmentTile
                       item={item}
-                      marked={trashInventoryIds.includes(item.instanceId)}
+                          marked={trashInventoryIds.includes(item.instanceId) ? 'trash' : sellInventoryIds.includes(item.instanceId) ? 'sell' : undefined}
                       carried={draggedId === item.instanceId}
                       onPointerDown={(event) => {
-                        if (!trashMode && !props.loading) {
+                        if (!trashMode && !sellMode && !props.loading) {
                           const bounds = event.currentTarget.getBoundingClientRect();
                           setCarryOffset({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
                           dragStart.current = { id: item.instanceId, x: event.clientX, y: event.clientY };
@@ -206,7 +228,7 @@ export function ExpeditionResults(props: {
                       onClick={(event) => {
                         event.stopPropagation();
                         if (suppressClick.current) return;
-                        if (trashMode) toggleMarked(item, 'inventory');
+                        if (trashMode || sellMode) toggleMarked(item, 'inventory');
                         else if (carriedId) dropInventoryItem(carriedId);
                         else {
                           const bounds = event.currentTarget.getBoundingClientRect();
@@ -245,15 +267,15 @@ export function ExpeditionResults(props: {
           </p>}
         </>
       )}
-      {(trashMode || carriedId || draggedId) && cursor && (
+      {(trashMode || sellMode || carriedId || draggedId) && cursor && (
         <span
           aria-hidden="true"
-          className={`reward-mode-cursor ${trashMode ? '' : 'carried-equipment-cursor'}`}
-          style={trashMode
+          className={`reward-mode-cursor ${trashMode || sellMode ? '' : 'carried-equipment-cursor'}`}
+          style={trashMode || sellMode
             ? { left: cursor.x, top: cursor.y }
             : { left: cursor.x - carryOffset.x, top: cursor.y - carryOffset.y }}
         >
-          {trashMode ? <TrashIcon /> : (
+          {trashMode ? <TrashIcon /> : sellMode ? '♛' : (
             <EquipmentIcon item={props.stage.inventory.find((item) => item.instanceId === (carriedId ?? draggedId))!} />
           )}
         </span>
@@ -264,15 +286,15 @@ export function ExpeditionResults(props: {
 
 function ResultEquipmentTile(props: {
   item: EquipmentInventoryItemView;
-  marked: boolean;
+  marked: 'trash' | 'sell' | undefined;
   carried?: boolean;
   onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
-      aria-label={`${props.item.name}${props.marked ? ', marked for trash' : ''}`}
-      aria-pressed={props.marked}
+      aria-label={`${props.item.name}${props.marked ? `, marked for ${props.marked}` : ''}`}
+      aria-pressed={Boolean(props.marked)}
       className={[
         'equipment-tile',
         'result-equipment-tile',
@@ -286,7 +308,7 @@ function ResultEquipmentTile(props: {
       type="button"
     >
       <EquipmentIcon item={props.item} />
-      {props.marked && <span className="trash-mark"><TrashIcon /></span>}
+      {props.marked && <span className="trash-mark">{props.marked === 'trash' ? <TrashIcon /> : '♛'}</span>}
     </button>
   );
 }

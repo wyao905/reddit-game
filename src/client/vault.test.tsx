@@ -23,7 +23,7 @@ describe('Vault screen', () => {
   it('shows the building requirement while locked', () => {
     const html = renderToStaticMarkup(<VaultScreen vault={{ ...vault, unlocked: false }} loading={false}
       onWithdraw={() => {}} onBack={() => {}} />);
-    expect(html).toContain('fund the Vault');
+    expect(html).toContain('Build the Vault');
     expect(html).not.toContain('Withdraw Wooden Short Sword');
   });
 });

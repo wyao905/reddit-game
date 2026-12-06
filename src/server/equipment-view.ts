@@ -11,6 +11,8 @@ import { prototypeSkillRegistry } from '../game/skills/registry.js';
 import type { ProgressionProfile } from '../game/progression/profile.js';
 import { experienceToNextLevel } from '../game/progression/experience.js';
 import type { SquadMemberId } from '../game/squad/identity.js';
+import { buildingBonuses } from '../game/world/building-bonuses.js';
+import type { FactionProgress } from '../game/world/access.js';
 import { createSquadBaseCombatants } from '../game/squad/stats.js';
 import type {
   CombatantView,
@@ -30,8 +32,10 @@ const equipmentSlots: Array<{ slot: EquipmentSlot; label: string }> = [
 
 export function createPreparationView(
   profile: EquipmentProfile,
-  progression: ProgressionProfile
+  progression: ProgressionProfile,
+  settlement?: FactionProgress
 ): PreparationView {
+  const bonuses = buildingBonuses(settlement);
   const definitionLoadouts = createDefinitionLoadoutSnapshot(profile);
   const squadBase = createSquadBaseCombatants(progression);
   const equippedSquad = equipSquad(
@@ -60,14 +64,18 @@ export function createPreparationView(
     squadLevel: progression.squadLevel,
     experienceIntoLevel: progression.experienceIntoLevel,
     experienceToNextLevel: experienceToNextLevel(progression.squadLevel),
-    members: equippedSquad.map((member) => ({
-      ...toCombatantView(member),
+    members: equippedSquad.map((member) => {
+      const base = squadBase.find((candidate) => candidate.id === member.id)!;
+      return ({
+      ...toCombatantView({ ...member, attack: member.attack + bonuses.attack,
+        defense: member.defense + bonuses.defense, magic: member.magic + bonuses.magic,
+        resistance: member.resistance + bonuses.resistance }),
       name: progression.memberNames[member.id as SquadMemberId] ?? member.name,
       blockChance: member.blockChance,
       attributePoints: { ...progression.attributeAllocations[member.id as SquadMemberId] },
-      baseStats: toPreviewStats(
-        squadBase.find((candidate) => candidate.id === member.id)!
-      ),
+      baseStats: toPreviewStats({ ...base,
+        attack: base.attack + bonuses.attack, defense: base.defense + bonuses.defense,
+        magic: base.magic + bonuses.magic, resistance: base.resistance + bonuses.resistance }),
       equipment: createEquipmentView(profile, member.id),
       skills: member.availableSkillIds.map((skillId) => {
         const skill = prototypeSkillRegistry.get(skillId);
@@ -77,7 +85,8 @@ export function createPreparationView(
           description: skill.description,
         };
       }),
-    })),
+      });
+    }),
     inventory: profile.inventory.map((instance) =>
       createEquipmentInventoryItemView(
         instance,

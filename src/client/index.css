@@ -331,3 +331,13 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .enemy-grid { grid-template-columns: 1fr; }
   .landing-card { padding: 24px; }
 }
+.settlement-stock { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.settlement-stock .equipment-tile { position: relative; }
+.settlement-stock .equipment-tile.selected { outline: 2px solid #f5ce73; }
+.settlement-price { position: absolute; right: 0; bottom: 0; background: #28291d; color: #ffdd77;
+  border-radius: .2rem; font-size: .7rem; padding: 0 .15rem; }
+.discovery-list { display: flex; flex-wrap: wrap; gap: .75rem; margin: .75rem 0; }
+.discovery-entry { display: flex; align-items: center; gap: .5rem; }
+.discovery-tile { display: inline-grid; width: 3rem; height: 3rem; place-items: center;
+  border: 2px solid #b88b41; border-radius: .3rem; background: #62491f; color: #ffdb7a;
+  font-size: 1.6rem; }

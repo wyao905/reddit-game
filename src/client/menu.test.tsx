@@ -4,8 +4,6 @@ import type { WorldView } from '../shared/api.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 
 const world: WorldView = {
-  factionChoice: { status: 'selected', factionId: 'ironborne' },
-  factions: [{ id: 'ironborne', name: 'Ironborne', description: 'Badlands expedition' }],
   areas: [
     {
       id: 'ironborne-frontier', name: 'Frontier', description: 'Badlands',
@@ -19,18 +17,18 @@ const world: WorldView = {
       available: false, playable: false, missing: ['Faction route project'],
     },
   ],
-  canSwitchFaction: false,
+  archiveUnlocked: false,
 };
 
 describe('main menu and area list', () => {
   it('keeps Discoveries out of the menu until the Archive building is implemented', () => {
     const html = renderToStaticMarkup(
       <MainMenu world={world} loading={false}
-        onSquad={() => {}} onAreas={() => {}} onWorks={() => {}} onSwitchFaction={() => {}} />
+        onSquad={() => {}} onAreas={() => {}} onWorks={() => {}} onDiscoveries={() => {}} />
     );
     expect(html).not.toContain('Discoveries');
     expect(html).toContain('Start expedition');
-    expect(html).toContain('Faction Works');
+    expect(html).toContain('Vanguard Settlement');
     expect(html).not.toContain('Faction details');
   });
 
