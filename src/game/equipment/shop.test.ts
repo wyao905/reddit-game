@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { prototypeEquipmentRegistry } from './registry.js';
-import { shopStock, vendorEquipmentCatalog, vendorPrice, salePrice } from './shop.js';
+import { shopStock, vendorEquipmentCatalog, vendorPrice, purchasePrice, salePrice } from './shop.js';
 import { createFactionProgress } from '../world/access.js';
 
 describe('settlement shops', () => {
@@ -13,6 +13,7 @@ describe('settlement shops', () => {
     expect(stock.map((item) => item.itemLevel)).toEqual([1, 4, 1, 4]);
     expect(stock.every((item) => item.id.startsWith('vendor-'))).toBe(true);
     expect(vendorPrice(stock[0]!)).toBe(25);
+    expect(purchasePrice(stock[0]!, true)).toBe(24);
     expect(vendorPrice(stock[1]!)).toBe(80);
     expect(salePrice(stock[1]!)).toBeLessThan(vendorPrice(stock[1]!));
     expect(prototypeEquipmentRegistry.getDropPool({ rarity: 'common', minItemLevel: 1,

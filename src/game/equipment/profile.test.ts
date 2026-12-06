@@ -166,7 +166,7 @@ describe('equipment profile', () => {
 
   it('enforces 60 unequipped inventory slots without counting equipped items', () => {
     const atCapacity: EquipmentProfile = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY + 1 },
@@ -197,13 +197,13 @@ describe('equipment profile', () => {
         tavi: { mainHand: 'focus', offHand: 'charm' },
       },
     });
-    expect(migrated.schemaVersion).toBe(4);
+    expect(migrated.schemaVersion).toBe(5);
     expect(migrated.revision).toBe(7);
     expect(migrated.inventory).toEqual([
-      { instanceId: 'blade', definitionId: 'copper-short-sword' },
-      { instanceId: 'shield', definitionId: 'copper-buckler' },
-      { instanceId: 'focus', definitionId: 'gnarled-branch' },
-      { instanceId: 'charm', definitionId: 'raven-claw-talisman' },
+      { instanceId: 'blade', definitionId: 'copper-short-sword', upgradeLevel: 0 },
+      { instanceId: 'shield', definitionId: 'copper-buckler', upgradeLevel: 0 },
+      { instanceId: 'focus', definitionId: 'gnarled-branch', upgradeLevel: 0 },
+      { instanceId: 'charm', definitionId: 'raven-claw-talisman', upgradeLevel: 0 },
     ]);
     expect(migrated.loadouts['member-1']).toEqual({
       mainHand: 'blade', secondary: 'shield',
@@ -217,6 +217,26 @@ describe('equipment profile', () => {
     expect(migrated.loadouts['member-1']).toEqual({ mainHand: 'starter-short-sword-1' });
     expect(migrated.inventory).toEqual(old.inventory);
     expect(migrated.revision).toBe(old.revision);
+  });
+
+  it('repairs a saved profile with duplicate development test items', () => {
+    const profile = createStarterEquipmentProfile();
+    const duplicated = { instanceId: 'dev-catalog-copper-short-sword',
+      definitionId: 'copper-short-sword', upgradeLevel: 0 };
+    const stored = { ...profile, revision: 9,
+      inventory: [...profile.inventory, duplicated, { ...duplicated }] };
+    const repaired = migrateEquipmentProfile(stored);
+    expect(repaired.inventory.filter((item) => item.instanceId === duplicated.instanceId)).toHaveLength(1);
+    expect(repaired.revision).toBe(10);
+    expect(repaired.devCatalogSeeded).toBe(true);
+    expect(migrateEquipmentProfile(repaired)).toBe(repaired);
+  });
+
+  it('still rejects duplicate owned items outside the development catalog', () => {
+    const profile = createStarterEquipmentProfile();
+    expect(() => migrateEquipmentProfile({ ...profile,
+      inventory: [...profile.inventory, { ...profile.inventory[0]! }] }))
+      .toThrow('Equipment instance IDs must be unique');
   });
 
   it('derives the legacy squad level from the highest equipped item only', () => {

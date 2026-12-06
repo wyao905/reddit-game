@@ -33,6 +33,7 @@ export interface EquipmentDefinition {
   description: string;
   rarity: ItemRarity;
   itemLevel: number;
+  baseSellPrice: number;
   themeTags: string[];
   allowedSlots: EquipmentSlot[];
   handUsage?: HandUsage;
