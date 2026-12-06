@@ -17,6 +17,7 @@ export abstract class EnemyModel {
   abstract readonly minimumLevel: number;
   abstract readonly maximumLevel: number;
   abstract readonly basicAttackType: DamageType;
+  readonly autoAbility?: CombatantDefinition['autoAbility'];
   protected abstract readonly baseExperience: number;
   protected abstract readonly baseStats: EnemyStats;
   protected abstract readonly levelGains: readonly Partial<EnemyStats>[];
@@ -50,6 +51,7 @@ export abstract class EnemyModel {
       name: this.name,
       side: 'enemy',
       basicAttackType: this.basicAttackType,
+      ...(this.autoAbility ? { autoAbility: this.autoAbility } : {}),
       ...stats,
     };
   }

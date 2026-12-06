@@ -40,6 +40,7 @@ function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfil
     const equippedIds = new Set(Object.values(equipment?.loadouts ?? {}).flatMap((loadout) => Object.values(loadout)));
     return {
       kind: 'complete', crowns: rewards.crowns, rareRewards: rewards.rare,
+      ...(session.kind === 'boss' && session.status === 'success' ? { bossVictory: true } : {}),
       equipmentRewards: pending.map((item) => createEquipmentInventoryItemView(item)),
       inventory: (equipment?.inventory ?? []).filter((item) => !equippedIds.has(item.instanceId)).map((item) => createEquipmentInventoryItemView(item)),
       ...(equipment ? { equipmentRevision: equipment.revision } : {}),

@@ -46,4 +46,17 @@ describe('main menu and area list', () => {
     expect(html).toContain('???');
     expect(html.match(/area-project/g)).toHaveLength(1);
   });
+
+  it('shows boss progress and offers preparation once three expeditions are complete', () => {
+    const bossWorld: WorldView = { ...world, areas: [{ ...world.areas[0]!,
+      boss: { requiredVictories: 3, victories: 3, cleared: false } }] };
+    const html = renderToStaticMarkup(
+      <AreaSelectionScreen world={bossWorld} selectedAreaId="ironborne-frontier"
+        loading={false} onSelect={() => {}} onStart={() => {}}
+        onPrepare={() => {}} onBack={() => {}} />
+    );
+    expect(html).toContain('Frontier boss: 3/3 expeditions');
+    expect(html).toContain('Challenge boss');
+    expect(html).toContain('Prepare for boss');
+  });
 });

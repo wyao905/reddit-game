@@ -32,8 +32,8 @@ export function AreaSelectionScreen(props: {
   loading: boolean;
   error?: string | undefined;
   onSelect: (areaId: string) => void;
-  onStart: (areaId: string) => void;
-  onPrepare: () => void;
+  onStart: (areaId: string, kind?: 'normal' | 'boss') => void;
+  onPrepare: (kind?: 'normal' | 'boss') => void;
   onBack: () => void;
 }) {
   return (
@@ -60,11 +60,16 @@ export function AreaSelectionScreen(props: {
                 {area.project && <span className="area-project">{area.project.name} · {area.project.percent}%</span>}
                 {!area.available && <span className="area-lock-reason">Locked: {area.missing.join(' and ')}</span>}
                 {area.available && !area.playable && <span className="area-lock-reason">Coming later</span>}
+                {area.boss && <span className="area-project">Frontier boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
               </button>
               {selected && (
                 <div className="area-card-actions">
                   <button disabled={props.loading} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
-                  <button disabled={props.loading} onClick={props.onPrepare} type="button">Prepare squad</button>
+                  <button disabled={props.loading} onClick={() => props.onPrepare('normal')} type="button">Prepare squad</button>
+                  {area.boss && <button disabled={props.loading || (area.boss.victories < area.boss.requiredVictories && !area.boss.cleared)}
+                    onClick={() => props.onStart(area.id, 'boss')} type="button">Challenge boss</button>}
+                  {area.boss && (area.boss.victories >= area.boss.requiredVictories || area.boss.cleared) &&
+                    <button disabled={props.loading} onClick={() => props.onPrepare('boss')} type="button">Prepare for boss</button>}
                 </div>
               )}
             </section>

@@ -4,6 +4,7 @@ import {
   SnowTrollScoutModel, SnowWolfModel,
 } from './frontier-enemies.js';
 import type { EnemyModel } from './enemy-model.js';
+import { GoblinChieftainModel } from './goblin-chieftain-model.js';
 
 export class EnemyRegistry {
   private readonly models: Map<string, EnemyModel>;
@@ -29,4 +30,5 @@ export const prototypeEnemyRegistry = new EnemyRegistry([
   new GnollScoutModel(),
   new SnowWolfModel(),
   new SnowTrollScoutModel(),
+  new GoblinChieftainModel(),
 ]);

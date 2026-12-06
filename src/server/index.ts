@@ -53,7 +53,7 @@ import { createSeededRandom, deriveSeed } from '../game/random.js';
 import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
 import { AUTO_COMBAT_BUFF_IDS } from '../shared/auto-combat.js';
 import { getArea, type FactionId } from '../game/world/areas.js';
-import { createPersonalProgress, initiativeCompleted, legacyDonationRefund, listFactionAreas, migrateFactionProgress,
+import { bossChallengeState, createPersonalProgress, initiativeCompleted, legacyDonationRefund, listFactionAreas, migrateFactionProgress,
   type FactionProgress } from '../game/world/access.js';
 import { contributeToFaction } from '../game/world/contribution.js';
 import { discoveries, rollDiscovery } from '../game/world/discoveries.js';
@@ -327,7 +327,9 @@ app.post('/api/expeditions/current', async (_request, response) => {
 app.post('/api/expeditions/start', async (request, response) => {
   try {
     const areaId: unknown = request.body?.areaId;
+    const kind: unknown = request.body?.kind ?? 'normal';
     if (typeof areaId !== 'string') throw new Error('Choose an expedition area.');
+    if (kind !== 'normal' && kind !== 'boss') throw new Error('Choose a valid expedition.');
     const area = getArea(areaId);
     const initialEquipment = await loadOrCreateEquipmentProfile();
     await loadOrCreateProgressionProfile(initialEquipment);
@@ -350,6 +352,9 @@ app.post('/api/expeditions/start', async (request, response) => {
       const access = listFactionAreas(progression, progress).find((entry) => entry.area.id === area.id);
       if (!access?.available) throw new Error('This area is not accessible yet.');
       if (!('planConfig' in area)) throw new Error('This area is not ready for expeditions yet.');
+      if (kind === 'boss' && !bossChallengeState(progression, area)?.unlocked) {
+        throw new Error('Complete more Frontier expeditions to challenge the boss.');
+      }
       const existing = storedExpedition
         ? migrateAutoExpeditionSession(JSON.parse(storedExpedition))
         : undefined;
@@ -361,7 +366,7 @@ app.post('/api/expeditions/start', async (request, response) => {
         prototypeEventRegistry,
         createAutoCombatSquadSnapshot(profile, progression, progress),
         createDefinitionLoadoutSnapshot(profile),
-        area
+        area, kind
       );
       await transaction.multi();
       await transaction.set(activeKey, JSON.stringify(session));
@@ -729,7 +734,7 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
     areas: listFactionAreas(profile, progress).map(({ area, available, missing }) => ({
           id: area.id, name: area.name, description: area.description,
           levelRange: area.levelRange,
-          ...('unlockProjectName' in area ? {
+          ...(area.unlockProjectId && area.unlockProjectName ? {
             project: {
               name: area.unlockProjectName,
               percent: Math.floor(100 * (progress.funding[area.unlockProjectId]?.contributedCrowns ?? 0) /
@@ -737,6 +742,8 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
             },
           } : {}),
           available, playable: 'planConfig' in area, missing,
+          ...('planConfig' in area && bossChallengeState(profile, area)
+            ? { boss: bossChallengeState(profile, area) } : {}),
         })),
     archiveUnlocked: initiativeCompleted(progress, 'archive'),
   };

@@ -2,6 +2,7 @@ import type { RandomSource } from '../../random.js';
 import type { CombatEncounterModel } from './combat-encounter-model.js';
 import { WolfAmbushModel } from './wolf-ambush-model.js';
 import { frontierCombatModels } from './frontier-models.js';
+import { GoblinChieftainEncounterModel } from './goblin-chieftain-model.js';
 
 export class CombatEncounterRegistry {
   constructor(private readonly models: readonly CombatEncounterModel[]) {
@@ -25,4 +26,5 @@ export class CombatEncounterRegistry {
 export const prototypeCombatEncounterRegistry = new CombatEncounterRegistry([
   new WolfAmbushModel(),
   ...frontierCombatModels,
+  new GoblinChieftainEncounterModel(),
 ]);

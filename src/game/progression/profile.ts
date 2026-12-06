@@ -4,7 +4,7 @@ import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel, emptyAttributeAllocation,
   type AttributeAllocation } from '../../shared/attributes.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 8;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 9;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -19,6 +19,7 @@ export interface ProgressionProfile {
   memberNames: Record<SquadMemberId, string>;
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
+  areaSuccesses: Record<string, number>;
   contributedCrowns: Record<string, number>;
   discoveries: string[];
   legacySharedAccess: boolean;
@@ -41,6 +42,7 @@ export function createProgressionProfile(): ProgressionProfile {
     memberNames: { ...starterMemberNames },
     factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
     bossClears: {},
+    areaSuccesses: {},
     contributedCrowns: {},
     discoveries: [],
     legacySharedAccess: false,
@@ -68,6 +70,11 @@ export function assertProgressionProfile(
   }
   if (!profile.bossClears || typeof profile.bossClears !== 'object') {
     throw new Error('Boss clear record is invalid.');
+  }
+  if (!profile.areaSuccesses || typeof profile.areaSuccesses !== 'object' ||
+    Array.isArray(profile.areaSuccesses) || Object.values(profile.areaSuccesses).some((count) =>
+      !Number.isSafeInteger(count) || count < 0)) {
+    throw new Error('Area success record is invalid.');
   }
   if (!profile.contributedCrowns || typeof profile.contributedCrowns !== 'object' ||
     Object.values(profile.contributedCrowns).some((amount) =>
@@ -159,11 +166,14 @@ export function migrateProgressionProfile(
     ? { ...allocated, schemaVersion: 7, contributedCrowns: {} }
     : allocated;
   const archived = contributed.schemaVersion === 7
-    ? { ...contributed, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+    ? { ...contributed, schemaVersion: 8,
         discoveries: [], legacySharedAccess: true, legacyDonationsRefunded: false,
         ...(contributed.factionChoice?.status === 'selected'
           ? { legacyFactionId: contributed.factionChoice.factionId } : {}) } : contributed;
-  const solo = { ...archived, factionChoice: { status: 'selected', factionId: 'argent-vanguard' } as FactionChoice };
+  const counted = archived.schemaVersion === 8
+    ? { ...archived, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION, areaSuccesses: {} }
+    : archived;
+  const solo = { ...counted, factionChoice: { status: 'selected', factionId: 'argent-vanguard' } as FactionChoice };
   assertProgressionProfile(solo);
   return solo;
 }

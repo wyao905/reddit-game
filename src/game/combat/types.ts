@@ -14,6 +14,7 @@ export interface CombatantDefinition {
   criticalChance: number;
   criticalDamage: number;
   basicAttackType: DamageType;
+  autoAbility?: { everyActions: number; label: string; multiplier: number; damageType: DamageType; target: 'all-squad' };
   blockChance?: number;
   availableSkillIds?: string[];
 }

@@ -13,11 +13,13 @@ interface AreaBase {
 }
 
 export interface PlayableArea extends AreaBase {
-  unlockProjectId?: never;
-  requiredBossClearId?: never;
+  unlockProjectId?: string;
+  unlockProjectName?: string;
+  requiredBossClearId?: string;
   planConfig: ExpeditionPlanConfig;
   equipmentDrops: EquipmentDropArea;
   combatPool: string;
+  boss?: { requiredVictories: number; combatPool: string };
 }
 
 export interface LockedArea extends AreaBase {
@@ -63,6 +65,7 @@ export const areas: readonly AreaDefinition[] = [
     description: 'Green hills and forest edges beneath a small mountain range.',
     levelRange: frontierLevels, planConfig: frontierPlan,
     equipmentDrops: frontierDrops, combatPool: 'argent-frontier',
+    boss: { requiredVictories: 3, combatPool: 'argent-frontier-boss' },
   },
   {
     id: 'hollowroot-pass', factionId: 'argent-vanguard', name: 'Hollowroot Pass',

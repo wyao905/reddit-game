@@ -25,6 +25,7 @@ import type { ExpeditionPlan, PlannedCombatEncounter } from './types.js';
 import { legacyMemberNames, migrateSquadMemberId, migrateSquadMemberRecord, type SquadMemberId } from '../squad/identity.js';
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
+export type ExpeditionKind = 'normal' | 'boss';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'choose' | 'complete';
 export interface EncounterSummary { title: string; description: string; details: string[] }
 export type ActiveEncounter =
@@ -32,8 +33,9 @@ export type ActiveEncounter =
   | { kind: 'event'; modelId: string; seed: number };
 
 export interface AutoExpeditionSession {
-  schemaVersion: 8;
+  schemaVersion: 9;
   seed: number;
+  kind: ExpeditionKind;
   area?: PlayableArea;
   plan: ExpeditionPlan;
   currentIndex: number;
@@ -61,11 +63,15 @@ export function createAutoExpeditionSession(
   registry: EventRegistry,
   squad: AutoCombatSquadMember[],
   loadouts: Record<string, EquipmentLoadout>,
-  area?: PlayableArea
+  area?: PlayableArea,
+  kind: ExpeditionKind = 'normal'
 ): AutoExpeditionSession {
+  if (kind === 'boss' && !area?.boss) throw new Error('This area has no boss expedition.');
   const session: AutoExpeditionSession = {
-    schemaVersion: 8, seed, ...(area ? { area } : {}),
-    plan: generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels, area?.planConfig ?? prototypePlanConfig),
+    schemaVersion: 9, seed, kind, ...(area ? { area } : {}),
+    plan: generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels,
+      kind === 'boss' && area ? { ...area.planConfig, rareEventChance: 0 }
+        : area?.planConfig ?? prototypePlanConfig),
     currentIndex: 0, phase: 'encounter', status: 'active',
     squad: squad.map((member) => ({ ...member })),
     squadHealth: Object.fromEntries(squad.map((member) => [member.id, member.maxHealth])),
@@ -79,9 +85,12 @@ export function createAutoExpeditionSession(
 export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSession | undefined {
   if (!value || typeof value !== 'object') throw new Error('Expedition session is invalid.');
   const stored = value as Record<string, unknown>;
-  if (stored.schemaVersion === 8) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 9) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 8) {
+    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 9, kind: 'normal' };
+  }
   if (stored.schemaVersion === 7) {
-    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 8, experienceEarned: 0 };
+    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 9, kind: 'normal', experienceEarned: 0 };
   }
   if (stored.schemaVersion === 6) {
     const old = stored as unknown as AutoExpeditionSession;
@@ -99,7 +108,7 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
           squadHealth: migrateSquadMemberRecord(old.activeEncounter.fight.squadHealth),
         } }
       : old.activeEncounter;
-    return { ...old, schemaVersion: 8, experienceEarned: 0,
+    return { ...old, schemaVersion: 9, kind: 'normal', experienceEarned: 0,
       squad: old.squad.map((member) => ({ ...member, id: migrateSquadMemberId(member.id) })),
       squadHealth: migrateSquadMemberRecord(old.squadHealth),
       loadouts: migrateSquadMemberRecord(old.loadouts),
@@ -130,7 +139,7 @@ export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSess
     blockChance: member.blockChance,
   }));
   return {
-    schemaVersion: 8, seed: stored.seed as number,
+    schemaVersion: 9, seed: stored.seed as number, kind: 'normal',
     ...(stored.area ? { area: stored.area as PlayableArea } : {}),
     plan: stored.plan as ExpeditionPlan,
     currentIndex: stored.currentIndex as number,
@@ -280,8 +289,10 @@ function enterEncounter(session: AutoExpeditionSession, registry: EventRegistry)
       kind: 'combat', position: planned.position, seed: deriveSeed(planned.seed, 'combat'),
       combatNumber: planned.combatNumber, level: planned.level, difficulty: planned.difficulty,
     };
+    const pool = session.kind === 'boss' && planned.kind === 'final'
+      ? session.area?.boss?.combatPool : session.area?.combatPool;
     const encounter = materializeCombatEncounter(combat, getEquippedSquad(session),
-      prototypeCombatEncounterRegistry, prototypeEnemyRegistry, session.area?.combatPool);
+      prototypeCombatEncounterRegistry, prototypeEnemyRegistry, pool);
     session.activeEncounter = { kind: 'combat', experienceByEnemyId: encounter.experienceByEnemyId,
       fight: resolveAutoCombatFight(combat.combatNumber,
       encounter, session.squad, session.buffs, session.squadHealth,

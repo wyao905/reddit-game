@@ -47,6 +47,20 @@ describe('expedition auto combat', () => {
     expect(fight.duration).toBe(AUTO_COMBAT_FIGHT_LIMIT_MS);
   });
 
+  it('uses the chieftain area attack on every third action even against a taunter', () => {
+    const boss = prototypeEnemyRegistry.get('goblin-chieftain').create('boss-1', 5);
+    const fight = resolveAutoCombatFight(1,
+      { name: 'Boss', enemies: [{ ...boss, maxHealth: 500, attack: 2 }] },
+      squadWithWeapons().map((member) => ({ ...member, attack: 1, magic: 1, maxHealth: 200 })),
+      {}, undefined, 7);
+    const bossActions = fight.actions.filter((action) => action.actorId === 'boss-1');
+    expect(bossActions.slice(0, 2).every((action) => action.label === 'Attack')).toBe(true);
+    const cry = bossActions.filter((action) => action.label === 'Battle Cry');
+    expect(cry.slice(0, 3).map((action) => action.targetId).sort())
+      .toEqual(['member-1', 'member-2', 'member-3']);
+    expect(new Set(cry.slice(0, 3).map((action) => action.at)).size).toBe(1);
+  });
+
   it('adds a stronger follow-up after every third blade skill when ranked up', () => {
     const squad = squadWithWeapons();
     const first = resolveAutoCombatFight(1, durableEnemy, squad, { 'blade-rhythm': 1 }, undefined, 13);

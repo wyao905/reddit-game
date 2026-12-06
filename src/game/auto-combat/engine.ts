@@ -23,6 +23,8 @@ interface Fighter extends AutoCombatUnit {
   mainSkill?: SkillModel;
   secondarySkill?: SkillModel;
   basicAttackType: 'physical' | 'magic';
+  autoAbility?: CombatantDefinition['autoAbility'];
+  enemyActionsTaken: number;
 }
 
 interface BuffRuntime {
@@ -59,16 +61,23 @@ export function resolveAutoCombatFight(
     }
     duration = next.nextAt;
     if (next.side === 'enemy') {
+      next.enemyActionsTaken += 1;
       const taunter = living(squad)
         .filter((member) => member.tauntUntil > duration)
         .sort((a, b) => b.tauntOrder - a.tauntOrder)[0];
-      const target = taunter ?? randomLiving(squad, random);
-      useDamage(next, target, 'Attack', 1, next.basicAttackType, duration, random, actions);
+      const ability = next.autoAbility;
+      const allTargetAttack = ability && next.enemyActionsTaken % ability.everyActions === 0;
+      const targets = allTargetAttack ? living(squad) : [taunter ?? randomLiving(squad, random)];
+      for (const target of targets) {
+        useDamage(next, target, allTargetAttack ? ability.label : 'Attack',
+          allTargetAttack ? ability.multiplier : 1,
+          allTargetAttack ? ability.damageType : next.basicAttackType, duration, random, actions);
+      }
       for (const { model, rank } of activeBuffs) {
         if (next.health <= 0) break;
         model.onAllyHit?.({
           at: duration,
-          wasTauntedTarget: taunter?.id === target.id,
+          wasTauntedTarget: !allTargetAttack && taunter?.id === targets[0]?.id,
           damageAttacker: (amount, label) => recordDamage(`buff-${model.id}`, next, amount, label, duration, actions),
         }, rank);
       }
@@ -121,7 +130,7 @@ function createSquadFighter(
   return {
     ...base,
     nextAt: interval(base.speed), tauntUntil: 0, tauntOrder: 0,
-    basicAttackType: 'physical',
+    basicAttackType: 'physical', enemyActionsTaken: 0,
     ...(snapshot.mainSkillId ? { mainSkill: prototypeSkillRegistry.get(snapshot.mainSkillId) } : {}),
     ...(snapshot.secondarySkillId ? { secondarySkill: prototypeSkillRegistry.get(snapshot.secondarySkillId) } : {}),
   };
@@ -138,7 +147,8 @@ function createEnemyFighter(source: CombatantDefinition): Fighter {
   };
   return {
     ...unit, nextAt: interval(unit.speed), tauntUntil: 0, tauntOrder: 0,
-    basicAttackType: source.basicAttackType,
+    basicAttackType: source.basicAttackType, enemyActionsTaken: 0,
+    ...(source.autoAbility ? { autoAbility: source.autoAbility } : {}),
   };
 }
 

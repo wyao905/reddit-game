@@ -133,7 +133,7 @@ export function ExpeditionResults(props: {
   return (
     <section className={`story-card expedition-results result-${props.status}`}>
       <p className="eyebrow">Expedition complete</p>
-      <h2>{props.status === 'success'
+      <h2>{props.stage.bossVictory ? 'Goblin Chieftain defeated' : props.status === 'success'
         ? 'The squad returned victorious'
         : 'The expedition was forced to retreat'}</h2>
       <p>Rewards earned: {props.stage.crowns} Crowns</p>
