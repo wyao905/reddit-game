@@ -25,7 +25,7 @@ export function parseVaultProfile(value: unknown): VaultProfile {
     new Set(vault.items.map((item) => item.instanceId)).size !== vault.items.length) {
     throw new Error('Vault is invalid.');
   }
-  return vault;
+  return { ...vault, items: vault.items.map((item) => ({ ...item, upgradeLevel: item.upgradeLevel ?? 0 })) };
 }
 
 function assertSeparate(equipment: EquipmentProfile, vault: VaultProfile): void {

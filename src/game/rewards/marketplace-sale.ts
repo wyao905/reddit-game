@@ -20,7 +20,8 @@ export function prepareMarketplaceSale(equipment: EquipmentProfile, pending: rea
   ];
   if (sold.some((item) => !item)) throw new Error('Choose owned or pending equipment to sell.');
   return {
-    earnedCrowns: sold.reduce((sum, item) => sum + salePrice(prototypeEquipmentRegistry.get(item!.definitionId)), 0),
+    earnedCrowns: sold.reduce((sum, item) => sum + salePrice(prototypeEquipmentRegistry.get(item!.definitionId),
+      item!.upgradeLevel ?? 0, unlocked), 0),
     resolution: { ...resolution,
       trashRewardInstanceIds: [...resolution.trashRewardInstanceIds, ...sellRewards],
       trashInventoryInstanceIds: [...resolution.trashInventoryInstanceIds, ...sellInventory] },

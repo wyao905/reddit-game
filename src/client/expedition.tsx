@@ -6,6 +6,7 @@ import { combatBuffs } from '../shared/auto-combat-buffs.js';
 import type { AutoCombatAction } from '../shared/auto-combat.js';
 import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest,
   ExpeditionView, FactionContributionRequest, FactionContributionResponse, FactionWorksView, PreparationView,
+  ShopVisitView,
   VaultDepositRequest, VaultDepositResponse, VaultStatusView, VaultWithdrawalRequest, VaultView,
   WorldView } from '../shared/api.js';
 import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
@@ -13,11 +14,12 @@ import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
 import { GameHeader } from './game-header.js';
 import { FactionWorksScreen } from './faction-works.js';
+import { ShopScreen } from './shop.js';
 import { VaultScreen } from './vault.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 
-type Screen = 'title' | 'loading' | 'menu' | 'works' | 'areas' | 'squad' | 'vault' | 'discoveries' | 'expedition';
+type Screen = 'title' | 'loading' | 'menu' | 'works' | 'shop' | 'building' | 'areas' | 'squad' | 'vault' | 'discoveries' | 'expedition';
 type SquadOrigin = 'menu' | 'areas';
 
 function App() {
@@ -27,6 +29,9 @@ function App() {
   const [vault, setVault] = useState<VaultView>();
   const [vaultStatus, setVaultStatus] = useState<VaultStatusView>();
   const [works, setWorks] = useState<FactionWorksView>();
+  const [shop, setShop] = useState<ShopVisitView>();
+  const [buildingId, setBuildingId] = useState<'archive' | 'marketplace'>('archive');
+  const [discoveryOrigin, setDiscoveryOrigin] = useState<'menu' | 'building'>('menu');
   const [discoveryList, setDiscoveryList] = useState<Array<{ id: string; name: string; description: string; found: boolean }>>([]);
   const [contributionMessage, setContributionMessage] = useState<string>();
   const pendingContribution = useRef<FactionContributionRequest | undefined>(undefined);
@@ -125,9 +130,65 @@ function App() {
     });
   }
 
-  function openDiscoveries(): void {
+  const shopStorageKey = 'veiled-frontier:shop-visit';
+  function currentShopVisit(): { shopId: ShopVisitView['shopId']; visitId: string } | undefined {
+    try { const stored = sessionStorage.getItem(shopStorageKey);
+      return stored ? JSON.parse(stored) as { shopId: ShopVisitView['shopId']; visitId: string } : undefined;
+    } catch { return undefined; }
+  }
+
+  async function loadShop(shopId: ShopVisitView['shopId']): Promise<void> {
+      const existing = currentShopVisit();
+      const visitId = existing?.shopId === shopId ? existing.visitId : crypto.randomUUID();
+      const next = await request<ShopVisitView>('/api/shop/open', 'POST', { shopId, visitId });
+      try { sessionStorage.setItem(shopStorageKey, JSON.stringify({ shopId, visitId })); } catch { /* Visit stays active in memory. */ }
+      setShop(next);
+      setScreen('shop');
+  }
+
+  function openShop(shopId: ShopVisitView['shopId']): void {
+    void run(() => loadShop(shopId));
+  }
+
+  function closeShop(destination: 'works' | 'title'): void {
+    const visit = currentShopVisit();
+    try { sessionStorage.removeItem(shopStorageKey); } catch { /* No browser storage. */ }
+    setShop(undefined);
+    if (visit) void request<{ closed: boolean }>('/api/shop/close', 'POST', { visitId: visit.visitId })
+      .catch(() => { /* The server expiry also clears abandoned visits. */ });
+    if (destination === 'works') openWorks();
+    else setScreen('title');
+  }
+
+  function openBuilding(id: string): void {
+    if (/^(armourer|tailor|weaponsmith|spellforge)-1$/.test(id)) {
+      openShop(id.replace(/-1$/, '') as ShopVisitView['shopId']);
+    } else if (id === 'vault') openVault();
+    else if (id === 'marketplace' || id === 'archive') {
+      setBuildingId(id); setScreen('building');
+    }
+  }
+
+  function shopAction(action: 'buy' | 'sell' | 'buyback' | 'reorder', itemId?: string,
+    inventoryOrder?: string[]): void {
+    if (!shop || loading) return;
+    const visit = currentShopVisit();
+    if (!visit) { setError('Shop visit expired. Reopen the shop.'); return; }
+    void run(async () => {
+      const next = await request<ShopVisitView>('/api/shop/action', 'POST', {
+        visitId: visit.visitId, action, itemId, inventoryOrder,
+        equipmentRevision: shop.equipmentRevision, progressionRevision: shop.progressionRevision,
+      });
+      setShop(next);
+      setWorks((current) => current && { ...current, crowns: next.crowns,
+        progressionRevision: next.progressionRevision, equipmentRevision: next.equipmentRevision });
+    });
+  }
+
+  function openDiscoveries(origin: 'menu' | 'building' = 'menu'): void {
     void run(async () => {
       setDiscoveryList(await request<typeof discoveryList>('/api/discoveries'));
+      setDiscoveryOrigin(origin);
       setScreen('discoveries');
     });
   }
@@ -152,18 +213,19 @@ function App() {
       setWorks(result.works);
       setWorld(await request<WorldView>('/api/world'));
       setContributionMessage(`Contributed ${result.chargedCrowns} Crowns.`);
-    });
-  }
-
-  function trade(action: 'buy' | 'sell', itemId: string): void {
-    if (!works) return;
-    void run(async () => {
-      setWorks(await request<FactionWorksView>('/api/settlement/trade', 'POST', {
-        action, itemId, progressionRevision: works.progressionRevision,
-        equipmentRevision: works.equipmentRevision,
-      }));
-      setPreparation(await request<PreparationView>('/api/equipment'));
-      setContributionMessage(action === 'buy' ? 'Equipment purchased.' : 'Equipment sold.');
+      const funded = result.works.initiatives.find((entry) => entry.id === initiativeId);
+      if (screen === 'shop' && shop) {
+        const visit = currentShopVisit();
+        if (visit) setShop(await request<ShopVisitView>('/api/shop/open', 'POST', visit));
+      } else if (funded?.kind === 'building' && funded.contributedCrowns >= funded.targetCrowns) {
+        if (/^(armourer|tailor|weaponsmith|spellforge)-1$/.test(initiativeId)) {
+          await loadShop(initiativeId.replace(/-1$/, '') as ShopVisitView['shopId']);
+        } else if (initiativeId === 'vault') {
+          setVault(await request<VaultView>('/api/vault')); setScreen('vault');
+        } else if (initiativeId === 'archive' || initiativeId === 'marketplace') {
+          setBuildingId(initiativeId); setScreen('building');
+        }
+      }
     });
   }
 
@@ -211,16 +273,27 @@ function App() {
   if (screen === 'loading') return <main className="game-shell"><h1>Veiled Frontier</h1><p>Loading…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
     onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
-    onDiscoveries={openDiscoveries} />;
+    onDiscoveries={() => openDiscoveries()} />;
   if (screen === 'discoveries') return <main className="game-shell"><header><h1>Discoveries</h1>
-    <button onClick={() => setScreen('menu')} type="button">Back</button></header>
+    <button onClick={() => setScreen(discoveryOrigin)} type="button">Back</button></header>
     <div className="area-card-list">{discoveryList.map((item) => <section className="area-card" key={item.id}>
       <span className="discovery-tile" title={item.found ? item.name : 'Undiscovered'}>{item.found ? '✦' : '?'}</span>
       <h2>{item.found ? item.name : '???'}</h2><p>{item.found ? item.description : 'Undiscovered'}</p>
     </section>)}</div></main>;
   if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
     error={error} message={contributionMessage} onContribute={contribute} onRefresh={refreshWorks}
-    onVisitVault={openVault} onTrade={trade} onBack={() => setScreen('menu')} />;
+    onOpenBuilding={openBuilding} onBack={() => setScreen('menu')} />;
+  if (screen === 'shop' && shop) return <ShopScreen shop={shop} loading={loading} error={error}
+    onAction={shopAction} onFund={contribute} onBack={() => closeShop('works')} />;
+  if (screen === 'building') return <main className="game-shell"><header><div>
+    <p className="eyebrow">Vanguard Settlement</p><h1>{buildingId === 'archive' ? 'Archive' : 'Marketplace'}</h1>
+    </div><button onClick={() => setScreen('works')} type="button">Back</button></header>
+    {buildingId === 'archive' ? <><p>The Vanguard keeps a record of strange finds from the frontier.</p>
+      <p>Curious artifacts wait to be discovered.</p>
+      <button onClick={() => openDiscoveries('building')} type="button">View Discoveries</button></>
+      : <><p>Trade routes bring better prices to the settlement.</p>
+        <p>Shop goods cost 5% less, sold equipment earns 5% more, and expedition rewards can be sold.</p></>}
+    </main>;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
     onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
@@ -286,7 +359,7 @@ function App() {
 
   return <>
     {screen !== 'title' && <GameHeader busy={loading}
-      onExit={() => { setError(undefined); setScreen('title'); }} onError={setError} />}
+      onExit={() => { setError(undefined); if (screen === 'shop') closeShop('title'); else setScreen('title'); }} onError={setError} />}
     {renderScreen()}
   </>;
 }

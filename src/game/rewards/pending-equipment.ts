@@ -64,7 +64,7 @@ export function resolvePendingEquipmentRewards(
       ...current.inventory.filter((item) => equippedIds.has(item.instanceId)),
       ...pending
         .filter((item) => !trashRewardIds.has(item.instanceId))
-        .map((item) => ({ ...item })),
+        .map((item) => ({ ...item, upgradeLevel: item.upgradeLevel ?? 0 })),
     ],
     loadouts: Object.fromEntries(
       Object.entries(current.loadouts).map(([memberId, loadout]) => [

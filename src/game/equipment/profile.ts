@@ -2,12 +2,13 @@ import type { EquipmentRegistry } from './registry.js';
 import type { EquipmentLoadout, EquipmentSlot } from './types.js';
 import { migrateSquadMemberRecord, squadMemberIds } from '../squad/identity.js';
 
-export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 4;
+export const EQUIPMENT_PROFILE_SCHEMA_VERSION = 5;
 export const EQUIPMENT_INVENTORY_CAPACITY = 60;
 
 export interface EquipmentInstance {
   instanceId: string;
   definitionId: string;
+  upgradeLevel?: number;
 }
 
 export type InstanceLoadout = Partial<Record<EquipmentSlot, string>>;
@@ -170,6 +171,8 @@ export function assertProfile(profile: EquipmentProfile): void {
     throw new Error('Equipment profile revision is invalid.');
   }
   const ownedIds = new Set(profile.inventory.map((item) => item.instanceId));
+  if (profile.inventory.some((item) => !Number.isSafeInteger(item.upgradeLevel ?? 0) ||
+    (item.upgradeLevel ?? 0) < 0)) throw new Error('Equipment upgrade level is invalid.');
   if (ownedIds.size !== profile.inventory.length) {
     throw new Error('Equipment instance IDs must be unique.');
   }
@@ -232,10 +235,15 @@ export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
   if (migrated.schemaVersion === 3) {
     migrated = {
       ...migrated,
-      schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+      schemaVersion: 4,
       loadouts: migrateSquadMemberRecord(migrated.loadouts),
     };
   }
+  if (migrated.schemaVersion === 4) migrated = {
+    ...migrated,
+    schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
+    inventory: migrated.inventory.map((item) => ({ ...item, upgradeLevel: item.upgradeLevel ?? 0 })),
+  };
   assertProfile(migrated);
   return migrated;
 }
@@ -273,5 +281,5 @@ function cloneProfile(profile: EquipmentProfile): EquipmentProfile {
 }
 
 function instance(instanceId: string, definitionId: string): EquipmentInstance {
-  return { instanceId, definitionId };
+  return { instanceId, definitionId, upgradeLevel: 0 };
 }

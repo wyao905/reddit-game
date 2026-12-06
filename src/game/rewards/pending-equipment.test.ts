@@ -76,7 +76,7 @@ describe('pending equipment rewards', () => {
 
   it('atomically enforces the unequipped inventory capacity', () => {
     const full: EquipmentProfile = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY },

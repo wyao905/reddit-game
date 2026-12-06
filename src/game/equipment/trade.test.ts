@@ -14,17 +14,16 @@ describe('settlement equipment trade', () => {
     progress.funding['weaponsmith-1']!.contributedCrowns = 200;
     const bought = buyEquipment(equipment, profile, progress, 'vendor-wooden-short-sword', 'new-1');
     expect(bought.profile.resources.crowns).toBe(75);
-    expect(bought.equipment.inventory.at(-1)).toEqual({ instanceId: 'new-1', definitionId: 'vendor-wooden-short-sword' });
+    expect(bought.equipment.inventory.at(-1)).toEqual({ instanceId: 'new-1', definitionId: 'vendor-wooden-short-sword', upgradeLevel: 0 });
     expect(equipment.inventory).toHaveLength(4);
   });
 
-  it('requires Marketplace and refuses equipped items', () => {
+  it('allows shop sales before Marketplace and refuses equipped items', () => {
     const equipment = createStarterEquipmentProfile();
     equipment.loadouts['member-1']!.mainHand = 'starter-short-sword-1';
     const profile = createProgressionProfile();
     const progress = createFactionProgress('argent-vanguard');
-    expect(() => sellEquipment(equipment, profile, progress, 'starter-short-sword-2')).toThrow('Marketplace');
-    progress.funding.marketplace!.contributedCrowns = 500;
+    expect(sellEquipment(equipment, profile, progress, 'starter-short-sword-2').creditedCrowns).toBeGreaterThan(0);
     expect(() => sellEquipment(equipment, profile, progress, 'starter-short-sword-1')).toThrow('Unequip');
     const sold = sellEquipment(equipment, profile, progress, 'starter-short-sword-2');
     expect(sold.equipment.inventory.some((item) => item.instanceId === 'starter-short-sword-2')).toBe(false);

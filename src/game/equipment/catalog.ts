@@ -130,6 +130,8 @@ function definition(
     description,
     rarity,
     itemLevel: levelFor(rarity),
+    baseSellPrice: Math.floor(({ common: 8, uncommon: 20, rare: 45, epic: 100 }[rarity]) *
+      (1 + (levelFor(rarity) - 1) / 10)),
     themeTags: [...FRONTIER],
     allowedSlots,
     bonuses,

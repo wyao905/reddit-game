@@ -34,9 +34,13 @@ export function vendorPrice(definition: EquipmentDefinition): number {
   return definition.itemLevel === 1 ? 25 : 80;
 }
 
-export function salePrice(definition: EquipmentDefinition): number {
-  const base = { common: 8, uncommon: 20, rare: 45, epic: 100, legendary: 250 }[definition.rarity];
-  return Math.max(1, Math.floor(base * (1 + (definition.itemLevel - 1) / 10)));
+export function purchasePrice(definition: EquipmentDefinition, marketplace: boolean): number {
+  return Math.max(1, Math.round(vendorPrice(definition) * (marketplace ? 0.95 : 1)));
+}
+
+export function salePrice(definition: EquipmentDefinition, upgradeLevel = 0, marketplace = false): number {
+  const value = definition.baseSellPrice * (1 + 0.5 * upgradeLevel);
+  return Math.max(1, Math.round(value * (marketplace ? 1.05 : 1)));
 }
 
 export function shopForItem(definitionId: string): string | undefined {

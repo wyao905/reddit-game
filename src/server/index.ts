@@ -30,7 +30,8 @@ import {
   type InstanceLoadout,
 } from '../game/equipment/profile.js';
 import { prototypeEquipmentRegistry } from '../game/equipment/registry.js';
-import { buyEquipment, sellEquipment } from '../game/equipment/trade.js';
+import { applyShopAction, createShopVisit, isShopId, SHOP_VISIT_SECONDS,
+  type ShopVisit } from '../game/equipment/shop-visit.js';
 import { prepareMarketplaceSale } from '../game/rewards/marketplace-sale.js';
 import { createVaultProfile, depositVaultItems, parseVaultProfile, resolveRewardsIntoVault, withdrawVaultItem,
   VAULT_CAPACITY, type VaultProfile } from '../game/equipment/vault.js';
@@ -70,6 +71,7 @@ import type {
 import { createPreparationView } from './equipment-view.js';
 import { createExpeditionView } from './expedition-view.js';
 import { createFactionWorksView } from './faction-works-view.js';
+import { createShopVisitView } from './shop-view.js';
 import { createVaultView } from './vault-view.js';
 import {
   isDevCatalogSubreddit,
@@ -155,42 +157,98 @@ app.post('/api/settlement/fund', async (request, response) => {
   } catch (error) { handleExpeditionError(response, error); }
 });
 
-app.post('/api/settlement/trade', async (request, response) => {
+app.post('/api/shop/open', async (request, response) => {
   try {
-    const { action, itemId, equipmentRevision, progressionRevision } = request.body ?? {};
-    if ((action !== 'buy' && action !== 'sell') || typeof itemId !== 'string' ||
-      !Number.isSafeInteger(equipmentRevision) || !Number.isSafeInteger(progressionRevision)) {
-      throw new Error('Choose equipment to buy or sell.');
+    const { shopId, visitId } = request.body ?? {};
+    if (!isShopId(shopId) || typeof visitId !== 'string' || visitId.length < 16 || visitId.length > 100) {
+      throw new Error('Choose a shop.');
     }
-    const initialEquipment = await loadOrCreateEquipmentProfile();
-    await loadOrCreateProgressionProfile(initialEquipment);
+    const equipment = await loadOrCreateEquipmentProfile();
+    const profile = await loadOrCreateProgressionProfile(equipment);
+    const progress = await loadOrCreateFactionProgress('argent-vanguard');
+    if (!initiativeCompleted(progress, `${shopId}-1`)) throw new Error('Build this shop first.');
+    const key = shopVisitKey();
+    const transaction = await redis.watch(key);
+    try {
+      const stored = await redis.get(key);
+      const now = Date.now();
+      const existing = stored ? JSON.parse(stored) as ShopVisit : undefined;
+      const visit = existing?.visitId === visitId && existing.shopId === shopId && existing.expiresAt > now
+        ? { ...existing, expiresAt: now + SHOP_VISIT_SECONDS * 1000 }
+        : createShopVisit(visitId, shopId, now);
+      await transaction.multi();
+      await transaction.set(key, JSON.stringify(visit), { expiration: new Date(visit.expiresAt) });
+      if ((await transaction.exec()).length === 0) throw new Error('Shop changed. Try again.');
+      response.json(createShopVisitView(equipment, profile, progress, visit));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) { handleExpeditionError(response, error); }
+});
+
+app.post('/api/shop/action', async (request, response) => {
+  try {
+    const { visitId, action, itemId, inventoryOrder, equipmentRevision, progressionRevision } = request.body ?? {};
+    if (typeof visitId !== 'string' || !['buy', 'sell', 'buyback', 'reorder'].includes(action) ||
+      !Number.isSafeInteger(equipmentRevision) || !Number.isSafeInteger(progressionRevision)) {
+      throw new Error('Choose a shop action.');
+    }
+    const initial = await loadOrCreateEquipmentProfile();
+    await loadOrCreateProgressionProfile(initial);
     await loadOrCreateFactionProgress('argent-vanguard');
     const equipmentKey = equipmentProfileKey();
     const progressionKey = progressionProfileKey();
     const progressKey = personalProgressKey();
-    const transaction = await redis.watch(equipmentKey, progressionKey, progressKey, expeditionKey());
+    const visitKey = shopVisitKey();
+    const transaction = await redis.watch(equipmentKey, progressionKey, progressKey, expeditionKey(), visitKey);
     try {
-      const [storedEquipment, storedProfile, storedProgress, storedExpedition] = await Promise.all([
-        redis.get(equipmentKey), redis.get(progressionKey), redis.get(progressKey), redis.get(expeditionKey()),
+      const [storedEquipment, storedProfile, storedProgress, storedExpedition, storedVisit] = await Promise.all([
+        redis.get(equipmentKey), redis.get(progressionKey), redis.get(progressKey), redis.get(expeditionKey()), redis.get(visitKey),
       ]);
-      if (!storedEquipment || !storedProfile || !storedProgress) throw new Error('Settlement is unavailable.');
+      if (!storedEquipment || !storedProfile || !storedProgress || !storedVisit) throw new Error('Shop visit expired. Reopen the shop.');
       const equipment = parseEquipmentProfile(storedEquipment);
       const profile = parseProgressionProfile(storedProfile, equipment);
       const progress = migrateFactionProgress(JSON.parse(storedProgress), 'argent-vanguard');
+      const visit = JSON.parse(storedVisit) as ShopVisit;
+      if (visit.visitId !== visitId || visit.expiresAt <= Date.now() || !isShopId(visit.shopId) ||
+        !initiativeCompleted(progress, `${visit.shopId}-1`)) throw new Error('Shop visit expired. Reopen the shop.');
       if (equipment.revision !== equipmentRevision || profile.revision !== progressionRevision) {
         throw new Error('Inventory or Crowns changed. Refresh and try again.');
       }
       const active = storedExpedition ? migrateAutoExpeditionSession(JSON.parse(storedExpedition)) : undefined;
       if (active && (active.phase !== 'complete' || !active.resultsAcknowledged ||
         active.pendingEquipmentRewards.length > 0)) throw new Error('Finish the expedition and close results first.');
-      const updated = action === 'buy'
-        ? buyEquipment(equipment, profile, progress, itemId, randomUUID())
-        : sellEquipment(equipment, profile, progress, itemId);
+      const updated = applyShopAction(action, itemId, inventoryOrder, equipment, profile, progress, visit, randomUUID());
+      updated.visit.expiresAt = Date.now() + SHOP_VISIT_SECONDS * 1000;
       await transaction.multi();
-      await transaction.set(equipmentKey, JSON.stringify(updated.equipment));
-      await transaction.set(progressionKey, JSON.stringify(updated.profile));
+      if (updated.equipment !== equipment) await transaction.set(equipmentKey, JSON.stringify(updated.equipment));
+      if (updated.profile !== profile) await transaction.set(progressionKey, JSON.stringify(updated.profile));
+      await transaction.set(visitKey, JSON.stringify(updated.visit), { expiration: new Date(updated.visit.expiresAt) });
       if ((await transaction.exec()).length === 0) throw new Error('Inventory changed. Refresh and try again.');
-      response.json(createFactionWorksView(updated.profile, progress, updated.equipment));
+      response.json(createShopVisitView(updated.equipment, updated.profile, progress, updated.visit));
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) { handleExpeditionError(response, error); }
+});
+
+app.post('/api/shop/close', async (request, response) => {
+  try {
+    const key = shopVisitKey();
+    const transaction = await redis.watch(key);
+    try {
+      const stored = await redis.get(key);
+      if (!stored || (JSON.parse(stored) as ShopVisit).visitId !== request.body?.visitId) {
+        await transaction.unwatch();
+        response.json({ closed: true });
+        return;
+      }
+      await transaction.multi();
+      await transaction.del(key);
+      if ((await transaction.exec()).length === 0) throw new Error('Shop changed. Try again.');
+      response.json({ closed: true });
     } catch (error) {
       try { await transaction.unwatch(); } catch { /* Already closed. */ }
       throw error;
@@ -886,6 +944,7 @@ function createPendingEquipmentRewards(
   ).map((definitionId) => ({
     instanceId: randomUUID(),
     definitionId,
+    upgradeLevel: 0,
   }));
 }
 
@@ -1013,6 +1072,11 @@ function progressionProfileKey(): string {
 function personalProgressKey(): string {
   if (!context.userId) throw new Error('Sign in to access settlement progress.');
   return `settlement:progress:${context.userId}`;
+}
+
+function shopVisitKey(): string {
+  if (!context.userId) throw new Error('Sign in to visit a shop.');
+  return `shop:visit:${context.userId}`;
 }
 
 const equipmentSlots = new Set<EquipmentSlot>([

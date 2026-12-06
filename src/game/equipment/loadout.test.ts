@@ -65,6 +65,7 @@ describe('equipment loadouts', () => {
 
   it('rejects equipment that references an unknown skill', () => {
     const invalid: EquipmentDefinition = {
+      baseSellPrice: 1,
       id: 'invalid-item',
       name: 'Invalid Item',
       description: 'Invalid test equipment.',
@@ -83,6 +84,7 @@ describe('equipment loadouts', () => {
 
   it('supports equipment that increases speed', () => {
     const swiftAccessory: EquipmentDefinition = {
+      baseSellPrice: 1,
       id: 'swift-accessory',
       name: 'Swift Accessory',
       description: 'Swift test equipment.',

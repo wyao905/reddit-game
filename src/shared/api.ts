@@ -59,6 +59,7 @@ export interface EquipmentInventoryItemView {
   handUsage?: 1 | 2;
   bonuses: Record<string, number>;
   skills: EquipmentSkillView[];
+  salePrice?: number;
   equipped?: {
     memberId: string;
     memberName: string;
@@ -129,10 +130,17 @@ export interface FactionWorksView {
     targetCrowns: number;
     contributedCrowns: number;
   }>;
-  stock: Array<{ item: EquipmentInventoryItemView; price: number; shop: string }>;
-  marketplaceUnlocked: boolean;
-  marketInventory: Array<{ item: EquipmentInventoryItemView; price: number }>;
-  archiveUnlocked: boolean;
+}
+
+export interface ShopVisitView {
+  shopId: 'armourer' | 'tailor' | 'weaponsmith' | 'spellforge';
+  crowns: number;
+  equipmentRevision: number;
+  progressionRevision: number;
+  stock: Array<{ item: EquipmentInventoryItemView; price: number }>;
+  inventory: EquipmentInventoryItemView[];
+  buyback: Array<{ item: EquipmentInventoryItemView; price: number }>;
+  levels: FactionWorksView['initiatives'];
 }
 
 export interface FactionContributionRequest {

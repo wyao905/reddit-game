@@ -11,6 +11,8 @@ export function VaultScreen(props: {
   return <main className="game-shell vault-shell">
     <header><div><p className="eyebrow">Vanguard Settlement</p><h1>Vault</h1></div>
       <button disabled={props.loading} onClick={props.onBack} type="button">Back</button></header>
+    <p>Store equipment away from your squad inventory.</p>
+    <p className="shop-flavour">Behind its heavy doors, the Vanguard keeps discoveries safe for another journey.</p>
     {props.error && <p className="error" role="alert">{props.error}</p>}
     {!props.vault.unlocked ? <p>Build the Vault in Vanguard Settlement before storing equipment.</p> : <>
       <p>Select an item in the Vault to withdraw it. Send items here from squad setup.</p>

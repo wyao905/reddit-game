@@ -166,7 +166,7 @@ describe('equipment profile', () => {
 
   it('enforces 60 unequipped inventory slots without counting equipped items', () => {
     const atCapacity: EquipmentProfile = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       revision: 0,
       inventory: Array.from(
         { length: EQUIPMENT_INVENTORY_CAPACITY + 1 },
@@ -197,13 +197,13 @@ describe('equipment profile', () => {
         tavi: { mainHand: 'focus', offHand: 'charm' },
       },
     });
-    expect(migrated.schemaVersion).toBe(4);
+    expect(migrated.schemaVersion).toBe(5);
     expect(migrated.revision).toBe(7);
     expect(migrated.inventory).toEqual([
-      { instanceId: 'blade', definitionId: 'copper-short-sword' },
-      { instanceId: 'shield', definitionId: 'copper-buckler' },
-      { instanceId: 'focus', definitionId: 'gnarled-branch' },
-      { instanceId: 'charm', definitionId: 'raven-claw-talisman' },
+      { instanceId: 'blade', definitionId: 'copper-short-sword', upgradeLevel: 0 },
+      { instanceId: 'shield', definitionId: 'copper-buckler', upgradeLevel: 0 },
+      { instanceId: 'focus', definitionId: 'gnarled-branch', upgradeLevel: 0 },
+      { instanceId: 'charm', definitionId: 'raven-claw-talisman', upgradeLevel: 0 },
     ]);
     expect(migrated.loadouts['member-1']).toEqual({
       mainHand: 'blade', secondary: 'shield',
