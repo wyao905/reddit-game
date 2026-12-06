@@ -60,4 +60,16 @@ describe('shop visit', () => {
       state.equipment, state.profile, state.progress, state.visit, 'unused')).toThrow('Buyback is full');
     expect(state.equipment.inventory).toHaveLength(4);
   });
+
+  it('repairs an old duplicated development item during buyback without adding a second copy', () => {
+    const state = setup();
+    const item = { instanceId: 'dev-catalog-copper-short-sword', definitionId: 'copper-short-sword', upgradeLevel: 0 };
+    state.equipment.inventory.push(item);
+    state.visit.buyback.push({ item, price: 20 });
+    const returned = applyShopAction('buyback', item.instanceId, undefined,
+      state.equipment, state.profile, state.progress, state.visit, 'unused');
+    expect(returned.equipment.inventory.filter((entry) => entry.instanceId === item.instanceId)).toHaveLength(1);
+    expect(returned.visit.buyback).toHaveLength(0);
+    expect(returned.profile.resources.crowns).toBe(80);
+  });
 });

@@ -30,6 +30,7 @@ function App() {
   const [vaultStatus, setVaultStatus] = useState<VaultStatusView>();
   const [works, setWorks] = useState<FactionWorksView>();
   const [shop, setShop] = useState<ShopVisitView>();
+  const shopActionInFlight = useRef(false);
   const [buildingId, setBuildingId] = useState<'archive' | 'marketplace'>('archive');
   const [discoveryOrigin, setDiscoveryOrigin] = useState<'menu' | 'building'>('menu');
   const [discoveryList, setDiscoveryList] = useState<Array<{ id: string; name: string; description: string; found: boolean }>>([]);
@@ -171,17 +172,20 @@ function App() {
 
   function shopAction(action: 'buy' | 'sell' | 'buyback' | 'reorder', itemId?: string,
     inventoryOrder?: string[]): void {
-    if (!shop || loading) return;
+    if (!shop || loading || shopActionInFlight.current) return;
     const visit = currentShopVisit();
     if (!visit) { setError('Shop visit expired. Reopen the shop.'); return; }
+    shopActionInFlight.current = true;
     void run(async () => {
-      const next = await request<ShopVisitView>('/api/shop/action', 'POST', {
-        visitId: visit.visitId, action, itemId, inventoryOrder,
-        equipmentRevision: shop.equipmentRevision, progressionRevision: shop.progressionRevision,
-      });
-      setShop(next);
-      setWorks((current) => current && { ...current, crowns: next.crowns,
-        progressionRevision: next.progressionRevision, equipmentRevision: next.equipmentRevision });
+      try {
+        const next = await request<ShopVisitView>('/api/shop/action', 'POST', {
+          visitId: visit.visitId, action, itemId, inventoryOrder,
+          equipmentRevision: shop.equipmentRevision, progressionRevision: shop.progressionRevision,
+        });
+        setShop(next);
+        setWorks((current) => current && { ...current, crowns: next.crowns,
+          progressionRevision: next.progressionRevision, equipmentRevision: next.equipmentRevision });
+      } finally { shopActionInFlight.current = false; }
     });
   }
 

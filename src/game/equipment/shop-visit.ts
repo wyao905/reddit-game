@@ -51,6 +51,17 @@ export function applyShopAction(
     const entry = visit.buyback.find((candidate) => candidate.item.instanceId === itemId);
     if (!entry) throw new Error('This equipment is no longer in Buyback.');
     if (profile.resources.crowns < entry.price) throw new Error('Not enough Crowns.');
+    const alreadyOwned = equipment.inventory.find((item) => item.instanceId === itemId);
+    if (alreadyOwned) {
+      // Old development seeding recreated sold test items. Treat the existing copy as the returned item.
+      if (!itemId.startsWith('dev-catalog-') || alreadyOwned.definitionId !== entry.item.definitionId) {
+        throw new Error('This equipment is already owned.');
+      }
+      return { equipment,
+        profile: { ...profile, revision: profile.revision + 1,
+          resources: { crowns: profile.resources.crowns - entry.price } },
+        visit: { ...visit, buyback: visit.buyback.filter((candidate) => candidate !== entry) } };
+    }
     const equipped = new Set(Object.values(equipment.loadouts).flatMap((loadout) => Object.values(loadout)));
     if (equipment.inventory.filter((item) => !equipped.has(item.instanceId)).length >= EQUIPMENT_INVENTORY_CAPACITY) {
       throw new Error('Inventory is full.');

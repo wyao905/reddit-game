@@ -16,6 +16,7 @@ export type InstanceLoadout = Partial<Record<EquipmentSlot, string>>;
 export interface EquipmentProfile {
   schemaVersion: number;
   revision: number;
+  devCatalogSeeded?: boolean;
   inventory: EquipmentInstance[];
   loadouts: Record<string, InstanceLoadout>;
 }
