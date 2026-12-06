@@ -88,21 +88,15 @@ export function ShopScreen(props: {
       </div></header>
       <p>{stories[props.shop.shopId][0]}</p><p className="shop-flavour">{stories[props.shop.shopId][1]}</p>
       {props.error && <p className="error" role="alert">{props.error}</p>}
-      <section className="shop-section"><h2>For sale</h2><div className="shop-stock">
+      <div className="shop-top-row">
+      <section className="shop-section shop-store"><h2>For sale</h2><div className="shop-stock">
         {props.shop.stock.map(({ item, price }) => <button className="shop-stock-row" key={item.definitionId}
           disabled={props.loading || props.shop.crowns < price} onClick={() => props.onAction('buy', item.definitionId)}
           title={equipmentTooltipText(item)} type="button">
           <span className={`equipment-tile rarity-${item.rarity}`}><EquipmentIcon item={item} /></span>
           <span>{item.name}</span><strong>{price} Crowns</strong></button>)}
       </div></section>
-      <section className="shop-section"><div className="inventory-heading"><h2>Inventory</h2>
-        <strong>{inventory.length}/60</strong></div>
-        <p className="inventory-hint">Drag to reorder or sell. Right-click to sell.</p>
-        <div className="shop-grid">{Array.from({ length: 60 }, (_, index) => inventory[index]
-          ? tile(inventory[index]!, 'inventory', index)
-          : <ShopCell key={`inventory-${index}`} zone="inventory" index={index} loading={props.loading}
-            onPlace={() => selected && place(selected, { zone: 'inventory', index })} />)}</div></section>
-      <section className="shop-section"><div className="inventory-heading"><h2>Buyback</h2>
+      <section className="shop-section shop-buyback"><div className="inventory-heading"><h2>Buyback</h2>
         <strong>{buyback.length}/30</strong></div>
         <p className="inventory-hint">Sold items stay here during this visit. Buy them back for the exact sale price.</p>
         <div className="shop-grid">{Array.from({ length: 30 }, (_, index) => buyback[index]
@@ -111,6 +105,14 @@ export function ShopScreen(props: {
             onPlace={() => selected && place(selected, { zone: 'buyback', index })} />)}</div>
         {props.shop.buyback.length > 0 && <p className="shop-buyback-prices">{props.shop.buyback.map(({ item, price }) =>
           `${item.name}: ${price} Crowns`).join(' · ')}</p>}</section>
+      </div>
+      <section className="shop-section shop-inventory"><div className="inventory-heading"><h2>Inventory</h2>
+        <strong>{inventory.length}/60</strong></div>
+        <p className="inventory-hint">Drag to reorder or sell. Right-click to sell.</p>
+        <div className="shop-grid">{Array.from({ length: 60 }, (_, index) => inventory[index]
+          ? tile(inventory[index]!, 'inventory', index)
+          : <ShopCell key={`inventory-${index}`} zone="inventory" index={index} loading={props.loading}
+            onPlace={() => selected && place(selected, { zone: 'inventory', index })} />)}</div></section>
       {nextLevel && <section className="faction-work-donate"><h2>Upgrade to {nextLevel.name}</h2>
         <p>{nextLevel.description}</p><p>{nextLevel.contributedCrowns}/{nextLevel.targetCrowns} Crowns</p>
         <label htmlFor="shop-funding">Crowns to fund</label><input id="shop-funding" type="number" min="1" step="1"

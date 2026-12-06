@@ -23,5 +23,7 @@ describe('shop page', () => {
     expect(html).toContain('1/60');
     expect(html).toContain('Buyback');
     expect(html).toContain('0/30');
+    expect(html.indexOf('shop-store')).toBeLessThan(html.indexOf('shop-buyback'));
+    expect(html.indexOf('shop-buyback')).toBeLessThan(html.indexOf('shop-inventory'));
   });
 });
