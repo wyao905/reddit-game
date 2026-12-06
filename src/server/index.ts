@@ -21,6 +21,7 @@ import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
 import { prototypeEquipmentDropArea } from '../game/expedition/prototype-content.js';
 import { prototypeSquad } from '../game/combat/fixtures.js';
 import {
+  assertProfile,
   createDefinitionLoadoutSnapshot,
   createStarterEquipmentProfile,
   highestEquippedItemLevel,
@@ -220,6 +221,7 @@ app.post('/api/shop/action', async (request, response) => {
       if (active && (active.phase !== 'complete' || !active.resultsAcknowledged ||
         active.pendingEquipmentRewards.length > 0)) throw new Error('Finish the expedition and close results first.');
       const updated = applyShopAction(action, itemId, inventoryOrder, equipment, profile, progress, visit, randomUUID());
+      assertProfile(updated.equipment);
       updated.visit.expiresAt = Date.now() + SHOP_VISIT_SECONDS * 1000;
       await transaction.multi();
       if (updated.equipment !== equipment) await transaction.set(equipmentKey, JSON.stringify(updated.equipment));

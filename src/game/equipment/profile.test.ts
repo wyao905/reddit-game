@@ -219,6 +219,26 @@ describe('equipment profile', () => {
     expect(migrated.revision).toBe(old.revision);
   });
 
+  it('repairs a saved profile with duplicate development test items', () => {
+    const profile = createStarterEquipmentProfile();
+    const duplicated = { instanceId: 'dev-catalog-copper-short-sword',
+      definitionId: 'copper-short-sword', upgradeLevel: 0 };
+    const stored = { ...profile, revision: 9,
+      inventory: [...profile.inventory, duplicated, { ...duplicated }] };
+    const repaired = migrateEquipmentProfile(stored);
+    expect(repaired.inventory.filter((item) => item.instanceId === duplicated.instanceId)).toHaveLength(1);
+    expect(repaired.revision).toBe(10);
+    expect(repaired.devCatalogSeeded).toBe(true);
+    expect(migrateEquipmentProfile(repaired)).toBe(repaired);
+  });
+
+  it('still rejects duplicate owned items outside the development catalog', () => {
+    const profile = createStarterEquipmentProfile();
+    expect(() => migrateEquipmentProfile({ ...profile,
+      inventory: [...profile.inventory, { ...profile.inventory[0]! }] }))
+      .toThrow('Equipment instance IDs must be unique');
+  });
+
   it('derives the legacy squad level from the highest equipped item only', () => {
     const profile = withLongsword(createStarterEquipmentProfile());
     profile.loadouts['member-1'] = { mainHand: 'test-longsword' };

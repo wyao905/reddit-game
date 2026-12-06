@@ -245,8 +245,27 @@ export function migrateEquipmentProfile(value: unknown): EquipmentProfile {
     schemaVersion: EQUIPMENT_PROFILE_SCHEMA_VERSION,
     inventory: migrated.inventory.map((item) => ({ ...item, upgradeLevel: item.upgradeLevel ?? 0 })),
   };
+  migrated = repairDuplicateDevCatalogItems(migrated);
   assertProfile(migrated);
   return migrated;
+}
+
+function repairDuplicateDevCatalogItems(profile: EquipmentProfile): EquipmentProfile {
+  if (!Array.isArray(profile.inventory)) throw new Error('Equipment inventory is invalid.');
+  const seen = new Map<string, EquipmentInstance>();
+  let repaired = false;
+  const inventory = profile.inventory.filter((item) => {
+    if (!item || typeof item.instanceId !== 'string') return true;
+    const previous = seen.get(item.instanceId);
+    if (!previous) { seen.set(item.instanceId, item); return true; }
+    if (!item.instanceId.startsWith('dev-catalog-') ||
+      previous.definitionId !== item.definitionId ||
+      (previous.upgradeLevel ?? 0) !== (item.upgradeLevel ?? 0)) return true;
+    repaired = true;
+    return false;
+  });
+  return repaired ? { ...profile, revision: profile.revision + 1,
+    inventory, devCatalogSeeded: true } : profile;
 }
 
 export function migrateEquipmentDefinitionId(id: string): string {
