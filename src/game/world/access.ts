@@ -67,22 +67,44 @@ export function initiativeCompleted(progress: FactionProgress, id: string): bool
   return !!funding && funding.contributedCrowns >= funding.targetCrowns;
 }
 
+export function createPersonalProgress(profile: ProgressionProfile, shared: readonly FactionProgress[] = []): FactionProgress {
+  const progress = createFactionProgress('argent-vanguard');
+  for (const [id, funding] of Object.entries(progress.funding)) {
+    const previousIds = id === 'vault' ? ['vault'] : id === 'stone-bridge'
+      ? ['stone-bridge', 'ravine-pathway', 'ice-block'] : [id];
+    const contributed = Object.entries(profile.contributedCrowns)
+      .filter(([key]) => previousIds.some((previousId) => key.endsWith(`:${previousId}`)))
+      .reduce((total, [, amount]) => total + amount, 0);
+    const sharedCompleted = profile.legacySharedAccess && shared.some((entry) =>
+      entry.factionId === profile.legacyFactionId && previousIds.some((previousId) =>
+        initiativeCompleted(entry, previousId)));
+    funding.contributedCrowns = sharedCompleted ? funding.targetCrowns
+      : Math.min(contributed, funding.targetCrowns);
+  }
+  return progress;
+}
+
+export function legacyDonationRefund(profile: ProgressionProfile): number {
+  if (!profile.legacySharedAccess || profile.legacyDonationsRefunded) return 0;
+  const amounts = profile.contributedCrowns;
+  const totalFor = (ids: readonly string[]) => Object.entries(amounts)
+    .filter(([key]) => ids.some((id) => key.endsWith(`:${id}`)))
+    .reduce((sum, [, amount]) => sum + amount, 0);
+  return Math.max(0, totalFor(['vault']) - 500) +
+    Math.max(0, totalFor(['stone-bridge', 'ravine-pathway', 'ice-block']) - 600);
+}
+
 export function listFactionAreas(
   profile: ProgressionProfile,
   progress: FactionProgress
 ): Array<{ area: AreaDefinition; available: boolean; missing: string[] }> {
-  if (profile.factionChoice.status !== 'selected') {
-    throw new Error('Choose a faction first.');
-  }
-  if (progress.factionId !== profile.factionChoice.factionId) {
-    throw new Error('Faction progress does not match the player.');
-  }
+  if (progress.factionId !== 'argent-vanguard') throw new Error('Settlement progress is invalid.');
   return areas
-    .filter((area) => area.factionId === progress.factionId)
+    .filter((area) => area.factionId === 'argent-vanguard')
     .map((area) => {
       const missing: string[] = [];
       if (area.unlockProjectId && !initiativeCompleted(progress, area.unlockProjectId)) {
-        missing.push('Faction route project');
+        missing.push('Build the route');
       }
       if (area.requiredBossClearId &&
         !profile.bossClears[progress.factionId]?.includes(area.requiredBossClearId)) {

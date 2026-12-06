@@ -17,7 +17,7 @@ import { VaultScreen } from './vault.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 
-type Screen = 'title' | 'loading' | 'faction' | 'menu' | 'works' | 'areas' | 'squad' | 'vault' | 'expedition';
+type Screen = 'title' | 'loading' | 'menu' | 'works' | 'areas' | 'squad' | 'vault' | 'discoveries' | 'expedition';
 type SquadOrigin = 'menu' | 'areas';
 
 function App() {
@@ -27,6 +27,7 @@ function App() {
   const [vault, setVault] = useState<VaultView>();
   const [vaultStatus, setVaultStatus] = useState<VaultStatusView>();
   const [works, setWorks] = useState<FactionWorksView>();
+  const [discoveryList, setDiscoveryList] = useState<Array<{ id: string; name: string; description: string; found: boolean }>>([]);
   const [contributionMessage, setContributionMessage] = useState<string>();
   const pendingContribution = useRef<FactionContributionRequest | undefined>(undefined);
   const [expedition, setExpedition] = useState<ExpeditionView>();
@@ -61,20 +62,13 @@ function App() {
       setWorld(nextWorld); setPreparation(nextPreparation);
       const current = await fetch('/api/expeditions/current', { method: 'POST' });
       if (current.status === 404) {
-        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected'));
+        setScreen(destinationAfterPlay());
       } else {
         const next = await current.json() as ExpeditionView | ApiErrorResponse;
         if (!current.ok || 'message' in next) throw new Error('message' in next ? next.message : 'Unable to load expedition.');
         setExpedition(next);
-        setScreen(destinationAfterPlay(nextWorld.factionChoice.status === 'selected', next));
+        setScreen(destinationAfterPlay(next));
       }
-    });
-  }
-
-  function chooseFaction(factionId: string): void {
-    void run(async () => {
-      setWorld(await request<WorldView>('/api/faction/choose', 'POST', { factionId }));
-      setSelectedAreaId(undefined); setScreen('menu');
     });
   }
 
@@ -125,14 +119,21 @@ function App() {
 
   function openWorks(): void {
     void run(async () => {
-      setWorks(await request<FactionWorksView>('/api/faction/works'));
+      setWorks(await request<FactionWorksView>('/api/settlement'));
       setContributionMessage(undefined);
       setScreen('works');
     });
   }
 
+  function openDiscoveries(): void {
+    void run(async () => {
+      setDiscoveryList(await request<typeof discoveryList>('/api/discoveries'));
+      setScreen('discoveries');
+    });
+  }
+
   function refreshWorks(): void {
-    void run(async () => setWorks(await request<FactionWorksView>('/api/faction/works')));
+    void run(async () => setWorks(await request<FactionWorksView>('/api/settlement')));
   }
 
   function contribute(initiativeId: string, requestedCrowns: number): void {
@@ -146,10 +147,23 @@ function App() {
           requestId: globalThis.crypto.randomUUID() };
     pendingContribution.current = command;
     void run(async () => {
-      const result = await request<FactionContributionResponse>('/api/faction/works/contribute', 'POST', command);
+      const result = await request<FactionContributionResponse>('/api/settlement/fund', 'POST', command);
       pendingContribution.current = undefined;
       setWorks(result.works);
+      setWorld(await request<WorldView>('/api/world'));
       setContributionMessage(`Contributed ${result.chargedCrowns} Crowns.`);
+    });
+  }
+
+  function trade(action: 'buy' | 'sell', itemId: string): void {
+    if (!works) return;
+    void run(async () => {
+      setWorks(await request<FactionWorksView>('/api/settlement/trade', 'POST', {
+        action, itemId, progressionRevision: works.progressionRevision,
+        equipmentRevision: works.equipmentRevision,
+      }));
+      setPreparation(await request<PreparationView>('/api/equipment'));
+      setContributionMessage(action === 'buy' ? 'Equipment purchased.' : 'Equipment sold.');
     });
   }
 
@@ -181,33 +195,32 @@ function App() {
   function closeResults(): void {
     void run(async () => {
       await request<{ closed: boolean }>('/api/expeditions/results/close', 'POST');
-      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
+      setScreen(destinationAfterResults());
     });
   }
 
   function resolveResults(body: EquipmentRewardResolutionRequest): void {
     void run(async () => {
       setPreparation(await request<PreparationView>('/api/expeditions/rewards/resolve', 'POST', body));
-      setScreen(destinationAfterResults(world?.factionChoice.status === 'selected'));
+      setScreen(destinationAfterResults());
     });
   }
 
   function renderScreen() {
   if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'loading') return <main className="game-shell"><h1>Veiled Frontier</h1><p>Loading…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
-  if (screen === 'faction' && world) return <main className="game-shell">
-    <h1>Choose your faction</h1><p>{world.factionChoice.status === 'selected' ? 'Development account: choose a faction to test.' : 'Your faction choice is permanent.'}</p>
-    {world.factions.map((faction) => <section className="faction-choice" key={faction.id}><h2>{faction.name}</h2><p>{faction.description}</p>
-      <button disabled={loading} onClick={() => chooseFaction(faction.id)} type="button">Join {faction.name}</button></section>)}
-    {world.factionChoice.status === 'selected' && <button onClick={() => setScreen('menu')} type="button">Back</button>}
-    {error && <p role="alert" className="error">{error}</p>}
-  </main>;
   if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
     onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
-    onSwitchFaction={() => setScreen('faction')} />;
+    onDiscoveries={openDiscoveries} />;
+  if (screen === 'discoveries') return <main className="game-shell"><header><h1>Discoveries</h1>
+    <button onClick={() => setScreen('menu')} type="button">Back</button></header>
+    <div className="area-card-list">{discoveryList.map((item) => <section className="area-card" key={item.id}>
+      <span className="discovery-tile" title={item.found ? item.name : 'Undiscovered'}>{item.found ? '✦' : '?'}</span>
+      <h2>{item.found ? item.name : '???'}</h2><p>{item.found ? item.description : 'Undiscovered'}</p>
+    </section>)}</div></main>;
   if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
     error={error} message={contributionMessage} onContribute={contribute} onRefresh={refreshWorks}
-    onVisitVault={openVault} onBack={() => setScreen('menu')} />;
+    onVisitVault={openVault} onTrade={trade} onBack={() => setScreen('menu')} />;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
     onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;

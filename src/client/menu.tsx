@@ -7,27 +7,20 @@ export function MainMenu(props: {
   onSquad: () => void;
   onAreas: () => void;
   onWorks: () => void;
-  onSwitchFaction: () => void;
+  onDiscoveries: () => void;
 }) {
-  const factionId = props.world.factionChoice.status === 'selected'
-    ? props.world.factionChoice.factionId
-    : undefined;
-  const faction = factionId
-    ? props.world.factions.find((entry) => entry.id === factionId)
-    : undefined;
   return (
     <main className="game-shell main-menu">
       <p className="eyebrow">Main menu</p>
       <h1>Veiled Frontier</h1>
-      {faction && <p>{faction.name}</p>}
+      <p>Argent Vanguard</p>
       {props.error && <p className="error" role="alert">{props.error}</p>}
       <nav className="main-menu-actions" aria-label="Main menu">
         <button disabled={props.loading} onClick={props.onSquad} type="button">Set up squad</button>
         <button disabled={props.loading} onClick={props.onAreas} type="button">Start expedition</button>
-        <button disabled={props.loading} onClick={props.onWorks} type="button">Faction Works</button>
-        {props.world.canSwitchFaction && (
-          <button disabled={props.loading} onClick={props.onSwitchFaction} type="button">Change faction (dev)</button>
-        )}
+        <button disabled={props.loading} onClick={props.onWorks} type="button">Vanguard Settlement</button>
+        {props.world.archiveUnlocked && <button disabled={props.loading} onClick={props.onDiscoveries}
+          type="button">Discoveries</button>}
       </nav>
     </main>
   );

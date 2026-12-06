@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chooseFaction, createProgressionProfile } from '../progression/profile.js';
+import { createProgressionProfile } from '../progression/profile.js';
 import { createFactionProgress, initiativeCompleted, listFactionAreas,
   migrateFactionProgress } from './access.js';
 import { contributeToFaction } from './contribution.js';
 
 function player(crowns: number) {
-  const profile = chooseFaction(createProgressionProfile(), 'argent-vanguard');
+  const profile = createProgressionProfile();
   profile.resources.crowns = crowns;
   return profile;
 }
@@ -17,7 +17,7 @@ describe('faction contributions', () => {
     });
     expect(first).toMatchObject({ chargedCrowns: 200, duplicate: false,
       profile: { resources: { crowns: 100 }, contributedCrowns: { 'argent-vanguard:stone-bridge': 200 } },
-      progress: { funding: { 'stone-bridge': { contributedCrowns: 200, targetCrowns: 250_000 } } },
+      progress: { funding: { 'stone-bridge': { contributedCrowns: 200, targetCrowns: 600 } } },
     });
     const retry = contributeToFaction(first.profile, first.progress, {
       initiativeId: 'stone-bridge', requestedCrowns: 200, requestId: 'donation-1',
@@ -27,9 +27,9 @@ describe('faction contributions', () => {
     expect(retry.progress).toBe(first.progress);
   });
 
-  it('lets multiple players fund one project and caps the last charge', () => {
-    const first = contributeToFaction(player(249_950), createFactionProgress('argent-vanguard'), {
-      initiativeId: 'stone-bridge', requestedCrowns: 249_950, requestId: 'first',
+  it('caps the last charge on a personal project', () => {
+    const first = contributeToFaction(player(550), createFactionProgress('argent-vanguard'), {
+      initiativeId: 'stone-bridge', requestedCrowns: 550, requestId: 'first',
     });
     const second = contributeToFaction(player(100), first.progress, {
       initiativeId: 'stone-bridge', requestedCrowns: 100, requestId: 'second',
@@ -50,8 +50,8 @@ describe('faction contributions', () => {
     })).toThrow('Not enough Crowns');
     expect(() => contributeToFaction(player(100), progress, {
       initiativeId: 'ice-block', requestedCrowns: 10, requestId: 'wrong',
-    })).toThrow('faction work');
-    progress.funding['stone-bridge']!.contributedCrowns = 250_000;
+    })).toThrow('settlement project');
+    progress.funding['stone-bridge']!.contributedCrowns = 600;
     expect(() => contributeToFaction(player(100), progress, {
       initiativeId: 'stone-bridge', requestedCrowns: 10, requestId: 'late',
     })).toThrow('complete');
@@ -67,8 +67,8 @@ describe('faction contributions', () => {
     const migrated = migrateFactionProgress({ schemaVersion: 2, factionId: 'argent-vanguard',
       funding: { 'stone-bridge': { targetCrowns: 500, contributedCrowns: 200 } } }, 'argent-vanguard');
     expect(migrated.schemaVersion).toBe(3);
-    expect(migrated.funding['stone-bridge']).toEqual({ targetCrowns: 250_000, contributedCrowns: 200 });
-    expect(migrated.funding.vault).toEqual({ targetCrowns: 500_000, contributedCrowns: 0 });
+    expect(migrated.funding['stone-bridge']).toEqual({ targetCrowns: 600, contributedCrowns: 200 });
+    expect(migrated.funding.vault).toEqual({ targetCrowns: 500, contributedCrowns: 0 });
   });
 
   it('keeps a completed old route open at its original target', () => {
@@ -82,7 +82,7 @@ describe('faction contributions', () => {
     const result = contributeToFaction(player(100), createFactionProgress('argent-vanguard'), {
       initiativeId: 'vault', requestedCrowns: 100, requestId: 'vault-1',
     });
-    expect(result.progress.funding.vault).toEqual({ targetCrowns: 500_000, contributedCrowns: 100 });
+    expect(result.progress.funding.vault).toEqual({ targetCrowns: 500, contributedCrowns: 100 });
     expect(result.profile.contributedCrowns['argent-vanguard:vault']).toBe(100);
     expect(initiativeCompleted(result.progress, 'vault')).toBe(false);
   });

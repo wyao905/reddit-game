@@ -4,7 +4,7 @@ import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel, emptyAttributeAllocation,
   type AttributeAllocation } from '../../shared/attributes.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 7;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 8;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -20,6 +20,10 @@ export interface ProgressionProfile {
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
   contributedCrowns: Record<string, number>;
+  discoveries: string[];
+  legacySharedAccess: boolean;
+  legacyFactionId?: FactionId;
+  legacyDonationsRefunded: boolean;
   lastContribution?: { requestId: string; factionId: FactionId; initiativeId: string;
     requestedCrowns: number; chargedCrowns: number };
   resources: {
@@ -35,9 +39,12 @@ export function createProgressionProfile(): ProgressionProfile {
     experienceIntoLevel: 0,
     attributeAllocations: emptyMemberAttributes(),
     memberNames: { ...starterMemberNames },
-    factionChoice: { status: 'unselected' },
+    factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
     bossClears: {},
     contributedCrowns: {},
+    discoveries: [],
+    legacySharedAccess: false,
+    legacyDonationsRefunded: false,
     resources: { crowns: 0 },
   };
 }
@@ -66,6 +73,15 @@ export function assertProgressionProfile(
     Object.values(profile.contributedCrowns).some((amount) =>
       !Number.isSafeInteger(amount) || amount < 0)) {
     throw new Error('Contribution record is invalid.');
+  }
+  if (!Array.isArray(profile.discoveries) || profile.discoveries.some((id) => typeof id !== 'string') ||
+    new Set(profile.discoveries).size !== profile.discoveries.length) {
+    throw new Error('Discoveries record is invalid.');
+  }
+  if (typeof profile.legacySharedAccess !== 'boolean') throw new Error('Legacy access record is invalid.');
+  if (typeof profile.legacyDonationsRefunded !== 'boolean') throw new Error('Legacy refund record is invalid.');
+  if (profile.legacyFactionId !== undefined && !isFactionId(profile.legacyFactionId)) {
+    throw new Error('Legacy faction record is invalid.');
   }
   if (profile.lastContribution && (
     typeof profile.lastContribution.requestId !== 'string' ||
@@ -140,10 +156,16 @@ export function migrateProgressionProfile(
         attributeAllocations: emptyMemberAttributes() }
     : experienced;
   const contributed = allocated.schemaVersion === 6
-    ? { ...allocated, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION, contributedCrowns: {} }
+    ? { ...allocated, schemaVersion: 7, contributedCrowns: {} }
     : allocated;
-  assertProgressionProfile(contributed);
-  return contributed;
+  const archived = contributed.schemaVersion === 7
+    ? { ...contributed, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        discoveries: [], legacySharedAccess: true, legacyDonationsRefunded: false,
+        ...(contributed.factionChoice?.status === 'selected'
+          ? { legacyFactionId: contributed.factionChoice.factionId } : {}) } : contributed;
+  const solo = { ...archived, factionChoice: { status: 'selected', factionId: 'argent-vanguard' } as FactionChoice };
+  assertProgressionProfile(solo);
+  return solo;
 }
 
 export function replaceAttributeAllocations(
@@ -197,25 +219,4 @@ export function renameSquadMember(current: ProgressionProfile, memberId: string,
   if (!trimmed || trimmed.length > 24) throw new Error('Name must be 1 to 24 characters.');
   return { ...current, revision: current.revision + 1,
     memberNames: { ...current.memberNames, [memberId]: trimmed } };
-}
-
-export function chooseFaction(
-  current: ProgressionProfile,
-  factionId: FactionId,
-  allowDevSwitch = false
-): ProgressionProfile {
-  assertProgressionProfile(current);
-  if (!isFactionId(factionId)) throw new Error('Unknown faction.');
-  if (current.factionChoice.status === 'selected' && !allowDevSwitch) {
-    throw new Error('Faction has already been chosen.');
-  }
-  return {
-    ...current,
-    revision: current.revision + 1,
-    factionChoice: { status: 'selected', factionId },
-    bossClears: Object.fromEntries(
-      Object.entries(current.bossClears).map(([id, clears]) => [id, [...clears]])
-    ),
-    resources: { ...current.resources },
-  };
 }

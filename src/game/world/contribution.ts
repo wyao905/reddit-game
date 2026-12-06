@@ -13,9 +13,7 @@ export function contributeToFaction(
   progress: FactionProgress,
   command: ContributionCommand
 ): { profile: ProgressionProfile; progress: FactionProgress; chargedCrowns: number; duplicate: boolean } {
-  if (profile.factionChoice.status !== 'selected' || profile.factionChoice.factionId !== progress.factionId) {
-    throw new Error('Choose your faction first.');
-  }
+  if (progress.factionId !== 'argent-vanguard') throw new Error('Settlement progress is invalid.');
   if (!Number.isSafeInteger(command.requestedCrowns) || command.requestedCrowns <= 0 ||
     typeof command.requestId !== 'string' || command.requestId.length < 1 || command.requestId.length > 80) {
     throw new Error('Choose a positive Crown amount.');
@@ -30,9 +28,14 @@ export function contributeToFaction(
     return { profile, progress, chargedCrowns: previous.chargedCrowns, duplicate: true };
   }
   const funded = progress.funding[command.initiativeId];
-  if (!funded) throw new Error('Faction work is unavailable.');
+  if (!funded) throw new Error('Settlement project is unavailable.');
+  const levelMatch = /^(armourer|tailor|weaponsmith|spellforge)-([2-3])$/.exec(command.initiativeId);
+  const prior = levelMatch ? progress.funding[`${levelMatch[1]}-${Number(levelMatch[2]) - 1}`] : undefined;
+  if (levelMatch && (!prior || prior.contributedCrowns < prior.targetCrowns)) {
+    throw new Error('Build the previous level first.');
+  }
   const remaining = funded.targetCrowns - funded.contributedCrowns;
-  if (remaining <= 0) throw new Error('This faction work is complete.');
+  if (remaining <= 0) throw new Error('This project is complete.');
   const chargedCrowns = Math.min(command.requestedCrowns, remaining);
   if (profile.resources.crowns < chargedCrowns) throw new Error('Not enough Crowns.');
   const contributionKey = `${progress.factionId}:${command.initiativeId}`;

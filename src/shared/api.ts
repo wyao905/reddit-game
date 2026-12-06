@@ -103,8 +103,6 @@ export interface AttributeAllocationRequest {
 }
 
 export interface WorldView {
-  factionChoice: { status: 'unselected' } | { status: 'selected'; factionId: string };
-  factions: Array<{ id: string; name: string; description: string }>;
   areas: Array<{
     id: string;
     name: string;
@@ -115,13 +113,14 @@ export interface WorldView {
     playable: boolean;
     missing: string[];
   }>;
-  canSwitchFaction: boolean;
+  archiveUnlocked: boolean;
 }
 
 export interface FactionWorksView {
   factionName: string;
   crowns: number;
   progressionRevision: number;
+  equipmentRevision: number;
   initiatives: Array<{
     id: string;
     kind: 'route' | 'building';
@@ -129,8 +128,11 @@ export interface FactionWorksView {
     description: string;
     targetCrowns: number;
     contributedCrowns: number;
-    personalContributedCrowns: number;
   }>;
+  stock: Array<{ item: EquipmentInventoryItemView; price: number; shop: string }>;
+  marketplaceUnlocked: boolean;
+  marketInventory: Array<{ item: EquipmentInventoryItemView; price: number }>;
+  archiveUnlocked: boolean;
 }
 
 export interface FactionContributionRequest {
@@ -234,6 +236,7 @@ export type ExpeditionStageView =
       inventory: EquipmentInventoryItemView[];
       equipmentRevision?: number;
       vault?: { capacity: number; stored: number };
+      marketplaceUnlocked?: boolean;
       fight?: import('./auto-combat.js').AutoCombatFight;
       experienceResult?: ExperienceResult;
     };
@@ -243,6 +246,8 @@ export interface EquipmentRewardResolutionRequest {
   inventoryOrder: string[];
   trashRewardInstanceIds: string[];
   trashInventoryInstanceIds: string[];
+  sellRewardInstanceIds?: string[];
+  sellInventoryInstanceIds?: string[];
 }
 
 export interface ExpeditionView {

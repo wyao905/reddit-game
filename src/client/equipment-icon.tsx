@@ -11,7 +11,7 @@ export function EquipmentIcon(props: { item: EquipmentInventoryItemView }) {
 
 export function EquipmentSprite(props: { definitionId: string }) {
   const icon = equipmentIcons[
-    `./assets/equipment/${props.definitionId}.png`
+    `./assets/equipment/${props.definitionId.replace(/^vendor-/, '')}.png`
   ];
   return icon ? (
     <img
