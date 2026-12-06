@@ -26,6 +26,7 @@ describe('faction area access', () => {
     expect(listFactionAreas(profile, progress)[1]?.available).toBe(false);
     profile.bossClears['argent-vanguard'] = ['argent-frontier'];
     expect(listFactionAreas(profile, progress)[1]?.available).toBe(true);
+    expect('planConfig' in listFactionAreas(profile, progress)[1]!.area).toBe(true);
   });
 
 });

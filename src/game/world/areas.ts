@@ -53,6 +53,9 @@ const frontierPlan: ExpeditionPlanConfig = {
   rareEventChance: 0.2,
   rareEventPool: 'rare',
 };
+const hollowrootPlan: ExpeditionPlanConfig = {
+  ...frontierPlan, normalEventPools: ['hollowroot-pass', 'hollowroot-pass'],
+};
 const frontierDrops = {
   minimumItemLevel: 1,
   maximumItemLevel: 10,
@@ -73,6 +76,7 @@ export const areas: readonly AreaDefinition[] = [
     levelRange: secondAreaLevels,
     unlockProjectId: 'stone-bridge', unlockProjectName: 'Rebuild the Hollowroot Bridge',
     requiredBossClearId: 'argent-frontier',
+    planConfig: hollowrootPlan, equipmentDrops: frontierDrops, combatPool: 'hollowroot-pass',
   },
   {
     id: 'ironborne-frontier', factionId: 'ironborne', name: 'Frontier',

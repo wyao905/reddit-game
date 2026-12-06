@@ -68,6 +68,14 @@ describe('progression profile', () => {
     expect(assigned.revision).toBe(migrated.revision + 1);
   });
 
+  it('adds area success tracking to existing profiles without losing progress', () => {
+    const { areaSuccesses: _successes, ...old } = createProgressionProfile();
+    const migrated = migrateProgressionProfile({ ...old, schemaVersion: 8,
+      bossClears: { 'argent-vanguard': ['argent-frontier'] }, resources: { crowns: 275 } });
+    expect(migrated).toMatchObject({ schemaVersion: 9, areaSuccesses: {},
+      bossClears: { 'argent-vanguard': ['argent-frontier'] }, resources: { crowns: 275 } });
+  });
+
   it('allows free reassignment but rejects excess, negative, or incomplete points', () => {
     const profile = { ...createProgressionProfile(), squadLevel: 2 };
     const members = [
