@@ -2,9 +2,10 @@ import { pointerIntersection } from '@dnd-kit/collision';
 import { PointerActivationConstraints } from '@dnd-kit/dom';
 import { DragDropProvider, DragOverlay, PointerSensor, useDraggable, useDroppable,
   type DragEndEvent, type DragStartEvent } from '@dnd-kit/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { EquipmentInventoryItemView, ShopVisitView } from '../shared/api.js';
 import { EquipmentIcon, equipmentTooltipText } from './equipment-icon.js';
+import { reorderShopInventory } from './shop-interactions.js';
 
 const sensor = PointerSensor.configure({ activationConstraints: [
   new PointerActivationConstraints.Distance({ value: 6 }),
@@ -31,6 +32,7 @@ export function ShopScreen(props: {
 }) {
   const [selected, setSelected] = useState<Selection>();
   const [dragged, setDragged] = useState<Selection>();
+  const draggedRef = useRef(false);
   const [amount, setAmount] = useState('100');
   const nextLevel = props.shop.levels.find((entry) => entry.contributedCrowns < entry.targetCrowns);
   const inventory = props.shop.inventory;
@@ -44,11 +46,10 @@ export function ShopScreen(props: {
       props.onAction(source.zone === 'inventory' ? 'sell' : 'buyback', source.id);
     } else if (source.zone === 'inventory') {
       const ids = inventory.map((item) => item.instanceId);
-      const from = ids.indexOf(source.id);
-      if (from < 0) return;
-      ids.splice(from, 1);
-      ids.splice(Math.min(target.index, ids.length), 0, source.id);
-      props.onAction('reorder', undefined, ids);
+      const reordered = reorderShopInventory(ids, source.id, target.index);
+      if (reordered.some((id, index) => id !== ids[index])) {
+        props.onAction('reorder', undefined, reordered);
+      }
     }
     setSelected(undefined);
   }
@@ -57,6 +58,7 @@ export function ShopScreen(props: {
     const source = event.operation.source?.data as Selection | undefined;
     const target = event.operation.target?.data as DropData | undefined;
     setDragged(undefined);
+    window.setTimeout(() => { draggedRef.current = false; }, 0);
     if (!event.canceled && source && target) place(source, target);
   }
 
@@ -64,6 +66,7 @@ export function ShopScreen(props: {
     return <ShopCell key={`${zone}-${index}`} zone={zone} index={index} item={item}
       loading={props.loading} selected={selected?.id === item.instanceId && selected.zone === zone}
       onPick={() => {
+        if (draggedRef.current) return;
         if (selected && selected.zone !== zone) place(selected, { zone, index });
         else if (selected && selected.zone === 'inventory' && zone === 'inventory' &&
           selected.id !== item.instanceId) place(selected, { zone, index });
@@ -76,6 +79,7 @@ export function ShopScreen(props: {
   }
 
   return <DragDropProvider sensors={[sensor]} onDragStart={(event: DragStartEvent) => {
+    draggedRef.current = true;
     setDragged(event.operation.source?.data as Selection | undefined);
   }} onDragEnd={onDragEnd}>
     <main className="game-shell shop-shell"><header><div><p className="eyebrow">Vanguard Settlement</p>
@@ -126,17 +130,24 @@ function ShopCell(props: { zone: Zone; index: number; item?: EquipmentInventoryI
   const { ref: dropRef, isDropTarget } = useDroppable({ id: `shop-${props.zone}-${props.index}`,
     data: { zone: props.zone, index: props.index } satisfies DropData,
     disabled: props.loading, collisionDetector: pointerIntersection });
-  const { ref: dragRef, handleRef, isDragging } = useDraggable({
-    id: `shop-item-${props.item?.instanceId ?? `${props.zone}-${props.index}`}`,
-    ...(props.item ? { data: { zone: props.zone, id: props.item.instanceId } satisfies Selection } : {}),
-    disabled: props.loading || !props.item,
-  });
   return <div ref={dropRef} className={`inventory-slot ${isDropTarget ? 'shop-drop-target' : ''}`}
     onClick={!props.item ? props.onPlace : undefined}>
-    {props.item && <button ref={(element) => { dragRef(element); handleRef(element); }}
+    {props.item && <ShopItem key={props.item.instanceId} zone={props.zone} item={props.item}
+      loading={props.loading} selected={props.selected} onPick={props.onPick} onQuick={props.onQuick} />}
+  </div>;
+}
+
+function ShopItem(props: { zone: Zone; item: EquipmentInventoryItemView; loading: boolean;
+  selected?: boolean | undefined; onPick?: (() => void) | undefined;
+  onQuick?: (() => void) | undefined }) {
+  const { ref: dragRef, handleRef, isDragging } = useDraggable({
+    id: `shop-item-${props.zone}-${props.item.instanceId}`,
+    data: { zone: props.zone, id: props.item.instanceId } satisfies Selection,
+    disabled: props.loading,
+  });
+  return <button ref={(element) => { dragRef(element); handleRef(element); }}
       className={`equipment-tile rarity-${props.item.rarity} ${props.selected ? 'selected' : ''} ${isDragging ? 'dragging' : ''}`}
       disabled={props.loading} onClick={props.onPick} onContextMenu={(event) => { event.preventDefault(); props.onQuick?.(); }}
       title={`${equipmentTooltipText(props.item)}${props.item.salePrice === undefined ? '' : `\nSell: ${props.item.salePrice} Crowns`}`}
-      type="button"><EquipmentIcon item={props.item} /></button>}
-  </div>;
+      type="button"><EquipmentIcon item={props.item} /></button>;
 }
