@@ -353,7 +353,7 @@ app.post('/api/expeditions/start', async (request, response) => {
       if (!access?.available) throw new Error('This area is not accessible yet.');
       if (!('planConfig' in area)) throw new Error('This area is not ready for expeditions yet.');
       if (kind === 'boss' && !bossChallengeState(progression, area)?.unlocked) {
-        throw new Error('Complete more Frontier expeditions to challenge the boss.');
+        throw new Error('Complete more expeditions in this area to challenge the boss.');
       }
       const existing = storedExpedition
         ? migrateAutoExpeditionSession(JSON.parse(storedExpedition))
@@ -946,6 +946,7 @@ function createPendingEquipmentRewards(
   return rollEquipmentDrops(
     {
       expeditionSucceeded: expedition.status === 'success',
+      bossVictory: expedition.kind === 'boss' && expedition.status === 'success',
       area: expedition.area?.equipmentDrops ?? prototypeEquipmentDropArea,
     },
     createSeededRandom(deriveSeed(expedition.seed, 'equipment-drops')),

@@ -30,7 +30,9 @@ describe('auto expedition', () => {
     for (let step = 0; step < 30 && session.phase !== 'complete'; step += 1) {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
         const fight = session.activeEncounter.fight;
-        expect(fight.units.filter((unit) => unit.side === 'enemy').length).toBeGreaterThan(0);
+        const enemies = fight.units.filter((unit) => unit.side === 'enemy');
+        expect(enemies.length).toBeGreaterThan(0);
+        expect(enemies.every((unit) => typeof unit.modelId === 'string')).toBe(true);
         for (const unit of fight.units.filter((candidate) => candidate.side === 'squad')) {
           expect(unit.health).toBe(Math.min(unit.maxHealth, session.squadHealth[unit.id] ?? unit.maxHealth));
         }
@@ -107,13 +109,16 @@ describe('auto expedition', () => {
     expect(granted.progression.areaSuccesses['argent-frontier']).toBeUndefined();
   });
 
-  it('forces the chieftain into the boss finale and saves its clear once', () => {
+  it.each([
+    ['argent-frontier', 'Goblin Chieftain'],
+    ['hollowroot-pass', 'Rootbound Sentinel'],
+  ])('forces the %s boss into the finale and saves its clear once', (areaId, bossName) => {
     const equipment = createStarterEquipmentProfile();
     const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
       ...member, maxHealth: 400, attack: 100, magic: 60,
     }));
     let session = createAutoExpeditionSession(19, prototypeEventRegistry, squad,
-      createDefinitionLoadoutSnapshot(equipment), getArea('argent-frontier') as PlayableArea, 'boss');
+      createDefinitionLoadoutSnapshot(equipment), getArea(areaId) as PlayableArea, 'boss');
     while (session.phase !== 'complete') {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
         const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
@@ -125,12 +130,14 @@ describe('auto expedition', () => {
     expect(session.status).toBe('success');
     expect(session.activeEncounter?.kind).toBe('combat');
     if (session.activeEncounter?.kind !== 'combat') throw new Error('Boss fight missing.');
-    expect(session.activeEncounter.fight.name).toBe('Goblin Chieftain');
+    expect(session.activeEncounter.fight.name).toBe(bossName);
     const first = grantExpeditionRewards(session, createProgressionProfile());
     const second = grantExpeditionRewards(first.expedition, first.progression);
-    expect(first.progression.bossClears['argent-vanguard']).toEqual(['argent-frontier']);
-    expect(first.progression.areaSuccesses['argent-frontier']).toBeUndefined();
-    expect(second.progression.bossClears['argent-vanguard']).toEqual(['argent-frontier']);
+    expect(first.progression.bossClears['argent-vanguard']).toEqual([areaId]);
+    expect(first.progression.resources.crowns).toBe(150 + session.bonusCrowns);
+    expect(second.progression.resources.crowns).toBe(first.progression.resources.crowns);
+    expect(first.progression.areaSuccesses[areaId]).toBeUndefined();
+    expect(second.progression.bossClears['argent-vanguard']).toEqual([areaId]);
   });
 
   it('runs Hollowroot with level 3–6 enemies and the Frontier equipment pool', () => {
@@ -149,7 +156,8 @@ describe('auto expedition', () => {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
         for (const enemy of session.activeEncounter.fight.units.filter((unit) => unit.side === 'enemy')) {
           enemyNames.add(enemy.name);
-          expect(['Goblin Trailguard', 'Mountain Boar']).toContain(enemy.name);
+          expect(['Goblin Trailguard', 'Mountain Boar', 'Goblin Trapper', 'Ridge Hawk',
+            'Gorge Wisp', 'Stone Golem', 'Bridge Troll']).toContain(enemy.name);
         }
         session = advanceAutoExpedition(session, prototypeEventRegistry);
       } else if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {

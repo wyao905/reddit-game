@@ -139,6 +139,7 @@ function createSquadFighter(
 function createEnemyFighter(source: CombatantDefinition): Fighter {
   const unit: AutoCombatUnit = {
     id: source.id, name: source.name, side: 'enemy',
+    ...(source.modelId ? { modelId: source.modelId } : {}),
     health: source.maxHealth, maxHealth: source.maxHealth,
     attack: source.attack, defense: source.defense, magic: source.magic,
     resistance: source.resistance, speed: source.speed,
@@ -256,7 +257,8 @@ function recordHeal(
 function toUnit(fighter: Fighter): AutoCombatUnit {
   const { id, name, side, health, maxHealth, attack, defense, magic,
     resistance, speed, criticalChance, criticalDamage, blockChance } = fighter;
-  return { id, name, side, health, maxHealth, attack, defense, magic,
+  return { id, name, side, ...(fighter.modelId ? { modelId: fighter.modelId } : {}),
+    health, maxHealth, attack, defense, magic,
     resistance, speed, criticalChance, criticalDamage, blockChance };
 }
 

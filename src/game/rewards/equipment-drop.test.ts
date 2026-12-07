@@ -30,6 +30,16 @@ describe('equipment drop roller', () => {
     ]);
   });
 
+  it('adds one guaranteed rare item after a successful boss expedition', () => {
+    const drops = rollEquipmentDrops(
+      { expeditionSucceeded: true, bossVictory: true, area: frontierArea },
+      sequence([0.5, 0.1, 0.5]),
+      prototypeEquipmentRegistry
+    );
+    expect(drops).toHaveLength(1);
+    expect(prototypeEquipmentRegistry.get(drops[0]!).rarity).toBe('rare');
+  });
+
   it.each([
     [0.499, 'leather-helmet'],
     [0.5, 'copper-helmet'],
