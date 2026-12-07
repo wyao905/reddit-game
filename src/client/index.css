@@ -240,15 +240,15 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .attribute-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }
-.equipment-layout { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; margin: 10px 0 16px; padding: 8px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
+.equipment-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; margin: 10px 0 16px; padding: 8px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
 .equipment-slot-list { display: grid; align-content: start; gap: 7px; min-width: 0; }
-.equipment-visual-preview { display: grid; align-content: center; justify-items: center; min-width: 0; padding: 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); color: #f5d49a; font-size: 0.6rem; text-align: center; text-transform: uppercase; }
-.squad-sprite-preview { position: relative; width: 96px; height: 96px; image-rendering: pixelated; }
+.equipment-visual-preview { display: grid; align-content: center; justify-items: center; min-width: 0; padding: 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); }
+.squad-sprite-preview { position: relative; width: 128px; height: 128px; image-rendering: pixelated; }
 .squad-sprite-base, .squad-sprite-layer { position: absolute; display: block; background-position: left top; background-repeat: no-repeat; image-rendering: pixelated; }
-.squad-sprite-base { top: 12px; left: 18px; width: 60px; height: 84px; background-size: 120px 84px; }
-.squad-sprite-layer { inset: 0; background-size: 192px 96px; }
-.equipment-slot-wrap { display: grid; grid-template-columns: minmax(0, 1fr) var(--equipment-slot-size); align-items: center; gap: 5px; min-width: 0; }
-.equipment-slot-label { overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.squad-sprite-base { top: 16px; left: 24px; width: 80px; height: 112px; background-size: 160px 112px; }
+.squad-sprite-layer { inset: 0; background-size: 256px 128px; }
+.equipment-slot-wrap { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.equipment-slot-label { color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-align: center; text-transform: uppercase; }
 .equipment-slot { display: grid; width: var(--equipment-slot-size); height: var(--equipment-slot-size); place-items: center; border: 1px dashed #596762; border-radius: 9px; background: rgba(13, 20, 20, 0.9); transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease; }
 .empty-slot { color: #66756f; font-size: 1.4rem; }
 .equipment-slot-wrap.compatible .equipment-slot { border-color: #87b77f; background: rgba(38, 74, 49, 0.62); box-shadow: 0 0 0 2px rgba(135, 183, 127, 0.16); cursor: pointer; }
@@ -327,13 +327,13 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .preparation-shell { --equipment-slot-size: 48px; }
   .expedition-results { --equipment-slot-size: 48px; }
   .inventory-panel { padding: 10px; }
+  .squad-sprite-preview { width: 96px; height: 96px; }
+  .squad-sprite-base { top: 12px; left: 18px; width: 60px; height: 84px; background-size: 120px 84px; }
+  .squad-sprite-layer { background-size: 192px 96px; }
 }
 
 @media (max-width: 500px) {
-  .equipment-layout { grid-template-columns: minmax(0, 1fr) 78px; gap: 4px; padding: 4px; }
-  .squad-sprite-preview { width: 72px; height: 72px; }
-  .squad-sprite-base { top: 9px; left: 14px; width: 45px; height: 63px; background-size: 90px 63px; }
-  .squad-sprite-layer { background-size: 144px 72px; }
+  .equipment-layout { gap: 4px; padding: 4px; }
   .combatant-list { grid-template-columns: 1fr; }
   .enemy-grid { grid-template-columns: 1fr; }
   .landing-card { padding: 24px; }

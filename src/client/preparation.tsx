@@ -603,7 +603,6 @@ function MemberLoadout(props: {
         </div>
         <div className="equipment-visual-preview" aria-label={`${props.member.name} combat appearance`}>
           <SquadSprite memberId={props.member.id} equipment={visualEquipment} />
-          <span>Combat look</span>
         </div>
       </div>
       <div className="member-attributes">
