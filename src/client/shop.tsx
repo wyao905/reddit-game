@@ -132,7 +132,7 @@ function ShopCell(props: { zone: Zone; index: number; item?: EquipmentInventoryI
   const { ref: dropRef, isDropTarget } = useDroppable({ id: `shop-${props.zone}-${props.index}`,
     data: { zone: props.zone, index: props.index } satisfies DropData,
     disabled: props.loading, collisionDetector: pointerIntersection });
-  return <div ref={dropRef} className={`inventory-slot ${isDropTarget ? 'shop-drop-target' : ''}`}
+  return <div ref={dropRef} className={`inventory-slot ${props.item ? 'occupied' : ''} ${isDropTarget ? 'shop-drop-target' : ''}`}
     onClick={!props.item ? props.onPlace : undefined}>
     {props.item && <ShopItem key={props.item.instanceId} zone={props.zone} item={props.item}
       loading={props.loading} selected={props.selected} onPick={props.onPick} onQuick={props.onQuick} />}

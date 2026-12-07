@@ -171,6 +171,8 @@ button:disabled { cursor: default; opacity: .6; }
 .equipment-slot { border-color: #87947c; background: #d3d8c0; }
 .empty-slot { color: #64816c; }
 .inventory-slot { border: 2px solid #9c9e7f; border-radius: 2px; background: #dbdbc2; }
+.inventory-slot.occupied { border: 0; background: transparent; }
+.inventory-slot.occupied.can-stow { outline: 2px solid #bd9250; outline-offset: -2px; }
 .inventory-panel.drop-target { border-color: transparent; box-shadow: 4px 5px 0 #78947c, inset 0 0 0 3px #d7ab52; }
 .loadout-stats div, dl div { border: 1px solid #c6ba94; border-radius: 2px; background: #f0e6cc; color: var(--ink); }
 .member-tabs button { border: 2px solid #8d8f72; border-radius: 2px; background: #d6dbc2; color: var(--ink); }
