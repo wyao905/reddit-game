@@ -166,7 +166,7 @@ button:disabled { cursor: default; opacity: .6; }
 .details-modal h2 { color: var(--forest-dark); }
 .loadout-skills, .attribute-help, .inventory-hint, .vault-deposit-controls span { color: var(--muted-ink); }
 .member-attributes { border: 2px solid #bdad84; border-radius: 2px; background: #f3e8cb; }
-.equipment-figure { border: 3px solid #b6a576; border-radius: 2px; background: radial-gradient(circle, #e1e9cf, #cbd8bc); }
+.equipment-layout { border: 3px solid #b6a576; border-radius: 2px; background: radial-gradient(circle, #e1e9cf, #cbd8bc); }
 .equipment-slot-label { color: #516b55; }
 .equipment-slot { border-color: #87947c; background: #d3d8c0; }
 .empty-slot { color: #64816c; }

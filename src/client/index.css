@@ -240,21 +240,15 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .attribute-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }
-.equipment-figure { position: relative; height: 320px; margin: 10px 0 16px; overflow: hidden; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
-.member-silhouette { position: absolute; top: 28px; left: 50%; width: 132px; height: 264px; object-fit: contain; image-rendering: pixelated; pointer-events: none; transform: translateX(-50%); }
-.equipment-visual-preview { position: absolute; left: 8px; bottom: 7px; z-index: 1; display: grid; justify-items: center; width: 108px; padding: 3px 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); color: #f5d49a; font-size: 0.6rem; text-transform: uppercase; }
+.equipment-layout { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; margin: 10px 0 16px; padding: 8px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
+.equipment-slot-list { display: grid; align-content: start; gap: 7px; min-width: 0; }
+.equipment-visual-preview { display: grid; align-content: center; justify-items: center; min-width: 0; padding: 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); color: #f5d49a; font-size: 0.6rem; text-align: center; text-transform: uppercase; }
 .squad-sprite-preview { position: relative; width: 96px; height: 96px; image-rendering: pixelated; }
 .squad-sprite-base, .squad-sprite-layer { position: absolute; display: block; background-position: left top; background-repeat: no-repeat; image-rendering: pixelated; }
 .squad-sprite-base { top: 12px; left: 18px; width: 60px; height: 84px; background-size: 120px 84px; }
 .squad-sprite-layer { inset: 0; background-size: 192px 96px; }
-.equipment-slot-wrap { position: absolute; z-index: 2; display: grid; justify-items: center; gap: 3px; width: 60px; }
-.slot-head { top: 48px; left: 50%; transform: translateX(-50%); }
-.slot-chest { top: 128px; left: 50%; transform: translateX(-50%); }
-.slot-leggings { top: 208px; left: 50%; transform: translateX(-50%); }
-.slot-mainHand { top: 116px; left: calc(50% - 108px); }
-.slot-secondary { top: 116px; left: calc(50% + 48px); }
-.slot-accessory { top: 20px; left: calc(50% + 62px); }
-.equipment-slot-label { max-width: 60px; overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.equipment-slot-wrap { display: grid; grid-template-columns: minmax(0, 1fr) var(--equipment-slot-size); align-items: center; gap: 5px; min-width: 0; }
+.equipment-slot-label { overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .equipment-slot { display: grid; width: var(--equipment-slot-size); height: var(--equipment-slot-size); place-items: center; border: 1px dashed #596762; border-radius: 9px; background: rgba(13, 20, 20, 0.9); transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease; }
 .empty-slot { color: #66756f; font-size: 1.4rem; }
 .equipment-slot-wrap.compatible .equipment-slot { border-color: #87b77f; background: rgba(38, 74, 49, 0.62); box-shadow: 0 0 0 2px rgba(135, 183, 127, 0.16); cursor: pointer; }
@@ -306,6 +300,10 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .vault-grid .equipment-tile { width: 100%; height: 100%; padding: 5px; }
 .vault-grid .equipment-tile:disabled { cursor: default; }
 
+@media (min-width: 721px) and (max-width: 1100px) {
+  .preparation-grid { grid-template-columns: repeat(3, minmax(300px, 1fr)); overflow-x: auto; padding-bottom: 8px; }
+}
+
 @media (max-width: 720px) {
   .game-shell { padding: 14px; }
   .game-shell > header { align-items: start; }
@@ -332,6 +330,10 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 }
 
 @media (max-width: 500px) {
+  .equipment-layout { grid-template-columns: minmax(0, 1fr) 78px; gap: 4px; padding: 4px; }
+  .squad-sprite-preview { width: 72px; height: 72px; }
+  .squad-sprite-base { top: 9px; left: 14px; width: 45px; height: 63px; background-size: 90px 63px; }
+  .squad-sprite-layer { background-size: 144px 72px; }
   .combatant-list { grid-template-columns: 1fr; }
   .enemy-grid { grid-template-columns: 1fr; }
   .landing-card { padding: 24px; }
