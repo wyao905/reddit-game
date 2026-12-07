@@ -1,8 +1,12 @@
 import type { RandomSource } from '../../random.js';
 import { CampEvent } from './camp-event.js';
 import type { EventModel } from './event-model.js';
+import { GoblinSnareEvent } from './goblin-snare-event.js';
+import { LanternOrchardEvent } from './lantern-orchard-event.js';
 import { RuinsEvent } from './ruins-event.js';
+import { ShatteredCaravanEvent } from './shattered-caravan-event.js';
 import { VeiledDiscoveryEvent } from './veiled-discovery-event.js';
+import { WhisperingCairnEvent } from './whispering-cairn-event.js';
 
 export class EventRegistry {
   private readonly models: Map<string, EventModel>;
@@ -37,5 +41,9 @@ export class EventRegistry {
 export const prototypeEventRegistry = new EventRegistry([
   new CampEvent(),
   new RuinsEvent(),
+  new LanternOrchardEvent(),
+  new GoblinSnareEvent(),
+  new ShatteredCaravanEvent(),
+  new WhisperingCairnEvent(),
   new VeiledDiscoveryEvent(),
 ]);
