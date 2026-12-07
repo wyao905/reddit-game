@@ -39,7 +39,7 @@ describe('materializeCombatEncounter', () => {
       'grey-wolf', 'grey-wolf', 'grey-wolf',
     ]);
     expect(encounter.experienceByEnemyId).toEqual({
-      'grey-wolf-1': 14, 'grey-wolf-2': 14, 'grey-wolf-3': 14,
+      'grey-wolf-1': 7, 'grey-wolf-2': 7, 'grey-wolf-3': 7,
     });
   });
 
@@ -50,8 +50,8 @@ describe('materializeCombatEncounter', () => {
     } as const;
     for (const [id, xp] of Object.entries(baseXp)) {
       const model = prototypeEnemyRegistry.get(id);
-      expect(model.experienceAtLevel(1)).toBe(xp);
-      expect(model.experienceAtLevel(5)).toBe(xp + 8);
+      expect(model.experienceAtLevel(1)).toBe(Math.ceil(xp / 2));
+      expect(model.experienceAtLevel(5)).toBe(Math.ceil((xp + 8) / 2));
     }
   });
 

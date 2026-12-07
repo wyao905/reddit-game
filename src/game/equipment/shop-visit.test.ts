@@ -8,7 +8,7 @@ function setup() {
   const equipment = createStarterEquipmentProfile();
   const profile = { ...createProgressionProfile(), resources: { crowns: 100 } };
   const progress = createFactionProgress('argent-vanguard');
-  progress.funding['weaponsmith-1']!.contributedCrowns = 200;
+  progress.funding['weaponsmith-1']!.contributedCrowns = 1200;
   return { equipment, profile, progress, visit: createShopVisit('visit-1', 'weaponsmith', 0) };
 }
 
@@ -45,7 +45,7 @@ describe('shop visit', () => {
   it('uses the instance upgrade level and Marketplace benefit for sale value', () => {
     const state = setup();
     state.equipment.inventory[0]!.upgradeLevel = 3;
-    state.progress.funding.marketplace!.contributedCrowns = 500;
+    state.progress.funding.marketplace!.contributedCrowns = 1500;
     const sold = applyShopAction('sell', 'starter-short-sword-1', undefined,
       state.equipment, state.profile, state.progress, state.visit, 'unused');
     expect(sold.visit.buyback[0]!.price).toBe(21);

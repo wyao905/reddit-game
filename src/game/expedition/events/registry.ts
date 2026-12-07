@@ -1,5 +1,6 @@
 import type { RandomSource } from '../../random.js';
 import { CampEvent } from './camp-event.js';
+import { FrontierBossDiscoveryEvent, HollowrootBossDiscoveryEvent } from './boss-discovery-events.js';
 import type { EventModel } from './event-model.js';
 import { GoblinSnareEvent } from './goblin-snare-event.js';
 import { LanternOrchardEvent } from './lantern-orchard-event.js';
@@ -40,6 +41,8 @@ export class EventRegistry {
 
 export const prototypeEventRegistry = new EventRegistry([
   new CampEvent(),
+  new FrontierBossDiscoveryEvent(),
+  new HollowrootBossDiscoveryEvent(),
   new RuinsEvent(),
   new LanternOrchardEvent(),
   new GoblinSnareEvent(),

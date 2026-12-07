@@ -8,14 +8,14 @@ export const prototypeAreaLevels: AreaLevelRange = {
 export const prototypePlanConfig: ExpeditionPlanConfig = {
   normalCombatCount: 4,
   normalEventPools: ['frontier', 'frontier'],
-  rareEventChance: 0.2,
+  rareEventChance: 0,
   rareEventPool: 'rare',
 };
 
 export const prototypeExpeditionRewards = {
-  successCrowns: 100,
-  failureCrowns: 20,
-  bossBonusCrowns: 50,
+  successCrowns: 120,
+  failureCrowns: 0,
+  bossBonusCrowns: 60,
 } as const;
 
 export const prototypeEquipmentDropArea = {

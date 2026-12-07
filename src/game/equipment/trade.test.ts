@@ -11,7 +11,7 @@ describe('settlement equipment trade', () => {
     const progress = createFactionProgress('argent-vanguard');
     expect(() => buyEquipment(equipment, profile, progress, 'vendor-wooden-short-sword', 'new-1'))
       .toThrow('locked');
-    progress.funding['weaponsmith-1']!.contributedCrowns = 200;
+    progress.funding['weaponsmith-1']!.contributedCrowns = 1200;
     const bought = buyEquipment(equipment, profile, progress, 'vendor-wooden-short-sword', 'new-1');
     expect(bought.profile.resources.crowns).toBe(75);
     expect(bought.equipment.inventory.at(-1)).toEqual({ instanceId: 'new-1', definitionId: 'vendor-wooden-short-sword', upgradeLevel: 0 });

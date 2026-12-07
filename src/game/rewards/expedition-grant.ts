@@ -6,6 +6,7 @@ import type { ProgressionProfile } from '../progression/profile.js';
 import { applyRewardGrants } from './grant.js';
 import type { PendingEquipmentReward } from './pending-equipment.js';
 import { experienceToNextLevel } from '../progression/experience.js';
+import { recordSuccessfulExpedition } from '../progression/daily-expeditions.js';
 
 export interface ExpeditionRewardResult {
   expedition: AutoExpeditionSession;
@@ -16,6 +17,7 @@ export interface ExpeditionRewardResult {
 export function grantExpeditionRewards(
   expedition: AutoExpeditionSession,
   progression: ProgressionProfile,
+  utcDay: string,
   equipmentRewards: readonly PendingEquipmentReward[] = []
 ): ExpeditionRewardResult {
   if (expedition.phase !== 'complete') {
@@ -30,23 +32,26 @@ export function grantExpeditionRewards(
     getExpeditionRewardBundle(expedition).grants
   );
   const area = expedition.area;
+  const progressionWithDailyCount = expedition.status === 'success'
+    ? recordSuccessfulExpedition(updated.progression, utcDay) : updated.progression;
   const progressionWithMilestone = area && expedition.status === 'success'
     ? expedition.kind === 'boss'
-      ? { ...updated.progression, bossClears: {
-          ...updated.progression.bossClears,
-          [area.factionId]: [...new Set([...(updated.progression.bossClears[area.factionId] ?? []), area.id])],
+      ? { ...progressionWithDailyCount, bossClears: {
+          ...progressionWithDailyCount.bossClears,
+          [area.factionId]: [...new Set([...(progressionWithDailyCount.bossClears[area.factionId] ?? []), area.id])],
         } }
-      : { ...updated.progression, areaSuccesses: {
-          ...updated.progression.areaSuccesses,
-          [area.id]: (updated.progression.areaSuccesses[area.id] ?? 0) + 1,
+      : { ...progressionWithDailyCount, areaSuccesses: {
+          ...progressionWithDailyCount.areaSuccesses,
+          [area.id]: (progressionWithDailyCount.areaSuccesses[area.id] ?? 0) + 1,
         } }
-    : updated.progression;
+    : progressionWithDailyCount;
+  const grantedExperience = expedition.status === 'success' ? expedition.experienceEarned : 0;
   return {
     expedition: {
       ...expedition,
       rewardsGranted: true,
       experienceResult: {
-        earned: expedition.experienceEarned,
+        earned: grantedExperience,
         applied: updated.experienceApplied,
         levelBefore: progression.squadLevel,
         experienceBefore: progression.experienceIntoLevel,

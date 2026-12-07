@@ -26,7 +26,7 @@ export function GameHeader(props: {
   }, []);
 
   return <header className="game-header">
-    <span className="game-header-name">Veiled Frontier</span>
+    <span className="game-header-name">Argent Vanguard</span>
     <nav aria-label="Game controls" className="game-header-controls">
       <details className="game-settings" ref={settings}>
         <summary aria-label="Settings" title="Settings">

@@ -10,13 +10,14 @@ import {
   migrateAutoExpeditionSession, resolveExpeditionEvent,
 } from './session.js';
 
-function start(seed: number) {
+function start(seed: number, successfulNormalRuns = 0) {
   const equipment = createStarterEquipmentProfile();
   const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
     ...member, maxHealth: 400, attack: 100, magic: 60,
   }));
   return createAutoExpeditionSession(seed, prototypeEventRegistry, squad,
-    createDefinitionLoadoutSnapshot(equipment), getArea('argent-frontier') as PlayableArea);
+    createDefinitionLoadoutSnapshot(equipment), getArea('argent-frontier') as PlayableArea,
+    'normal', successfulNormalRuns);
 }
 
 describe('auto expedition', () => {
@@ -73,19 +74,21 @@ describe('auto expedition', () => {
     expect(fights).toBeGreaterThanOrEqual(4);
     expect(choices).toBe(victoriesWithOffers);
     expect(session.experienceEarned).toBe(expectedExperience);
-    const first = grantExpeditionRewards(session, createProgressionProfile());
-    const second = grantExpeditionRewards(first.expedition, first.progression);
+    const first = grantExpeditionRewards(session, createProgressionProfile(), '2026-12-07');
+    const second = grantExpeditionRewards(first.expedition, first.progression, '2026-12-07');
     expect(first.granted).toBe(true);
     expect(second.granted).toBe(false);
-    expect(first.progression.resources.crowns).toBeGreaterThanOrEqual(100);
+    expect(first.progression.resources.crowns).toBeGreaterThanOrEqual(120);
+    expect(first.progression.dailyExpeditions.successes).toBe(1);
     expect(first.progression.areaSuccesses['argent-frontier']).toBe(1);
     expect(second.progression.areaSuccesses['argent-frontier']).toBe(1);
+    expect(second.progression.dailyExpeditions.successes).toBe(1);
     expect(first.expedition.experienceResult?.earned).toBe(expectedExperience);
     expect(first.expedition.experienceResult?.experienceBefore).toBe(0);
     expect(second.progression.experienceIntoLevel).toBe(first.progression.experienceIntoLevel);
   });
 
-  it('keeps XP for enemies defeated before a failed fight', () => {
+  it('discards XP and Crowns from a failed fight', () => {
     let session = start(19);
     for (let step = 0; step < 6 && session.activeEncounter?.kind !== 'combat'; step += 1) {
       if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
@@ -102,10 +105,12 @@ describe('auto expedition', () => {
     session.activeEncounter.fight.defeatedEnemyIds = [enemyId];
     session = advanceAutoExpedition(session, prototypeEventRegistry);
     expect(session).toMatchObject({ phase: 'complete', status: 'failure', experienceEarned: xp });
-    const granted = grantExpeditionRewards(session, createProgressionProfile());
-    expect(granted.expedition.experienceResult?.earned).toBe(xp);
+    const granted = grantExpeditionRewards(session, createProgressionProfile(), '2026-12-07');
+    expect(granted.expedition.experienceResult?.earned).toBe(0);
     expect(granted.expedition.experienceResult?.experienceBefore).toBe(0);
-    expect(granted.progression.experienceIntoLevel).toBe(xp);
+    expect(granted.progression.experienceIntoLevel).toBe(0);
+    expect(granted.progression.resources.crowns).toBe(0);
+    expect(granted.progression.dailyExpeditions.successes).toBe(0);
     expect(granted.progression.areaSuccesses['argent-frontier']).toBeUndefined();
   });
 
@@ -131,13 +136,30 @@ describe('auto expedition', () => {
     expect(session.activeEncounter?.kind).toBe('combat');
     if (session.activeEncounter?.kind !== 'combat') throw new Error('Boss fight missing.');
     expect(session.activeEncounter.fight.name).toBe(bossName);
-    const first = grantExpeditionRewards(session, createProgressionProfile());
-    const second = grantExpeditionRewards(first.expedition, first.progression);
+    const first = grantExpeditionRewards(session, createProgressionProfile(), '2026-12-07');
+    const second = grantExpeditionRewards(first.expedition, first.progression, '2026-12-07');
     expect(first.progression.bossClears['argent-vanguard']).toEqual([areaId]);
-    expect(first.progression.resources.crowns).toBe(150 + session.bonusCrowns);
+    expect(first.progression.resources.crowns).toBe(180 + session.bonusCrowns);
     expect(second.progression.resources.crowns).toBe(first.progression.resources.crowns);
     expect(first.progression.areaSuccesses[areaId]).toBeUndefined();
     expect(second.progression.bossClears['argent-vanguard']).toEqual([areaId]);
+  });
+
+  it('suppresses the old final rare roll even when a saved plan gives it 100% chance', () => {
+    const equipment = createStarterEquipmentProfile();
+    const area = getArea('argent-frontier') as PlayableArea;
+    const shortArea: PlayableArea = { ...area, planConfig: { ...area.planConfig,
+      normalCombatCount: 1, normalEventPools: [], rareEventChance: 1 } };
+    const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
+      ...member, maxHealth: 500, attack: 100,
+    }));
+    let session = createAutoExpeditionSession(19, prototypeEventRegistry, squad,
+      createDefinitionLoadoutSnapshot(equipment), shortArea);
+    session = advanceAutoExpedition(session, prototypeEventRegistry);
+    if (session.phase !== 'choose') throw new Error('Expected a victory upgrade.');
+    session = chooseExpeditionBuff(session, session.offers[0]!, prototypeEventRegistry);
+    expect(session.currentIndex).toBe(1);
+    expect(session.activeEncounter?.kind).toBe('combat');
   });
 
   it('runs Hollowroot with level 3–6 enemies and its own equipment pool', () => {
@@ -174,7 +196,7 @@ describe('auto expedition', () => {
     expect(eventIds.size).toBeGreaterThanOrEqual(2);
   });
 
-  it('ends a timed-out expedition and grants only reduced Crowns', () => {
+  it('ends a timed-out expedition without granting Crowns or XP', () => {
     const equipment = createStarterEquipmentProfile();
     const healers = createAutoCombatSquadSnapshot(equipment).map((member) => ({ ...member, mainSkillId: 'heal' }));
     const area = getArea('argent-frontier') as PlayableArea;
@@ -186,9 +208,37 @@ describe('auto expedition', () => {
     session = advanceAutoExpedition(session, prototypeEventRegistry);
     expect(session.phase).toBe('complete');
     expect(session.status).toBe('failure');
-    const granted = grantExpeditionRewards(session, createProgressionProfile());
-    expect(granted.progression.resources.crowns).toBe(20);
+    const granted = grantExpeditionRewards(session, createProgressionProfile(), '2026-12-07');
+    expect(granted.progression.resources.crowns).toBe(0);
     expect(granted.expedition.pendingEquipmentRewards).toEqual([]);
+  });
+
+  it.each([
+    ['argent-frontier', 8, 'frontier-boss-discovery'],
+    ['hollowroot-pass', 13, 'hollowroot-boss-discovery'],
+  ])('ends the milestone %s run with a boss discovery event', (areaId, successes, discoveryId) => {
+    const equipment = createStarterEquipmentProfile();
+    const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
+      ...member, maxHealth: 500, attack: 100, magic: 60,
+    }));
+    let session = createAutoExpeditionSession(19, prototypeEventRegistry, squad,
+      createDefinitionLoadoutSnapshot(equipment), getArea(areaId) as PlayableArea, 'normal', successes);
+    expect(session.plan.encounters.at(-1)?.kind).toBe('event');
+    for (let step = 0; step < 30 && session.phase !== 'complete'; step += 1) {
+      if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
+        const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
+        session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
+      } else if (session.phase === 'choose') {
+        session = chooseExpeditionBuff(session, session.offers[0]!, prototypeEventRegistry);
+      } else session = advanceAutoExpedition(session, prototypeEventRegistry);
+    }
+    expect(session.phase).toBe('complete');
+    expect(session.status).toBe('success');
+    expect(session.activeEncounter).toMatchObject({ kind: 'event', modelId: discoveryId });
+    const profile = createProgressionProfile();
+    profile.areaSuccesses[areaId] = successes;
+    const granted = grantExpeditionRewards(session, profile, '2026-12-07');
+    expect(granted.progression.areaSuccesses[areaId]).toBe(successes + 1);
   });
 
   it('retires unfinished old runs but preserves pending completed results', () => {

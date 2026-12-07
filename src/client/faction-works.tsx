@@ -8,7 +8,6 @@ export function FactionWorksScreen(props: {
   message?: string | undefined;
   onContribute: (initiativeId: string, requestedCrowns: number) => void;
   onOpenBuilding: (id: string) => void;
-  onRefresh: () => void;
   onBack: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(props.works.initiatives[0]?.id);
@@ -23,7 +22,6 @@ export function FactionWorksScreen(props: {
       <div><p className="eyebrow">{props.works.factionName} · Outpost</p><h1>Vanguard Settlement</h1></div>
       <div className="header-controls">
         <strong>{props.works.crowns} Crowns</strong>
-        <button disabled={props.loading} onClick={props.onRefresh} type="button">Refresh</button>
         <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
       </div>
     </header>

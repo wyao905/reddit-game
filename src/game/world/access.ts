@@ -3,13 +3,13 @@ import { areas, type AreaDefinition, type FactionId, type PlayableArea } from '.
 import { factionInitiatives } from './initiatives.js';
 
 export interface FactionProgress {
-  schemaVersion: 3;
+  schemaVersion: 4;
   factionId: FactionId;
   funding: Record<string, { targetCrowns: number; contributedCrowns: number }>;
 }
 
 export function createFactionProgress(factionId: FactionId): FactionProgress {
-  return { schemaVersion: 3, factionId, funding: Object.fromEntries(
+  return { schemaVersion: 4, factionId, funding: Object.fromEntries(
     factionInitiatives(factionId).map((initiative) => [initiative.id,
       { targetCrowns: initiative.targetCrowns, contributedCrowns: 0 }])
   ) };
@@ -18,19 +18,19 @@ export function createFactionProgress(factionId: FactionId): FactionProgress {
 export function migrateFactionProgress(value: unknown, factionId: FactionId): FactionProgress {
   if (!value || typeof value !== 'object') throw new Error('Faction progress is invalid.');
   const stored = value as Omit<Partial<FactionProgress>, 'schemaVersion'> & {
-    schemaVersion?: 2 | 3;
+    schemaVersion?: 2 | 3 | 4;
     completedProjectIds?: string[];
   };
   if (stored.factionId !== factionId) throw new Error('Faction progress is invalid.');
-  if (stored.schemaVersion !== 2 && stored.schemaVersion !== 3 && (
+  if (stored.schemaVersion !== 2 && stored.schemaVersion !== 3 && stored.schemaVersion !== 4 && (
     stored.schemaVersion !== undefined || !Array.isArray(stored.completedProjectIds) ||
     stored.completedProjectIds.some((id) => typeof id !== 'string')
   )) throw new Error('Faction progress is invalid.');
-  if ((stored.schemaVersion === 2 || stored.schemaVersion === 3) &&
+  if ((stored.schemaVersion === 2 || stored.schemaVersion === 3 || stored.schemaVersion === 4) &&
     (!stored.funding || typeof stored.funding !== 'object' ||
     Array.isArray(stored.funding))) throw new Error('Faction progress is invalid.');
-  const progress = stored.schemaVersion === 2 || stored.schemaVersion === 3
-    ? { ...stored, schemaVersion: 3 as const, funding: { ...stored.funding } } as FactionProgress
+  const progress = stored.schemaVersion === 2 || stored.schemaVersion === 3 || stored.schemaVersion === 4
+    ? { ...stored, schemaVersion: 4 as const, funding: { ...stored.funding } } as FactionProgress
     : { ...createFactionProgress(factionId), funding: Object.fromEntries(
         factionInitiatives(factionId).map((initiative) => [initiative.id, {
           targetCrowns: stored.completedProjectIds?.includes(initiative.id) && initiative.kind === 'route'
@@ -39,18 +39,14 @@ export function migrateFactionProgress(value: unknown, factionId: FactionId): Fa
             ? 500 : 0,
         }])
       ) };
-  if (stored.schemaVersion === 2) {
-    for (const initiative of factionInitiatives(factionId).filter((entry) => entry.kind === 'route')) {
-      const funding = progress.funding[initiative.id];
-      if (funding && funding.contributedCrowns < funding.targetCrowns) {
-        progress.funding[initiative.id] = { ...funding, targetCrowns: initiative.targetCrowns };
-      }
-    }
-  }
   for (const initiative of factionInitiatives(factionId)) {
     progress.funding[initiative.id] ??= {
       targetCrowns: initiative.targetCrowns, contributedCrowns: 0,
     };
+    if (stored.schemaVersion !== 4) {
+      progress.funding[initiative.id] = { ...progress.funding[initiative.id]!,
+        targetCrowns: initiative.targetCrowns };
+    }
   }
   if (Object.values(progress.funding).some((entry) =>
     !entry || typeof entry !== 'object' ||
@@ -67,7 +63,7 @@ export function initiativeCompleted(progress: FactionProgress, id: string): bool
   return !!funding && funding.contributedCrowns >= funding.targetCrowns;
 }
 
-export function createPersonalProgress(profile: ProgressionProfile, shared: readonly FactionProgress[] = []): FactionProgress {
+export function createPersonalProgress(profile: ProgressionProfile): FactionProgress {
   const progress = createFactionProgress('argent-vanguard');
   for (const [id, funding] of Object.entries(progress.funding)) {
     const previousIds = id === 'vault' ? ['vault'] : id === 'stone-bridge'
@@ -75,11 +71,7 @@ export function createPersonalProgress(profile: ProgressionProfile, shared: read
     const contributed = Object.entries(profile.contributedCrowns)
       .filter(([key]) => previousIds.some((previousId) => key.endsWith(`:${previousId}`)))
       .reduce((total, [, amount]) => total + amount, 0);
-    const sharedCompleted = profile.legacySharedAccess && shared.some((entry) =>
-      entry.factionId === profile.legacyFactionId && previousIds.some((previousId) =>
-        initiativeCompleted(entry, previousId)));
-    funding.contributedCrowns = sharedCompleted ? funding.targetCrowns
-      : Math.min(contributed, funding.targetCrowns);
+    funding.contributedCrowns = Math.min(contributed, funding.targetCrowns);
   }
   return progress;
 }
@@ -90,8 +82,9 @@ export function legacyDonationRefund(profile: ProgressionProfile): number {
   const totalFor = (ids: readonly string[]) => Object.entries(amounts)
     .filter(([key]) => ids.some((id) => key.endsWith(`:${id}`)))
     .reduce((sum, [, amount]) => sum + amount, 0);
-  return Math.max(0, totalFor(['vault']) - 500) +
-    Math.max(0, totalFor(['stone-bridge', 'ravine-pathway', 'ice-block']) - 600);
+  const costs = Object.fromEntries(factionInitiatives('argent-vanguard').map((item) => [item.id, item.targetCrowns]));
+  return Math.max(0, totalFor(['vault']) - costs.vault!) +
+    Math.max(0, totalFor(['stone-bridge', 'ravine-pathway', 'ice-block']) - costs['stone-bridge']!);
 }
 
 export function listFactionAreas(

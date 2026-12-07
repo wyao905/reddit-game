@@ -25,6 +25,8 @@ import type { ExpeditionPlan, PlannedCombatEncounter } from './types.js';
 import { legacyMemberNames, migrateSquadMemberId, migrateSquadMemberRecord, type SquadMemberId } from '../squad/identity.js';
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
+// Restore final rare-event rolls when their content and rewards are designed.
+const FINAL_RARE_EVENTS_ENABLED = false;
 export type ExpeditionKind = 'normal' | 'boss';
 export type ExpeditionPhase = 'encounter' | 'summary' | 'choose' | 'complete';
 export interface EncounterSummary { title: string; description: string; details: string[] }
@@ -64,14 +66,23 @@ export function createAutoExpeditionSession(
   squad: AutoCombatSquadMember[],
   loadouts: Record<string, EquipmentLoadout>,
   area?: PlayableArea,
-  kind: ExpeditionKind = 'normal'
+  kind: ExpeditionKind = 'normal',
+  successfulNormalRuns = 0
 ): AutoExpeditionSession {
   if (kind === 'boss' && !area?.boss) throw new Error('This area has no boss expedition.');
+  const plan = generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels,
+    kind === 'boss' && area ? { ...area.planConfig, rareEventChance: 0 }
+      : area?.planConfig ?? prototypePlanConfig);
+  if (kind === 'normal' && area?.boss && successfulNormalRuns === area.boss.requiredVictories - 1) {
+    const final = plan.encounters.at(-1);
+    if (!final || final.kind !== 'final') throw new Error('Expedition finale is missing.');
+    plan.encounters[plan.encounters.length - 1] = { kind: 'event', position: final.position,
+      seed: final.seed, eventNumber: area.planConfig.normalEventPools.length + 1,
+      eventPool: area.boss.discoveryEventPool };
+  }
   const session: AutoExpeditionSession = {
     schemaVersion: 9, seed, kind, ...(area ? { area } : {}),
-    plan: generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels,
-      kind === 'boss' && area ? { ...area.planConfig, rareEventChance: 0 }
-        : area?.planConfig ?? prototypePlanConfig),
+    plan,
     currentIndex: 0, phase: 'encounter', status: 'active',
     squad: squad.map((member) => ({ ...member })),
     squadHealth: Object.fromEntries(squad.map((member) => [member.id, member.maxHealth])),
@@ -209,7 +220,9 @@ export function advanceAutoExpedition(current: AutoExpeditionSession, registry: 
         fight.result === 'victory' ? `The squad defeated ${fight.name}.` : `${fight.name} defeated the squad.`,
       details: session.squad.map((member) => `${member.name}: ${session.squadHealth[member.id] ?? 0}/${member.maxHealth} HP`),
     };
-    session.summary.details.push(`${fightExperience} XP from defeated enemies.`);
+    session.summary.details.push(session.status === 'failure'
+      ? 'All XP from this expedition is lost on failure.'
+      : `${fightExperience} XP from defeated enemies.`);
     if (session.status !== 'active' || session.currentIndex === session.plan.encounters.length - 1) {
       if (session.status === 'active') session.status = 'success';
       session.phase = 'complete';
@@ -272,9 +285,10 @@ export function getExpeditionRewards(session: AutoExpeditionSession) {
 
 export function getExpeditionRewardBundle(session: AutoExpeditionSession): RewardBundle {
   const rewards = getExpeditionRewards(session);
+  if (session.status === 'failure') return { grants: [], rareDiscoveries: [] };
   return { grants: [
     { type: 'resource', resourceId: 'crowns', amount: rewards.crowns },
-    { type: 'experience', amount: session.experienceEarned },
+    ...(session.experienceEarned > 0 ? [{ type: 'experience' as const, amount: session.experienceEarned }] : []),
   ], rareDiscoveries: rewards.rare };
 }
 
@@ -283,7 +297,7 @@ function enterEncounter(session: AutoExpeditionSession, registry: EventRegistry)
   if (!planned) throw new Error('The expedition has no current encounter.');
   if (planned.kind === 'event') {
     session.activeEncounter = selectEvent(planned.eventPool, planned.seed, session, registry);
-  } else if (planned.kind === 'final' &&
+  } else if (planned.kind === 'final' && FINAL_RARE_EVENTS_ENABLED &&
     createSeededRandom(deriveSeed(planned.seed, 'final-roll')).next() < planned.rareEventChance) {
     session.activeEncounter = selectEvent(planned.rareEventPool, deriveSeed(planned.seed, 'rare-event'), session, registry);
   } else {

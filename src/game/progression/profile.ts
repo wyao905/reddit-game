@@ -4,7 +4,7 @@ import { experienceToNextLevel, MAX_SQUAD_LEVEL } from './experience.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel, emptyAttributeAllocation,
   type AttributeAllocation } from '../../shared/attributes.js';
 
-export const PROGRESSION_PROFILE_SCHEMA_VERSION = 9;
+export const PROGRESSION_PROFILE_SCHEMA_VERSION = 10;
 
 export type FactionChoice =
   | { status: 'unselected' }
@@ -20,6 +20,7 @@ export interface ProgressionProfile {
   factionChoice: FactionChoice;
   bossClears: Partial<Record<FactionId, string[]>>;
   areaSuccesses: Record<string, number>;
+  dailyExpeditions: { utcDate: string; successes: number };
   contributedCrowns: Record<string, number>;
   discoveries: string[];
   legacySharedAccess: boolean;
@@ -43,6 +44,7 @@ export function createProgressionProfile(): ProgressionProfile {
     factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
     bossClears: {},
     areaSuccesses: {},
+    dailyExpeditions: { utcDate: '', successes: 0 },
     contributedCrowns: {},
     discoveries: [],
     legacySharedAccess: false,
@@ -75,6 +77,13 @@ export function assertProgressionProfile(
     Array.isArray(profile.areaSuccesses) || Object.values(profile.areaSuccesses).some((count) =>
       !Number.isSafeInteger(count) || count < 0)) {
     throw new Error('Area success record is invalid.');
+  }
+  if (!profile.dailyExpeditions ||
+    (profile.dailyExpeditions.utcDate !== '' &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(profile.dailyExpeditions.utcDate)) ||
+    !Number.isInteger(profile.dailyExpeditions.successes) ||
+    profile.dailyExpeditions.successes < 0 || profile.dailyExpeditions.successes > 5) {
+    throw new Error('Daily expedition record is invalid.');
   }
   if (!profile.contributedCrowns || typeof profile.contributedCrowns !== 'object' ||
     Object.values(profile.contributedCrowns).some((amount) =>
@@ -171,9 +180,13 @@ export function migrateProgressionProfile(
         ...(contributed.factionChoice?.status === 'selected'
           ? { legacyFactionId: contributed.factionChoice.factionId } : {}) } : contributed;
   const counted = archived.schemaVersion === 8
-    ? { ...archived, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION, areaSuccesses: {} }
+    ? { ...archived, schemaVersion: 9, areaSuccesses: {} }
     : archived;
-  const solo = { ...counted, factionChoice: { status: 'selected', factionId: 'argent-vanguard' } as FactionChoice };
+  const daily = counted.schemaVersion === 9
+    ? { ...counted, schemaVersion: PROGRESSION_PROFILE_SCHEMA_VERSION,
+        dailyExpeditions: { utcDate: '', successes: 0 } }
+    : counted;
+  const solo = { ...daily, factionChoice: { status: 'selected', factionId: 'argent-vanguard' } as FactionChoice };
   assertProgressionProfile(solo);
   return solo;
 }
