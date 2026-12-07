@@ -1,5 +1,6 @@
 import { pointerIntersection } from '@dnd-kit/collision';
 import { PointerActivationConstraints } from '@dnd-kit/dom';
+import { getWebViewMode } from '@devvit/web/client';
 import {
   DragDropProvider,
   DragOverlay,
@@ -110,7 +111,7 @@ export function PreparationScreen(props: {
   const [vaultMode, setVaultMode] = useState(false);
   const [markedVaultIds, setMarkedVaultIds] = useState<string[]>([]);
   const pendingVaultDeposit = useRef<string[] | undefined>(undefined);
-  const [mobileMemberId, setMobileMemberId] = useState(
+  const [selectedMemberId, setSelectedMemberId] = useState(
     props.preparation.members[0]?.id
   );
   const savedDraft = useMemo(
@@ -135,6 +136,7 @@ export function PreparationScreen(props: {
   const [flashingStats, setFlashingStats] = useState<
     Record<string, PreviewStat[]>
   >({});
+  const [expandedView, setExpandedView] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const draggedRef = useRef(false);
   const inventoryById = useMemo(
@@ -154,6 +156,20 @@ export function PreparationScreen(props: {
     ? inventoryById.get(draggedItemId)
     : undefined;
   const carrying = Boolean(selectedItem && carryVisible && !draggedItem);
+
+  useEffect(() => {
+    const syncViewMode = () => {
+      try { setExpandedView(getWebViewMode() === 'expanded'); }
+      catch { setExpandedView(false); }
+    };
+    syncViewMode();
+    window.addEventListener('focus', syncViewMode);
+    window.addEventListener('resize', syncViewMode);
+    return () => {
+      window.removeEventListener('focus', syncViewMode);
+      window.removeEventListener('resize', syncViewMode);
+    };
+  }, []);
 
   useEffect(() => {
     const deposited = pendingVaultDeposit.current;
@@ -372,7 +388,7 @@ export function PreparationScreen(props: {
       onDragStart={handleDragStart}
       sensors={[equipmentPointerSensor]}
     >
-      <main className="game-shell preparation-shell">
+      <main className={`game-shell preparation-shell ${expandedView ? 'expanded-view' : ''}`}>
         <header>
           <div>
             <p className="eyebrow">Squad setup</p>
@@ -418,10 +434,10 @@ export function PreparationScreen(props: {
         <nav className="member-tabs" aria-label="Squad members">
           {props.preparation.members.map((member) => (
             <button
-              aria-pressed={mobileMemberId === member.id}
-              className={mobileMemberId === member.id ? 'selected' : ''}
+              aria-pressed={selectedMemberId === member.id}
+              className={selectedMemberId === member.id ? 'selected' : ''}
               key={member.id}
-              onClick={() => setMobileMemberId(member.id)}
+              onClick={() => setSelectedMemberId(member.id)}
               type="button"
             >
               {member.name}
@@ -431,7 +447,7 @@ export function PreparationScreen(props: {
         <section className="preparation-grid">
           {props.preparation.members.map((member) => (
             <MemberLoadout
-              activeOnMobile={mobileMemberId === member.id}
+              activeTab={selectedMemberId === member.id}
               inventoryById={inventoryById}
               key={member.id}
               loadout={draft[member.id] ?? {}}
@@ -520,7 +536,7 @@ export function PreparationScreen(props: {
 }
 
 function MemberLoadout(props: {
-  activeOnMobile: boolean;
+  activeTab: boolean;
   member: PreparationMemberView;
   squadLevel: number;
   loadout: DraftLoadouts[string];
@@ -556,7 +572,7 @@ function MemberLoadout(props: {
     equipmentSlotOrder.indexOf(left.slot) - equipmentSlotOrder.indexOf(right.slot));
   useEffect(() => { if (!editingName) setDraftName(props.member.name); }, [props.member.name, editingName]);
   return (
-    <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
+    <article className={`loadout-card ${props.activeTab ? 'tab-active' : ''}`}>
       <div className="member-name-control">
         {editingName ? <form onSubmit={(event) => {
           event.preventDefault();
