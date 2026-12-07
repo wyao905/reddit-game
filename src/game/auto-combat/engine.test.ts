@@ -30,7 +30,27 @@ describe('expedition auto combat', () => {
     expect(mara[0]?.label).toBe('Stab');
     expect(mara[1]?.label).toBe('Taunt');
     expect(mara[0]?.at).toBe(mara[1]?.at);
+    expect(fight.units.find((unit) => unit.id === 'member-1')?.visualEquipment)
+      .toMatchObject({ mainHand: 'wooden-short-sword', secondary: 'cask-lid-buckler' });
     expect(fight.actions.some((action) => action.actorId === 'member-2' && action.label === 'Punch')).toBe(true);
+  });
+
+  it('uses Volley on every enemy and Flurry for two hits per action', () => {
+    const { secondarySkillId: _secondary, ...base } = squadWithWeapons()[0]!;
+    const squad = [{ ...base, attack: 10, maxHealth: 400 }];
+    const targets = { ...enemies, enemies: enemies.enemies.map((enemy) =>
+      ({ ...enemy, maxHealth: 300, attack: 1 })) };
+    const volley = resolveAutoCombatFight(1, targets,
+      squad.map((member) => ({ ...member, mainSkillId: 'volley' })), {}, undefined, 17);
+    const volleyHits = volley.actions.filter((action) => action.label === 'Volley');
+    expect(volleyHits.slice(0, 2).map((action) => action.targetId).sort()).toEqual(['wolf-1', 'wolf-2']);
+    expect(volleyHits[0]?.at).toBe(volleyHits[1]?.at);
+
+    const flurry = resolveAutoCombatFight(1, targets,
+      squad.map((member) => ({ ...member, mainSkillId: 'flurry' })), {}, undefined, 17);
+    const flurryHits = flurry.actions.filter((action) => action.label === 'Flurry');
+    expect(flurryHits[0]?.at).toBe(flurryHits[1]?.at);
+    expect(flurryHits.length).toBeGreaterThanOrEqual(2);
   });
 
   it('does not revive a downed member when entering the next fight', () => {

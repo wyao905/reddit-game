@@ -91,16 +91,20 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .auto-combat-upgrade-grid span { font-size: 0.84rem; font-weight: 400; }
 @media (max-width: 720px) { .auto-combat-upgrade-grid { grid-template-columns: 1fr; } .expedition-scene-overlay { padding: 10px; } }
 .area-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.area-card { border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
+.area-card { position: relative; display: flex; flex-direction: column; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
 .area-card.selected { border-color: #e8b768; box-shadow: 0 0 0 2px rgba(232, 183, 104, 0.16); }
-.area-card.locked { opacity: 0.58; }
-.area-card > button { display: grid; width: 100%; gap: 8px; padding: 18px; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
-.area-card > button:hover:not(:disabled) { background: #2b3835; }
-.area-card > button:disabled { cursor: default; opacity: 1; }
+.area-card.locked { opacity: 0.58; filter: grayscale(1); }
+.area-card-select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.area-card-select:hover:not(:disabled) { background: rgba(43, 56, 53, 0.12); }
+.area-card-select:disabled { cursor: default; opacity: 1; pointer-events: none; }
+.area-card-select:focus-visible { outline-offset: -4px; }
+.area-card-details { display: grid; gap: 8px; padding: 18px; }
 .area-card-heading { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; color: #f5d49a; }
 .area-project { color: #b6c6ad; }
 .area-lock-reason { color: #e8b768; }
-.area-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 18px; }
+.area-card-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding: 16px 18px 18px; visibility: hidden; pointer-events: none; }
+.area-card-actions button { pointer-events: auto; }
+.area-card.selected .area-card-actions { visibility: visible; }
 .area-card.undiscovered { display: grid; min-height: 190px; place-items: center; border-style: dashed; background: #0c1112; color: #66716b; font-family: Georgia, serif; font-size: 2rem; letter-spacing: 0.3em; }
 .faction-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
 .faction-choice { padding: 20px; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; }
@@ -240,16 +244,15 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .attribute-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
 .member-tabs { display: none; }
-.equipment-figure { position: relative; height: 320px; margin: 10px 0 16px; overflow: hidden; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
-.member-silhouette { position: absolute; top: 28px; left: 50%; width: 132px; height: 264px; object-fit: contain; image-rendering: pixelated; pointer-events: none; transform: translateX(-50%); }
-.equipment-slot-wrap { position: absolute; z-index: 2; display: grid; justify-items: center; gap: 3px; width: 60px; }
-.slot-head { top: 48px; left: 50%; transform: translateX(-50%); }
-.slot-chest { top: 128px; left: 50%; transform: translateX(-50%); }
-.slot-leggings { top: 208px; left: 50%; transform: translateX(-50%); }
-.slot-mainHand { top: 116px; left: calc(50% - 108px); }
-.slot-secondary { top: 116px; left: calc(50% + 48px); }
-.slot-accessory { top: 20px; left: calc(50% + 62px); }
-.equipment-slot-label { max-width: 60px; overflow: hidden; color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.equipment-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; margin: 10px 0 16px; padding: 8px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
+.equipment-slot-list { display: grid; align-content: start; gap: 7px; min-width: 0; }
+.equipment-visual-preview { display: grid; align-content: center; justify-items: center; min-width: 0; padding: 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); }
+.squad-sprite-preview { position: relative; width: 128px; height: 128px; image-rendering: pixelated; }
+.squad-sprite-base, .squad-sprite-layer { position: absolute; display: block; background-position: left top; background-repeat: no-repeat; image-rendering: pixelated; }
+.squad-sprite-base { top: 16px; left: 24px; width: 80px; height: 112px; background-size: 160px 112px; }
+.squad-sprite-layer { inset: 0; background-size: 256px 128px; }
+.equipment-slot-wrap { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.equipment-slot-label { color: #9aaba5; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.03em; text-align: center; text-transform: uppercase; }
 .equipment-slot { display: grid; width: var(--equipment-slot-size); height: var(--equipment-slot-size); place-items: center; border: 1px dashed #596762; border-radius: 9px; background: rgba(13, 20, 20, 0.9); transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease; }
 .empty-slot { color: #66756f; font-size: 1.4rem; }
 .equipment-slot-wrap.compatible .equipment-slot { border-color: #87b77f; background: rgba(38, 74, 49, 0.62); box-shadow: 0 0 0 2px rgba(135, 183, 127, 0.16); cursor: pointer; }
@@ -301,6 +304,10 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .vault-grid .equipment-tile { width: 100%; height: 100%; padding: 5px; }
 .vault-grid .equipment-tile:disabled { cursor: default; }
 
+@media (min-width: 721px) and (max-width: 1100px) {
+  .preparation-grid { grid-template-columns: repeat(3, minmax(300px, 1fr)); overflow-x: auto; padding-bottom: 8px; }
+}
+
 @media (max-width: 720px) {
   .game-shell { padding: 14px; }
   .game-shell > header { align-items: start; }
@@ -324,9 +331,13 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .preparation-shell { --equipment-slot-size: 48px; }
   .expedition-results { --equipment-slot-size: 48px; }
   .inventory-panel { padding: 10px; }
+  .squad-sprite-preview { width: 96px; height: 96px; }
+  .squad-sprite-base { top: 12px; left: 18px; width: 60px; height: 84px; background-size: 120px 84px; }
+  .squad-sprite-layer { background-size: 192px 96px; }
 }
 
 @media (max-width: 500px) {
+  .equipment-layout { gap: 4px; padding: 4px; }
   .combatant-list { grid-template-columns: 1fr; }
   .enemy-grid { grid-template-columns: 1fr; }
   .landing-card { padding: 24px; }

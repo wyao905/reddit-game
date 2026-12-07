@@ -45,6 +45,9 @@ describe('main menu and area list', () => {
     expect(html).toContain('Undiscovered area');
     expect(html).toContain('???');
     expect(html.match(/area-project/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Select Frontier"');
+    expect(html).toContain('class="area-card-select"');
+    expect(html).toContain('class="area-card-details"');
   });
 
   it('shows boss progress and offers preparation once three expeditions are complete', () => {
@@ -58,5 +61,21 @@ describe('main menu and area list', () => {
     expect(html).toContain('Frontier boss: 3/3 expeditions');
     expect(html).toContain('Challenge boss');
     expect(html).toContain('Prepare for boss');
+  });
+
+  it('reveals expedition actions only for the selected accessible area', () => {
+    const renderAreas = (selectedAreaId?: string) => renderToStaticMarkup(
+      <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
+        loading={false} onSelect={() => {}} onStart={() => {}}
+        onPrepare={() => {}} onBack={() => {}} />
+    );
+    const hidden = renderAreas();
+    expect(hidden).toContain('aria-hidden="true" class="area-card-actions"');
+    expect(hidden).not.toContain('aria-hidden="false" class="area-card-actions"');
+
+    const selected = renderAreas('ironborne-frontier');
+    expect(selected).toContain('aria-hidden="false" class="area-card-actions"');
+    expect(selected).toContain('aria-hidden="true" class="area-card-actions"');
+    expect(renderAreas('split-ravine')).not.toContain('aria-hidden="false" class="area-card-actions"');
   });
 });

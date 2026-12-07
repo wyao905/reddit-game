@@ -4,6 +4,7 @@ import member2Url from './assets/auto-combat/member-2.png';
 import member3Url from './assets/auto-combat/member-3.png';
 import golemUrl from './assets/auto-combat/golem.png';
 import { enemySpriteScale, enemySpriteUrls } from './enemy-art.js';
+import { equipmentLayerUrls, visualEquipmentLayers } from './equipment-art.js';
 import frontierBackdropUrl from './assets/ui/frontier-battlefield.png';
 import hollowrootBackdropUrl from './assets/ui/hollowroot-battlefield.png';
 import type { AutoCombatAction, AutoCombatFight, AutoCombatUnit } from '../shared/auto-combat.js';
@@ -26,6 +27,7 @@ function formationX(count: number, start: number, end: number): number[] {
 
 interface UnitDisplay {
   sprite: Phaser.GameObjects.Sprite;
+  layers: Phaser.GameObjects.Sprite[];
   bar: Phaser.GameObjects.Graphics;
   unit: AutoCombatUnit;
 }
@@ -37,6 +39,11 @@ export async function mountAutoCombatBattlefield(
   onDone: () => void
 ): Promise<BattlefieldControl> {
   const PhaserRuntime = (await import('phaser')).default;
+  const sceneUnits = scene.kind === 'fight' ? scene.fight.units : scene.units;
+  const enemyIds = [...new Set(sceneUnits.filter((unit) => unit.side === 'enemy')
+    .map((unit) => unit.modelId).filter((id): id is string => !!id && !!enemySpriteUrls[id]))];
+  const gearIds = [...new Set(sceneUnits.filter((unit) => unit.side === 'squad')
+    .flatMap((unit) => visualEquipmentLayers(unit.visualEquipment)))];
 
   class AutoCombatScene extends PhaserRuntime.Scene {
     private displays = new Map<string, UnitDisplay>();
@@ -53,8 +60,11 @@ export async function mountAutoCombatBattlefield(
       for (const [key, url] of Object.entries({ 'member-1': member1Url, 'member-2': member2Url, 'member-3': member3Url, golem: golemUrl })) {
         this.load.spritesheet(key, url, { frameWidth: 20, frameHeight: 28 });
       }
-      for (const [id, url] of Object.entries(enemySpriteUrls)) {
-        this.load.spritesheet(`enemy-${id}`, url, { frameWidth: 32, frameHeight: 40 });
+      for (const id of enemyIds) {
+        this.load.spritesheet(`enemy-${id}`, enemySpriteUrls[id]!, { frameWidth: 32, frameHeight: 40 });
+      }
+      for (const id of gearIds) {
+        this.load.spritesheet(`gear-${id}`, equipmentLayerUrls[id]!, { frameWidth: 32, frameHeight: 32 });
       }
     }
 
@@ -63,12 +73,12 @@ export async function mountAutoCombatBattlefield(
         .setOrigin(0).setDisplaySize(680, 330);
 
       for (const key of ['member-1', 'member-2', 'member-3', 'golem',
-        ...Object.keys(enemySpriteUrls).map((id) => `enemy-${id}`)]) {
+        ...enemyIds.map((id) => `enemy-${id}`),
+        ...gearIds.map((id) => `gear-${id}`)]) {
         this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
       }
-      const units = scene.kind === 'fight' ? scene.fight.units : scene.units;
-      const squad = units.filter((unit) => unit.side === 'squad');
-      const enemies = units.filter((unit) => unit.side === 'enemy');
+      const squad = sceneUnits.filter((unit) => unit.side === 'squad');
+      const enemies = sceneUnits.filter((unit) => unit.side === 'enemy');
       const squadX = formationX(squad.length, 85, 305);
       const enemyX = formationX(enemies.length, 415, 635);
       squad.forEach((unit, index) => this.addUnit(unit, squadX[index]!, GROUND_Y));
@@ -80,12 +90,17 @@ export async function mountAutoCombatBattlefield(
       const key = unit.side === 'squad' ? unit.id :
         unit.modelId && enemySpriteUrls[unit.modelId] ? `enemy-${unit.modelId}` : 'golem';
       this.add.graphics().fillStyle(0x263d33, 0.45).fillRect(x - 22, y - 3, 44, 4);
-      const scale = unit.side === 'enemy' && unit.modelId ? enemySpriteScale(unit.modelId) : 3;
+      const scale = key.startsWith('enemy-') && unit.modelId ? enemySpriteScale(unit.modelId) : 3;
       const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(scale);
       sprite.play(`idle-${key}`);
+      const layers = unit.side === 'squad' ? visualEquipmentLayers(unit.visualEquipment).map((id) => {
+        const layer = this.add.sprite(x, y, `gear-${id}`).setOrigin(0.5, 1).setScale(3);
+        layer.play(`idle-gear-${id}`);
+        return layer;
+      }) : [];
       this.add.text(x, y - sprite.displayHeight - 9, unit.name, { fontFamily: 'Georgia, serif', fontSize: '14px', color: '#fff5d4', stroke: '#243b32', strokeThickness: 4 }).setOrigin(0.5);
       const bar = this.add.graphics();
-      this.displays.set(unit.id, { sprite, bar, unit: { ...unit } });
+      this.displays.set(unit.id, { sprite, layers, bar, unit: { ...unit } });
       this.drawBar(unit.id);
     }
 
@@ -122,14 +137,22 @@ export async function mountAutoCombatBattlefield(
       if (target) {
         target.unit.health = action.targetHealthAfter;
         this.drawBar(action.targetId);
-        if (target.unit.health === 0) target.sprite.setAlpha(0.45);
+        if (target.unit.health === 0) {
+          target.sprite.setAlpha(0.45);
+          target.layers.forEach((layer) => layer.setAlpha(0.45));
+        }
       }
       if (animate && actor) {
-        this.tweens.add({ targets: actor.sprite, x: actor.sprite.x + (actor.unit.side === 'squad' ? 17 : -17), duration: 115, yoyo: true });
+        this.tweens.add({ targets: [actor.sprite, ...actor.layers],
+          x: actor.sprite.x + (actor.unit.side === 'squad' ? 17 : -17), duration: 115, yoyo: true });
       }
       if (animate && target) {
         target.sprite.setTintFill(action.effect === 'heal' ? 0x92e1a6 : action.effect === 'taunt' ? 0xf0cb70 : 0xffffff);
-        this.time.delayedCall(160, () => target.sprite.clearTint());
+        target.layers.forEach((layer) => layer.setTintFill(action.effect === 'heal' ? 0x92e1a6 : action.effect === 'taunt' ? 0xf0cb70 : 0xffffff));
+        this.time.delayedCall(160, () => {
+          target.sprite.clearTint();
+          target.layers.forEach((layer) => layer.clearTint());
+        });
         const message = action.effect === 'taunt' ? 'TAUNT' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}${action.critical ? '!' : ''}`;
         const text = this.add.text(target.sprite.x, target.sprite.y - 73, message, {
           fontFamily: 'sans-serif', fontSize: '20px', fontStyle: 'bold',

@@ -140,11 +140,11 @@ describe('auto expedition', () => {
     expect(second.progression.bossClears['argent-vanguard']).toEqual([areaId]);
   });
 
-  it('runs Hollowroot with level 3–6 enemies and the Frontier equipment pool', () => {
+  it('runs Hollowroot with level 3–6 enemies and its own equipment pool', () => {
     const equipment = createStarterEquipmentProfile();
     const area = getArea('hollowroot-pass') as PlayableArea;
     expect(area.levelRange).toEqual({ minimum: 3, maximum: 6 });
-    expect(area.equipmentDrops.themeTags).toContain('frontier');
+    expect(area.equipmentDrops.themeTags).toContain('hollowroot');
     const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
       ...member, maxHealth: 500, attack: 100, magic: 60,
     }));

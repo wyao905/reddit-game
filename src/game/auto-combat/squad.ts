@@ -22,6 +22,7 @@ export function createAutoCombatSquadSnapshot(profile: EquipmentProfile, progres
     return {
       id: member.id,
       name: progression?.memberNames[member.id as SquadMemberId] ?? member.name,
+      visualEquipment: { ...loadouts[member.id] },
       maxHealth: member.maxHealth,
       attack: member.attack + bonuses.attack,
       defense: member.defense + bonuses.defense,

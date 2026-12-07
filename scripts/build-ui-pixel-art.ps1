@@ -124,8 +124,6 @@ function Ground($g, [string]$soil, [string]$highlight) {
   Rectangle $g 0 132 340 3 $highlight
   Rectangle $g 0 158 340 7 '#5d945d'
   for ($x = 5; $x -lt 340; $x += 19) {
-    Rectangle $g $x 129 7 1 '#e7ce8d'
-    Rectangle $g ($x + 6) 149 5 1 '#7d6a4b'
     Rectangle $g ($x + 10) 161 2 3 '#376c4d'
     Rectangle $g ($x + 9) 159 3 2 '#f3e7ac'
   }
@@ -190,11 +188,6 @@ foreach ($tree in @(@(5,77), @(38,83), @(70,79), @(251,76), @(288,80), @(320,75)
 Rectangle $g 0 134 340 31 '#384f4d'
 Rectangle $g 0 126 340 28 '#a6a794'
 Rectangle $g 0 125 340 3 '#d4c9a5'
-for ($x = 0; $x -lt 340; $x += 24) {
-  Rectangle $g $x 139 22 2 '#6d796e'
-  Rectangle $g ($x + 12) 143 2 11 '#6d796e'
-  Rectangle $g ($x + 2) 130 12 1 '#e1d5af'
-}
 Rectangle $g 0 154 340 3 '#6b776d'
 foreach ($x in @(19,138,301)) {
   Rectangle $g ($x - 1) 110 7 15 '#8b998f'

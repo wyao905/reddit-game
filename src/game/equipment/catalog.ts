@@ -58,11 +58,49 @@ export const equipmentCatalog: EquipmentDefinition[] = [
   offhand('chicken-bones', 'Chicken Bones', 'common', { magic: 1 }),
   offhand('raven-claw-talisman', 'Raven Claw Talisman', 'uncommon', { magic: 2 }),
   offhand('wolf-claw-talisman', 'Wolf Claw Talisman', 'rare', { magic: 3 }),
+  ...hollowrootLine([
+    ['yew-bow', 'Yew Bow', 'common', 3, { attack: 2, speed: 1 }],
+    ['copperbound-bow', 'Copperbound Bow', 'uncommon', 4, { attack: 3, speed: 1 }],
+    ['steelbound-bow', 'Steelbound Bow', 'rare', 7, { attack: 4, speed: 2 }],
+    ['mythril-bow', 'Mythril Bow', 'epic', 10, { attack: 5, speed: 2 }],
+  ], 2, 'volley'),
+  ...hollowrootLine([
+    ['stone-hammer', 'Stone Hammer', 'common', 3, { attack: 3 }],
+    ['copper-hammer', 'Copper Hammer', 'uncommon', 4, { attack: 4 }],
+    ['steel-hammer', 'Steel Hammer', 'rare', 7, { attack: 6 }],
+    ['mythril-hammer', 'Mythril Hammer', 'epic', 10, { attack: 8 }],
+  ], 2, 'smash'),
+  ...hollowrootLine([
+    ['reed-wand', 'Reed Wand', 'common', 3, { magic: 2, speed: 1 }],
+    ['copper-rune-wand', 'Copper Rune Wand', 'uncommon', 4, { magic: 3, speed: 1 }],
+    ['steel-rune-wand', 'Steel Rune Wand', 'rare', 7, { magic: 4, speed: 2 }],
+    ['mythril-rune-wand', 'Mythril Rune Wand', 'epic', 10, { magic: 5, speed: 2 }],
+  ], 1, 'arc-bolt'),
+  ...hollowrootLine([
+    ['flint-throwing-knives', 'Flint Throwing Knives', 'common', 3, { attack: 1, speed: 2, criticalChance: 0.03 }],
+    ['copper-throwing-knives', 'Copper Throwing Knives', 'uncommon', 4, { attack: 2, speed: 2, criticalChance: 0.04 }],
+    ['steel-throwing-knives', 'Steel Throwing Knives', 'rare', 7, { attack: 3, speed: 3, criticalChance: 0.05 }],
+    ['mythril-throwing-knives', 'Mythril Throwing Knives', 'epic', 10, { attack: 4, speed: 3, criticalChance: 0.06 }],
+  ], 1, 'flurry'),
 ];
 
 type CatalogRarity = Exclude<ItemRarity, 'legendary'>;
 type ArmorKind = 'physical' | 'magic';
 type LineEntry = readonly [id: string, name: string, rarity: CatalogRarity];
+type HollowrootEntry = readonly [id: string, name: string, rarity: CatalogRarity,
+  level: number, bonuses: EquipmentStatBonuses];
+
+function hollowrootLine(entries: readonly HollowrootEntry[], handUsage: 1 | 2,
+  skillId: string): EquipmentDefinition[] {
+  return entries.map(([id, name, rarity, itemLevel, bonuses]) => ({
+    ...weapon(id, name, rarity, handUsage, bonuses, [skillId]),
+    description: 'A weapon made for the wooded heights of Hollowroot Pass.',
+    itemLevel,
+    baseSellPrice: Math.floor(({ common: 8, uncommon: 20, rare: 45, epic: 100 }[rarity]) *
+      (1 + (itemLevel - 1) / 10)),
+    themeTags: ['hollowroot'],
+  }));
+}
 
 function armorLine(
   piece: 'helmet' | 'tunic' | 'leggings' | 'hood' | 'robe' | 'pants',

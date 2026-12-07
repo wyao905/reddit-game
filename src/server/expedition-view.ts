@@ -19,6 +19,7 @@ export function createExpeditionView(session: AutoExpeditionSession, equipment?:
     encounterCount: session.plan.encounters.length,
     squad: session.squad.map((member) => ({
       ...member, side: 'squad' as const,
+      visualEquipment: { ...session.loadouts[member.id] },
       health: session.squadHealth[member.id] ?? member.maxHealth,
       equipment: createEquipmentView(session.loadouts[member.id] ?? {}),
       skills: [member.mainSkillId, member.secondarySkillId].filter((id): id is string => !!id).map((id) => {
@@ -33,7 +34,10 @@ export function createExpeditionView(session: AutoExpeditionSession, equipment?:
 function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfile,
   vault?: { capacity: number; stored: number }, marketplaceUnlocked = false): ExpeditionStageView {
   const fight = session.activeEncounter?.kind === 'combat'
-    ? session.activeEncounter.fight : undefined;
+    ? { ...session.activeEncounter.fight,
+      units: session.activeEncounter.fight.units.map((unit) => unit.side === 'squad'
+        ? { ...unit, visualEquipment: { ...session.loadouts[unit.id] } } : unit) }
+    : undefined;
   if (session.phase === 'complete') {
     const rewards = getExpeditionRewards(session);
     const pending = session.pendingEquipmentRewards;
@@ -57,7 +61,7 @@ function createStage(session: AutoExpeditionSession, equipment?: EquipmentProfil
   }
   if (session.phase === 'choose') return { kind: 'choose', offers: session.offers, buffs: session.buffs,
     ...(fight ? { fight: createFightBackdrop(fight) } : {}), ...(session.summary ? { summary: session.summary } : {}) };
-  if (session.activeEncounter?.kind === 'combat') return { kind: 'auto-combat', fight: session.activeEncounter.fight, buffs: session.buffs };
+  if (fight) return { kind: 'auto-combat', fight, buffs: session.buffs };
   const event = getActiveEventModel(session, prototypeEventRegistry);
   if (!event) throw new Error('Expedition encounter is missing.');
   return { kind: 'event', title: event.title, description: event.description,

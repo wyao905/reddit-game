@@ -12,11 +12,16 @@ export const AUTO_COMBAT_BUFF_IDS = [
 export type AutoCombatBuffId = (typeof AUTO_COMBAT_BUFF_IDS)[number];
 export type AutoCombatBuffRanks = Partial<Record<AutoCombatBuffId, number>>;
 
+export type VisualEquipment = Partial<Record<
+  'mainHand' | 'secondary' | 'head' | 'chest' | 'leggings' | 'accessory', string
+>>;
+
 export interface AutoCombatUnit {
   id: string;
   name: string;
   side: 'squad' | 'enemy';
   modelId?: string;
+  visualEquipment?: VisualEquipment;
   health: number;
   maxHealth: number;
   attack: number;

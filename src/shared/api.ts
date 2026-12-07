@@ -1,5 +1,6 @@
 import type { ExperienceResult } from './experience.js';
 import type { AttributeAllocation } from './attributes.js';
+import type { VisualEquipment } from './auto-combat.js';
 
 export type CombatSide = 'squad' | 'enemy';
 
@@ -27,6 +28,7 @@ export type ExpeditionAction = string;
 export interface ExpeditionMemberView extends CombatantView {
   health: number;
   blockChance: number;
+  visualEquipment?: VisualEquipment;
   equipment: EquipmentSlotView[];
   skills: EquipmentSkillView[];
 }

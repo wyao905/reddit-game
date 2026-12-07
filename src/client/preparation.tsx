@@ -10,8 +10,9 @@ import {
   PointerSensor,
 } from '@dnd-kit/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
 import { EquipmentIcon } from './equipment-icon.js';
+import { SquadSprite } from './squad-sprite.js';
+import type { VisualEquipment } from '../shared/auto-combat.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel,
   type AttributeAllocation, type AttributeId } from '../shared/attributes.js';
 import type {
@@ -69,6 +70,9 @@ type SelectEquipment = (
 ) => void;
 
 const inventoryCapacity = 60;
+const equipmentSlotOrder: EquipmentSlotView['slot'][] = [
+  'head', 'chest', 'leggings', 'mainHand', 'secondary', 'accessory',
+];
 const attributeLabels: Record<AttributeId, string> = {
   maxHealth: 'Health', attack: 'Attack', defense: 'Defense',
   magic: 'Magic', resistance: 'Resistance',
@@ -551,6 +555,12 @@ function MemberLoadout(props: {
 }) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(props.member.name);
+  const visualEquipment = Object.fromEntries(Object.entries(props.loadout).flatMap(([slot, instanceId]) => {
+    const id = instanceId ? props.inventoryById.get(instanceId)?.definitionId : undefined;
+    return id ? [[slot, id]] : [];
+  })) as VisualEquipment;
+  const orderedSlots = [...props.member.equipment].sort((left, right) =>
+    equipmentSlotOrder.indexOf(left.slot) - equipmentSlotOrder.indexOf(right.slot));
   useEffect(() => { if (!editingName) setDraftName(props.member.name); }, [props.member.name, editingName]);
   return (
     <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
@@ -568,33 +578,32 @@ function MemberLoadout(props: {
         </form> : <><h2>{props.member.name}</h2><button aria-label={`Rename ${props.member.name}`}
           disabled={props.loading} onClick={() => setEditingName(true)} type="button">✎</button></>}
       </div>
-      <div className="equipment-figure" aria-label={`${props.member.name} equipment`}>
-        <img
-          alt=""
-          aria-hidden="true"
-          className="member-silhouette"
-          src={squadEquipmentOutline}
-        />
-        {props.member.equipment.map((slot) => (
-          <EquipmentSlot
-            instanceId={props.loadout[slot.slot]}
-            inventoryById={props.inventoryById}
-            key={slot.slot}
-            loading={props.loading}
-            memberId={props.member.id}
-            squadLevel={props.squadLevel}
-            onMove={props.onMove}
-            onDismissTooltip={props.onDismissTooltip}
-            onInspect={props.onInspect}
-            onSelect={props.onSelect}
-            selectedItem={props.selectedItem}
-            selectedItemId={props.selectedItemId}
-            slot={slot}
-            vaultMode={props.vaultMode}
-            markedVaultIds={props.markedVaultIds}
-            onToggleVaultMark={props.onToggleVaultMark}
-          />
-        ))}
+      <div className="equipment-layout" aria-label={`${props.member.name} equipment`}>
+        <div className="equipment-slot-list">
+          {orderedSlots.map((slot) => (
+            <EquipmentSlot
+              instanceId={props.loadout[slot.slot]}
+              inventoryById={props.inventoryById}
+              key={slot.slot}
+              loading={props.loading}
+              memberId={props.member.id}
+              squadLevel={props.squadLevel}
+              onMove={props.onMove}
+              onDismissTooltip={props.onDismissTooltip}
+              onInspect={props.onInspect}
+              onSelect={props.onSelect}
+              selectedItem={props.selectedItem}
+              selectedItemId={props.selectedItemId}
+              slot={slot}
+              vaultMode={props.vaultMode}
+              markedVaultIds={props.markedVaultIds}
+              onToggleVaultMark={props.onToggleVaultMark}
+            />
+          ))}
+        </div>
+        <div className="equipment-visual-preview" aria-label={`${props.member.name} combat appearance`}>
+          <SquadSprite memberId={props.member.id} equipment={visualEquipment} />
+        </div>
       </div>
       <div className="member-attributes">
         <div className="member-attributes-heading">
@@ -710,11 +719,12 @@ function EquipmentSlot(props: {
       `slot-${props.slot.slot}`,
       compatible ? 'compatible' : '',
       isDropTarget ? 'drop-target' : '',
-    ].filter(Boolean).join(' ')} ref={ref}>
+    ].filter(Boolean).join(' ')}>
       <span className="equipment-slot-label">{props.slot.label}</span>
       <div
         aria-label={`${props.slot.label}: ${item?.name ?? 'Empty'}`}
         className="equipment-slot"
+        ref={ref}
         onClick={equipSelected}
         onPointerDownCapture={(event) => {
           secondaryClick.current = Boolean(item && event.pointerType === 'mouse' && event.button === 2);

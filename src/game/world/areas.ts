@@ -61,6 +61,11 @@ const frontierDrops = {
   maximumItemLevel: 10,
   themeTags: ['frontier'],
 };
+const hollowrootDrops = {
+  minimumItemLevel: 3,
+  maximumItemLevel: 10,
+  themeTags: ['hollowroot'],
+};
 
 export const areas: readonly AreaDefinition[] = [
   {
@@ -76,7 +81,7 @@ export const areas: readonly AreaDefinition[] = [
     levelRange: secondAreaLevels,
     unlockProjectId: 'stone-bridge', unlockProjectName: 'Rebuild the Hollowroot Bridge',
     requiredBossClearId: 'argent-frontier',
-    planConfig: hollowrootPlan, equipmentDrops: frontierDrops, combatPool: 'hollowroot-pass',
+    planConfig: hollowrootPlan, equipmentDrops: hollowrootDrops, combatPool: 'hollowroot-pass',
     boss: { requiredVictories: 3, combatPool: 'hollowroot-pass-boss' },
   },
   {
