@@ -265,7 +265,9 @@ export function getExpeditionRewards(session: AutoExpeditionSession) {
   if (session.phase !== 'complete') throw new Error('Rewards are only available after an expedition ends.');
   return session.status === 'failure'
     ? { crowns: prototypeExpeditionRewards.failureCrowns, rare: [] as string[] }
-    : { crowns: prototypeExpeditionRewards.successCrowns + session.bonusCrowns, rare: [...session.rareRewards] };
+    : { crowns: prototypeExpeditionRewards.successCrowns + session.bonusCrowns +
+        (session.kind === 'boss' ? prototypeExpeditionRewards.bossBonusCrowns : 0),
+      rare: [...session.rareRewards] };
 }
 
 export function getExpeditionRewardBundle(session: AutoExpeditionSession): RewardBundle {

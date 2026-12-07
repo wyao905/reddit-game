@@ -15,6 +15,7 @@ export const prototypePlanConfig: ExpeditionPlanConfig = {
 export const prototypeExpeditionRewards = {
   successCrowns: 100,
   failureCrowns: 20,
+  bossBonusCrowns: 50,
 } as const;
 
 export const prototypeEquipmentDropArea = {

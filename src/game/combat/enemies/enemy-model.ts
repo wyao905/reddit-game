@@ -50,6 +50,7 @@ export abstract class EnemyModel {
       id: instanceId,
       name: this.name,
       side: 'enemy',
+      modelId: this.id,
       basicAttackType: this.basicAttackType,
       ...(this.autoAbility ? { autoAbility: this.autoAbility } : {}),
       ...stats,

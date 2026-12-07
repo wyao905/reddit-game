@@ -60,7 +60,7 @@ export function AreaSelectionScreen(props: {
                 {area.project && <span className="area-project">{area.project.name} · {area.project.percent}%</span>}
                 {!area.available && <span className="area-lock-reason">Locked: {area.missing.join(' and ')}</span>}
                 {area.available && !area.playable && <span className="area-lock-reason">Coming later</span>}
-                {area.boss && <span className="area-project">Frontier boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
+                {area.boss && <span className="area-project">{area.name} boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
               </button>
               {selected && (
                 <div className="area-card-actions">

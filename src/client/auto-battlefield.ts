@@ -2,8 +2,8 @@ import type Phaser from 'phaser';
 import member1Url from './assets/auto-combat/member-1.png';
 import member2Url from './assets/auto-combat/member-2.png';
 import member3Url from './assets/auto-combat/member-3.png';
-import wolfUrl from './assets/auto-combat/wolf.png';
 import golemUrl from './assets/auto-combat/golem.png';
+import { enemySpriteScale, enemySpriteUrls } from './enemy-art.js';
 import frontierBackdropUrl from './assets/ui/frontier-battlefield.png';
 import hollowrootBackdropUrl from './assets/ui/hollowroot-battlefield.png';
 import type { AutoCombatAction, AutoCombatFight, AutoCombatUnit } from '../shared/auto-combat.js';
@@ -50,8 +50,11 @@ export async function mountAutoCombatBattlefield(
     preload(): void {
       this.load.image('frontier-backdrop', frontierBackdropUrl);
       this.load.image('hollowroot-backdrop', hollowrootBackdropUrl);
-      for (const [key, url] of Object.entries({ 'member-1': member1Url, 'member-2': member2Url, 'member-3': member3Url, wolf: wolfUrl, golem: golemUrl })) {
+      for (const [key, url] of Object.entries({ 'member-1': member1Url, 'member-2': member2Url, 'member-3': member3Url, golem: golemUrl })) {
         this.load.spritesheet(key, url, { frameWidth: 20, frameHeight: 28 });
+      }
+      for (const [id, url] of Object.entries(enemySpriteUrls)) {
+        this.load.spritesheet(`enemy-${id}`, url, { frameWidth: 32, frameHeight: 40 });
       }
     }
 
@@ -59,7 +62,8 @@ export async function mountAutoCombatBattlefield(
       this.add.image(0, 0, scene.areaId === 'hollowroot-pass' ? 'hollowroot-backdrop' : 'frontier-backdrop')
         .setOrigin(0).setDisplaySize(680, 330);
 
-      for (const key of ['member-1', 'member-2', 'member-3', 'wolf', 'golem']) {
+      for (const key of ['member-1', 'member-2', 'member-3', 'golem',
+        ...Object.keys(enemySpriteUrls).map((id) => `enemy-${id}`)]) {
         this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
       }
       const units = scene.kind === 'fight' ? scene.fight.units : scene.units;
@@ -73,11 +77,13 @@ export async function mountAutoCombatBattlefield(
     }
 
     private addUnit(unit: AutoCombatUnit, x: number, y: number): void {
-      const key = unit.side === 'squad' ? unit.id : /wolf/i.test(unit.name) ? 'wolf' : 'golem';
+      const key = unit.side === 'squad' ? unit.id :
+        unit.modelId && enemySpriteUrls[unit.modelId] ? `enemy-${unit.modelId}` : 'golem';
       this.add.graphics().fillStyle(0x263d33, 0.45).fillRect(x - 22, y - 3, 44, 4);
-      const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(3);
+      const scale = unit.side === 'enemy' && unit.modelId ? enemySpriteScale(unit.modelId) : 3;
+      const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(scale);
       sprite.play(`idle-${key}`);
-      this.add.text(x, y - 101, unit.name, { fontFamily: 'Georgia, serif', fontSize: '14px', color: '#fff5d4', stroke: '#243b32', strokeThickness: 4 }).setOrigin(0.5);
+      this.add.text(x, y - sprite.displayHeight - 9, unit.name, { fontFamily: 'Georgia, serif', fontSize: '14px', color: '#fff5d4', stroke: '#243b32', strokeThickness: 4 }).setOrigin(0.5);
       const bar = this.add.graphics();
       this.displays.set(unit.id, { sprite, bar, unit: { ...unit } });
       this.drawBar(unit.id);

@@ -16,6 +16,7 @@ export interface AutoCombatUnit {
   id: string;
   name: string;
   side: 'squad' | 'enemy';
+  modelId?: string;
   health: number;
   maxHealth: number;
   attack: number;

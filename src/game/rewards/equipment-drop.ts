@@ -14,6 +14,7 @@ export interface EquipmentDropArea {
 export interface EquipmentDropRequest {
   expeditionSucceeded: boolean;
   area: EquipmentDropArea;
+  bossVictory?: boolean;
 }
 
 type DropRarity = Exclude<ItemRarity, 'legendary'>;
@@ -38,6 +39,9 @@ export function rollEquipmentDrops(
   if (rareSucceeded) {
     const rarity = random.next() < 0.85 ? 'rare' : 'epic';
     drops.push(selectDefinition(pools[rarity], random.next()).id);
+  }
+  if (request.bossVictory) {
+    drops.push(selectDefinition(pools.rare, random.next()).id);
   }
 
   return drops;

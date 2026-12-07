@@ -35,6 +35,9 @@ describe('materializeCombatEncounter', () => {
       'grey-wolf-2',
       'grey-wolf-3',
     ]);
+    expect(encounter.enemies.map((enemy) => enemy.modelId)).toEqual([
+      'grey-wolf', 'grey-wolf', 'grey-wolf',
+    ]);
     expect(encounter.experienceByEnemyId).toEqual({
       'grey-wolf-1': 14, 'grey-wolf-2': 14, 'grey-wolf-3': 14,
     });

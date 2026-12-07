@@ -77,6 +77,7 @@ export const areas: readonly AreaDefinition[] = [
     unlockProjectId: 'stone-bridge', unlockProjectName: 'Rebuild the Hollowroot Bridge',
     requiredBossClearId: 'argent-frontier',
     planConfig: hollowrootPlan, equipmentDrops: frontierDrops, combatPool: 'hollowroot-pass',
+    boss: { requiredVictories: 3, combatPool: 'hollowroot-pass-boss' },
   },
   {
     id: 'ironborne-frontier', factionId: 'ironborne', name: 'Frontier',

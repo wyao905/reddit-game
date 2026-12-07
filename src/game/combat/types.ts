@@ -5,6 +5,7 @@ export interface CombatantDefinition {
   id: string;
   name: string;
   side: CombatSide;
+  modelId?: string;
   maxHealth: number;
   attack: number;
   defense: number;
