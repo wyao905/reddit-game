@@ -91,16 +91,19 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .auto-combat-upgrade-grid span { font-size: 0.84rem; font-weight: 400; }
 @media (max-width: 720px) { .auto-combat-upgrade-grid { grid-template-columns: 1fr; } .expedition-scene-overlay { padding: 10px; } }
 .area-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.area-card { border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
+.area-card { position: relative; border: 1px solid #46504c; border-radius: 14px; background: #202a2a; overflow: hidden; }
 .area-card.selected { border-color: #e8b768; box-shadow: 0 0 0 2px rgba(232, 183, 104, 0.16); }
 .area-card.locked { opacity: 0.58; }
-.area-card > button { display: grid; width: 100%; gap: 8px; padding: 18px; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
-.area-card > button:hover:not(:disabled) { background: #2b3835; }
-.area-card > button:disabled { cursor: default; opacity: 1; }
+.area-card-select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.area-card-select:hover:not(:disabled) { background: rgba(43, 56, 53, 0.12); }
+.area-card-select:disabled { cursor: default; opacity: 1; }
+.area-card-select:focus-visible { outline-offset: -4px; }
+.area-card-details { display: grid; gap: 8px; padding: 18px; }
 .area-card-heading { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; color: #f5d49a; }
 .area-project { color: #b6c6ad; }
 .area-lock-reason { color: #e8b768; }
-.area-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 18px; visibility: hidden; }
+.area-card-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 18px; visibility: hidden; pointer-events: none; }
+.area-card-actions button { pointer-events: auto; }
 .area-card.selected .area-card-actions { visibility: visible; }
 .area-card.undiscovered { display: grid; min-height: 190px; place-items: center; border-style: dashed; background: #0c1112; color: #66716b; font-family: Georgia, serif; font-size: 2rem; letter-spacing: 0.3em; }
 .faction-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }

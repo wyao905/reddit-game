@@ -132,8 +132,7 @@ button:disabled { cursor: default; opacity: .6; }
 }
 .area-card { min-height: 180px; }
 .area-card.selected { box-shadow: 4px 5px 0 #78947c, 0 0 0 3px #e8b758; }
-.area-card > button { color: var(--ink); box-shadow: none; }
-.area-card > button:hover:not(:disabled) { background: #ecdfbd; }
+.area-card-select:hover:not(:disabled) { background: rgba(236, 223, 189, .45); }
 .area-card-heading, .area-project, .faction-work-card strong,
 .preparation-header-actions strong, .member-attributes-heading,
 .shop-section h2, .shop-stock-row strong { color: var(--forest); }

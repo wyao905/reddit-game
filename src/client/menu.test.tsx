@@ -45,6 +45,9 @@ describe('main menu and area list', () => {
     expect(html).toContain('Undiscovered area');
     expect(html).toContain('???');
     expect(html.match(/area-project/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Select Frontier"');
+    expect(html).toContain('class="area-card-select"');
+    expect(html).toContain('class="area-card-details"');
   });
 
   it('shows boss progress and offers preparation once three expeditions are complete', () => {
