@@ -59,4 +59,21 @@ describe('main menu and area list', () => {
     expect(html).toContain('Challenge boss');
     expect(html).toContain('Prepare for boss');
   });
+
+  it('keeps expedition actions inside the selected area card only', () => {
+    const renderAreas = (selectedAreaId?: string) => renderToStaticMarkup(
+      <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
+        loading={false} onSelect={() => {}} onStart={() => {}}
+        onPrepare={() => {}} onBack={() => {}} />
+    );
+    expect(renderAreas()).not.toContain('area-card-actions');
+    expect(renderAreas('split-ravine')).not.toContain('area-card-actions');
+
+    const selectedHtml = renderAreas('ironborne-frontier');
+    const selectedCard = selectedHtml.match(/<section class="area-card [^"]*selected">([\s\S]*?)<\/section>/)?.[1];
+    expect(selectedCard).toContain('area-card-interior');
+    expect(selectedCard).toContain('area-card-actions');
+    expect(selectedCard).toContain('Start expedition');
+    expect(selectedCard).toContain('Prepare squad');
+  });
 });

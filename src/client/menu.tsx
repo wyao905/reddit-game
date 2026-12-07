@@ -49,29 +49,32 @@ export function AreaSelectionScreen(props: {
           const selected = props.selectedAreaId === area.id && selectable;
           return (
             <section className={`area-card ${selectable ? '' : 'locked'} ${selected ? 'selected' : ''}`} key={area.id}>
-              <button
-                aria-pressed={selected}
-                disabled={!selectable || props.loading}
-                onClick={() => props.onSelect(area.id)}
-                type="button"
-              >
-                <span className="area-card-heading"><strong>{area.name}</strong><span>Lv. {area.levelRange.minimum}–{area.levelRange.maximum}</span></span>
-                <span>{area.description}</span>
-                {area.project && <span className="area-project">{area.project.name} · {area.project.percent}%</span>}
-                {!area.available && <span className="area-lock-reason">Locked: {area.missing.join(' and ')}</span>}
-                {area.available && !area.playable && <span className="area-lock-reason">Coming later</span>}
-                {area.boss && <span className="area-project">{area.name} boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
-              </button>
-              {selected && (
-                <div className="area-card-actions">
-                  <button disabled={props.loading} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
-                  <button disabled={props.loading} onClick={() => props.onPrepare('normal')} type="button">Prepare squad</button>
-                  {area.boss && <button disabled={props.loading || (area.boss.victories < area.boss.requiredVictories && !area.boss.cleared)}
-                    onClick={() => props.onStart(area.id, 'boss')} type="button">Challenge boss</button>}
-                  {area.boss && (area.boss.victories >= area.boss.requiredVictories || area.boss.cleared) &&
-                    <button disabled={props.loading} onClick={() => props.onPrepare('boss')} type="button">Prepare for boss</button>}
-                </div>
-              )}
+              <div className="area-card-interior">
+                <button
+                  aria-pressed={selected}
+                  className="area-card-select"
+                  disabled={!selectable || props.loading}
+                  onClick={() => props.onSelect(area.id)}
+                  type="button"
+                >
+                  <span className="area-card-heading"><strong>{area.name}</strong><span>Lv. {area.levelRange.minimum}–{area.levelRange.maximum}</span></span>
+                  <span>{area.description}</span>
+                  {area.project && <span className="area-project">{area.project.name} · {area.project.percent}%</span>}
+                  {!area.available && <span className="area-lock-reason">Locked: {area.missing.join(' and ')}</span>}
+                  {area.available && !area.playable && <span className="area-lock-reason">Coming later</span>}
+                  {area.boss && <span className="area-project">{area.name} boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
+                </button>
+                {selected && (
+                  <div className="area-card-actions">
+                    <button disabled={props.loading} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
+                    <button disabled={props.loading} onClick={() => props.onPrepare('normal')} type="button">Prepare squad</button>
+                    {area.boss && <button disabled={props.loading || (area.boss.victories < area.boss.requiredVictories && !area.boss.cleared)}
+                      onClick={() => props.onStart(area.id, 'boss')} type="button">Challenge boss</button>}
+                    {area.boss && (area.boss.victories >= area.boss.requiredVictories || area.boss.cleared) &&
+                      <button disabled={props.loading} onClick={() => props.onPrepare('boss')} type="button">Prepare for boss</button>}
+                  </div>
+                )}
+              </div>
             </section>
           );
         })}
