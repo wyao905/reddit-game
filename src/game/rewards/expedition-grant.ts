@@ -29,6 +29,18 @@ export function grantExpeditionRewards(
     { progression },
     getExpeditionRewardBundle(expedition).grants
   );
+  const area = expedition.area;
+  const progressionWithMilestone = area && expedition.status === 'success'
+    ? expedition.kind === 'boss'
+      ? { ...updated.progression, bossClears: {
+          ...updated.progression.bossClears,
+          [area.factionId]: [...new Set([...(updated.progression.bossClears[area.factionId] ?? []), area.id])],
+        } }
+      : { ...updated.progression, areaSuccesses: {
+          ...updated.progression.areaSuccesses,
+          [area.id]: (updated.progression.areaSuccesses[area.id] ?? 0) + 1,
+        } }
+    : updated.progression;
   return {
     expedition: {
       ...expedition,
@@ -44,7 +56,7 @@ export function grantExpeditionRewards(
       },
       pendingEquipmentRewards: equipmentRewards.map((item) => ({ ...item })),
     },
-    progression: updated.progression,
+    progression: progressionWithMilestone,
     granted: true,
   };
 }

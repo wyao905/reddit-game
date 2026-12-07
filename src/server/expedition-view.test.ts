@@ -7,6 +7,14 @@ import { getArea, type PlayableArea } from '../game/world/areas.js';
 import { createExpeditionView } from './expedition-view.js';
 
 describe('expedition scene view', () => {
+  it('identifies a completed boss run on the results card', () => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('argent-frontier') as PlayableArea, 'boss');
+    const stage = createExpeditionView({ ...session, phase: 'complete', status: 'success' }).stage;
+    expect(stage.kind === 'complete' && stage.bossVictory).toBe(true);
+  });
   it('restores a finished battlefield without resending or replaying its actions', () => {
     const equipment = createStarterEquipmentProfile();
     const session = createAutoExpeditionSession(19, prototypeEventRegistry,

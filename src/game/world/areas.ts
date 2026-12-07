@@ -13,11 +13,13 @@ interface AreaBase {
 }
 
 export interface PlayableArea extends AreaBase {
-  unlockProjectId?: never;
-  requiredBossClearId?: never;
+  unlockProjectId?: string;
+  unlockProjectName?: string;
+  requiredBossClearId?: string;
   planConfig: ExpeditionPlanConfig;
   equipmentDrops: EquipmentDropArea;
   combatPool: string;
+  boss?: { requiredVictories: number; combatPool: string };
 }
 
 export interface LockedArea extends AreaBase {
@@ -51,6 +53,9 @@ const frontierPlan: ExpeditionPlanConfig = {
   rareEventChance: 0.2,
   rareEventPool: 'rare',
 };
+const hollowrootPlan: ExpeditionPlanConfig = {
+  ...frontierPlan, normalEventPools: ['hollowroot-pass', 'hollowroot-pass'],
+};
 const frontierDrops = {
   minimumItemLevel: 1,
   maximumItemLevel: 10,
@@ -63,6 +68,7 @@ export const areas: readonly AreaDefinition[] = [
     description: 'Green hills and forest edges beneath a small mountain range.',
     levelRange: frontierLevels, planConfig: frontierPlan,
     equipmentDrops: frontierDrops, combatPool: 'argent-frontier',
+    boss: { requiredVictories: 3, combatPool: 'argent-frontier-boss' },
   },
   {
     id: 'hollowroot-pass', factionId: 'argent-vanguard', name: 'Hollowroot Pass',
@@ -70,6 +76,7 @@ export const areas: readonly AreaDefinition[] = [
     levelRange: secondAreaLevels,
     unlockProjectId: 'stone-bridge', unlockProjectName: 'Rebuild the Hollowroot Bridge',
     requiredBossClearId: 'argent-frontier',
+    planConfig: hollowrootPlan, equipmentDrops: frontierDrops, combatPool: 'hollowroot-pass',
   },
   {
     id: 'ironborne-frontier', factionId: 'ironborne', name: 'Frontier',

@@ -112,6 +112,7 @@ export interface WorldView {
     project?: { name: string; percent: number };
     available: boolean;
     playable: boolean;
+    boss?: { requiredVictories: number; victories: number; cleared: boolean };
     missing: string[];
   }>;
   archiveUnlocked: boolean;
@@ -238,6 +239,7 @@ export type ExpeditionStageView =
     }
   | {
       kind: 'complete';
+      bossVictory?: boolean;
       crowns: number;
       rareRewards: string[];
       equipmentRewards: EquipmentInventoryItemView[];

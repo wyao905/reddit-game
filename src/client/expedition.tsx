@@ -39,6 +39,7 @@ function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [selectedAreaId, setSelectedAreaId] = useState<string>();
   const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
+  const [preparedKind, setPreparedKind] = useState<'normal' | 'boss'>('normal');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -78,14 +79,14 @@ function App() {
     });
   }
 
-  function openSquad(origin: SquadOrigin): void {
+  function openSquad(origin: SquadOrigin, kind: 'normal' | 'boss' = 'normal'): void {
     void run(async () => {
       const [nextPreparation, nextVaultStatus] = await Promise.all([
         request<PreparationView>('/api/equipment'), request<VaultStatusView>('/api/vault/status'),
       ]);
       setPreparation(nextPreparation);
       setVaultStatus(nextVaultStatus);
-      setSquadOrigin(origin); setScreen('squad');
+      setSquadOrigin(origin); setPreparedKind(kind); setScreen('squad');
     });
   }
 
@@ -233,9 +234,9 @@ function App() {
     });
   }
 
-  function startExpedition(areaId: string): void {
+  function startExpedition(areaId: string, kind: 'normal' | 'boss' = 'normal'): void {
     void run(async () => {
-      setExpedition(await request<ExpeditionView>('/api/expeditions/start', 'POST', { areaId }));
+      setExpedition(await request<ExpeditionView>('/api/expeditions/start', 'POST', { areaId, kind }));
       setScreen('expedition');
     });
   }
@@ -300,17 +301,18 @@ function App() {
     </main>;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
-    onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
+    onPrepare={(kind) => openSquad('areas', kind)} onBack={() => setScreen('menu')} />;
   if (screen === 'vault' && vault) return <VaultScreen vault={vault} loading={loading}
     error={error} onWithdraw={withdrawVaultItem} onBack={() => setScreen('works')} />;
   if (screen === 'squad' && preparation && vaultStatus) {
     const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
+      startLabel={preparedKind === 'boss' ? 'Challenge boss' : undefined}
       loading={loading} error={error} onSave={updateEquipment}
       onSaveAttributes={updateAttributes}
       vaultStatus={vaultStatus} onSendToVault={sendToVault}
       onRename={renameMember}
-      onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id) : undefined}
+      onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id, preparedKind) : undefined}
       onBack={() => setScreen(squadOrigin)} />;
   }
   if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Veiled Frontier</h1><p>Unable to load the game.</p>{error && <p role="alert">{error}</p>}</main>;

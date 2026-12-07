@@ -10,7 +10,7 @@ export interface FactionInitiative {
 }
 
 const routeInitiatives: FactionInitiative[] = areas.flatMap((area) =>
-  'unlockProjectName' in area
+  area.unlockProjectId && area.unlockProjectName
     ? [{
         id: area.unlockProjectId,
         factionId: area.factionId,

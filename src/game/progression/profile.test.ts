@@ -11,7 +11,7 @@ const emptyPoints = { maxHealth: 0, attack: 0, defense: 0, magic: 0, resistance:
 describe('progression profile', () => {
   it('starts a new squad at level 1 with no Crowns', () => {
     expect(createProgressionProfile()).toMatchObject({
-      schemaVersion: 8,
+      schemaVersion: 9,
       memberNames: { 'member-1': 'Explorer 1', 'member-2': 'Explorer 2', 'member-3': 'Explorer 3' },
       squadLevel: 1,
       experienceIntoLevel: 0,
@@ -20,6 +20,7 @@ describe('progression profile', () => {
       },
       factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
       contributedCrowns: {},
+      areaSuccesses: {},
       discoveries: [],
       legacySharedAccess: false,
       legacyDonationsRefunded: false,
@@ -33,7 +34,7 @@ describe('progression profile', () => {
       revision: 3,
       resources: { supplies: 240 },
     }, 4)).toEqual({
-      schemaVersion: 8,
+      schemaVersion: 9,
       revision: 3,
       squadLevel: 4,
       experienceIntoLevel: 0,
@@ -42,6 +43,7 @@ describe('progression profile', () => {
       },
       factionChoice: { status: 'selected', factionId: 'argent-vanguard' },
       bossClears: {},
+      areaSuccesses: {},
       contributedCrowns: {},
       discoveries: [],
       legacySharedAccess: true,
@@ -55,7 +57,7 @@ describe('progression profile', () => {
     const { attributeAllocations: _points, ...old } = createProgressionProfile();
     const migrated = migrateProgressionProfile({ ...old, schemaVersion: 5, squadLevel: 4,
       experienceIntoLevel: 77 });
-    expect(migrated).toMatchObject({ schemaVersion: 8, squadLevel: 4, experienceIntoLevel: 77,
+    expect(migrated).toMatchObject({ schemaVersion: 9, squadLevel: 4, experienceIntoLevel: 77,
       attributeAllocations: { 'member-1': emptyPoints, 'member-2': emptyPoints, 'member-3': emptyPoints } });
     const assigned = replaceAttributeAllocations(migrated, [
       { memberId: 'member-1', points: { ...emptyPoints, maxHealth: 15 } },
@@ -64,6 +66,14 @@ describe('progression profile', () => {
     ]);
     expect(assigned.attributeAllocations['member-1'].maxHealth).toBe(15);
     expect(assigned.revision).toBe(migrated.revision + 1);
+  });
+
+  it('adds area success tracking to existing profiles without losing progress', () => {
+    const { areaSuccesses: _successes, ...old } = createProgressionProfile();
+    const migrated = migrateProgressionProfile({ ...old, schemaVersion: 8,
+      bossClears: { 'argent-vanguard': ['argent-frontier'] }, resources: { crowns: 275 } });
+    expect(migrated).toMatchObject({ schemaVersion: 9, areaSuccesses: {},
+      bossClears: { 'argent-vanguard': ['argent-frontier'] }, resources: { crowns: 275 } });
   });
 
   it('allows free reassignment but rejects excess, negative, or incomplete points', () => {

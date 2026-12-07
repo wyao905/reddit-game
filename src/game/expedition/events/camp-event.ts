@@ -4,7 +4,7 @@ import { EventModel, type EventResolution } from './event-model.js';
 
 export class CampEvent extends EventModel {
   readonly id = 'camp';
-  readonly pools = ['rest', 'frontier'];
+  readonly pools = ['rest', 'frontier', 'hollowroot-pass'];
   readonly title = 'Campfire Rest';
   readonly description =
     'The squad makes camp. Every member, including anyone downed, will recover 50% of maximum HP.';

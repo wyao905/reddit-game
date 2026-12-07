@@ -76,6 +76,8 @@ describe('auto expedition', () => {
     expect(first.granted).toBe(true);
     expect(second.granted).toBe(false);
     expect(first.progression.resources.crowns).toBeGreaterThanOrEqual(100);
+    expect(first.progression.areaSuccesses['argent-frontier']).toBe(1);
+    expect(second.progression.areaSuccesses['argent-frontier']).toBe(1);
     expect(first.expedition.experienceResult?.earned).toBe(expectedExperience);
     expect(first.expedition.experienceResult?.experienceBefore).toBe(0);
     expect(second.progression.experienceIntoLevel).toBe(first.progression.experienceIntoLevel);
@@ -102,6 +104,66 @@ describe('auto expedition', () => {
     expect(granted.expedition.experienceResult?.earned).toBe(xp);
     expect(granted.expedition.experienceResult?.experienceBefore).toBe(0);
     expect(granted.progression.experienceIntoLevel).toBe(xp);
+    expect(granted.progression.areaSuccesses['argent-frontier']).toBeUndefined();
+  });
+
+  it('forces the chieftain into the boss finale and saves its clear once', () => {
+    const equipment = createStarterEquipmentProfile();
+    const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
+      ...member, maxHealth: 400, attack: 100, magic: 60,
+    }));
+    let session = createAutoExpeditionSession(19, prototypeEventRegistry, squad,
+      createDefinitionLoadoutSnapshot(equipment), getArea('argent-frontier') as PlayableArea, 'boss');
+    while (session.phase !== 'complete') {
+      if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
+        const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
+        session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
+      } else if (session.phase === 'choose') {
+        session = chooseExpeditionBuff(session, session.offers[0]!, prototypeEventRegistry);
+      } else session = advanceAutoExpedition(session, prototypeEventRegistry);
+    }
+    expect(session.status).toBe('success');
+    expect(session.activeEncounter?.kind).toBe('combat');
+    if (session.activeEncounter?.kind !== 'combat') throw new Error('Boss fight missing.');
+    expect(session.activeEncounter.fight.name).toBe('Goblin Chieftain');
+    const first = grantExpeditionRewards(session, createProgressionProfile());
+    const second = grantExpeditionRewards(first.expedition, first.progression);
+    expect(first.progression.bossClears['argent-vanguard']).toEqual(['argent-frontier']);
+    expect(first.progression.areaSuccesses['argent-frontier']).toBeUndefined();
+    expect(second.progression.bossClears['argent-vanguard']).toEqual(['argent-frontier']);
+  });
+
+  it('runs Hollowroot with level 3–6 enemies and the Frontier equipment pool', () => {
+    const equipment = createStarterEquipmentProfile();
+    const area = getArea('hollowroot-pass') as PlayableArea;
+    expect(area.levelRange).toEqual({ minimum: 3, maximum: 6 });
+    expect(area.equipmentDrops.themeTags).toContain('frontier');
+    const squad = createAutoCombatSquadSnapshot(equipment).map((member) => ({
+      ...member, maxHealth: 500, attack: 100, magic: 60,
+    }));
+    let session = createAutoExpeditionSession(24, prototypeEventRegistry, squad,
+      createDefinitionLoadoutSnapshot(equipment), area);
+    const enemyNames = new Set<string>();
+    const eventIds = new Set<string>();
+    for (let step = 0; step < 30 && session.phase !== 'complete'; step += 1) {
+      if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
+        for (const enemy of session.activeEncounter.fight.units.filter((unit) => unit.side === 'enemy')) {
+          enemyNames.add(enemy.name);
+          expect(['Goblin Trailguard', 'Mountain Boar']).toContain(enemy.name);
+        }
+        session = advanceAutoExpedition(session, prototypeEventRegistry);
+      } else if (session.phase === 'encounter' && session.activeEncounter?.kind === 'event') {
+        expect(eventIds.has(session.activeEncounter.modelId)).toBe(false);
+        eventIds.add(session.activeEncounter.modelId);
+        const model = prototypeEventRegistry.get(session.activeEncounter.modelId);
+        session = resolveExpeditionEvent(session, model.choices[0]!.id, prototypeEventRegistry);
+      } else if (session.phase === 'choose') {
+        session = chooseExpeditionBuff(session, session.offers[0]!, prototypeEventRegistry);
+      } else session = advanceAutoExpedition(session, prototypeEventRegistry);
+    }
+    expect(session.status).toBe('success');
+    expect(enemyNames.size).toBeGreaterThan(0);
+    expect(eventIds.size).toBeGreaterThanOrEqual(2);
   });
 
   it('ends a timed-out expedition and grants only reduced Crowns', () => {

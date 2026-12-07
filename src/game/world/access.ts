@@ -1,5 +1,5 @@
 import type { ProgressionProfile } from '../progression/profile.js';
-import { areas, type AreaDefinition, type FactionId } from './areas.js';
+import { areas, type AreaDefinition, type FactionId, type PlayableArea } from './areas.js';
 import { factionInitiatives } from './initiatives.js';
 
 export interface FactionProgress {
@@ -112,4 +112,14 @@ export function listFactionAreas(
       }
       return { area, available: missing.length === 0, missing };
     });
+}
+
+export function bossChallengeState(profile: ProgressionProfile, area: PlayableArea): {
+  requiredVictories: number; victories: number; cleared: boolean; unlocked: boolean;
+} | undefined {
+  if (!area.boss) return undefined;
+  const victories = Math.min(profile.areaSuccesses[area.id] ?? 0, area.boss.requiredVictories);
+  const cleared = !!profile.bossClears[area.factionId]?.includes(area.id);
+  return { requiredVictories: area.boss.requiredVictories, victories, cleared,
+    unlocked: victories >= area.boss.requiredVictories || cleared };
 }
