@@ -1,4 +1,5 @@
 import './index.css';
+import './fantasy-theme.css';
 
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -274,7 +275,9 @@ function App() {
   }
 
   function renderScreen() {
-  if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1><p>Beyond the known world, a secret waits.</p><button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
+  if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1>
+    <p>Beyond the known world, a secret waits.</p><div aria-hidden="true" className="title-landscape" />
+    <button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'loading') return <main className="game-shell"><h1>Veiled Frontier</h1><p>Loading…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
     onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
@@ -319,10 +322,11 @@ function App() {
 
   const stage = expedition.stage;
   const sceneFight = 'fight' in stage ? stage.fight : undefined;
+  const areaId = expedition.areaId ?? 'argent-frontier';
   const battlefieldScene: BattlefieldScene = sceneFight
-    ? { kind: 'fight', fight: sceneFight }
-    : { kind: 'idle', units: expedition.squad };
-  const sceneKey = sceneFight ? `combat-${expedition.position}` : `idle-${expedition.position}-${stage.kind}`;
+    ? { kind: 'fight', fight: sceneFight, areaId }
+    : { kind: 'idle', units: expedition.squad, areaId };
+  const sceneKey = sceneFight ? `combat-${areaId}-${expedition.position}` : `idle-${areaId}-${expedition.position}-${stage.kind}`;
   return <main className="game-shell">
     <header><div><p className="eyebrow">Expedition</p><h1>Veiled Frontier</h1></div>
       <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span></div></header>

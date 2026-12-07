@@ -210,7 +210,8 @@ export function ExpeditionResults(props: {
             {Array.from({ length: inventoryCapacity }, (_, index) => {
               const item = props.stage.inventory.find((candidate) => candidate.instanceId === inventoryOrder[index]);
               return (
-                <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}
+                <div className={`inventory-slot ${item && item.instanceId !== carriedId ? 'occupied' : ''}`}
+                  key={item?.instanceId ?? `empty-${index}`}
                   aria-label={item?.instanceId === carriedId ? `Reserved inventory slot ${index + 1}` : undefined}
                   onClick={() => { if (carriedId) dropInventoryItem(carriedId); }}>
                   {item && item.instanceId !== carriedId && (

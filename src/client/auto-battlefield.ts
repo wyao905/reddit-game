@@ -4,6 +4,8 @@ import member2Url from './assets/auto-combat/member-2.png';
 import member3Url from './assets/auto-combat/member-3.png';
 import wolfUrl from './assets/auto-combat/wolf.png';
 import golemUrl from './assets/auto-combat/golem.png';
+import frontierBackdropUrl from './assets/ui/frontier-battlefield.png';
+import hollowrootBackdropUrl from './assets/ui/hollowroot-battlefield.png';
 import type { AutoCombatAction, AutoCombatFight, AutoCombatUnit } from '../shared/auto-combat.js';
 
 export interface BattlefieldControl {
@@ -12,8 +14,15 @@ export interface BattlefieldControl {
 }
 
 export type BattlefieldScene =
-  | { kind: 'fight'; fight: AutoCombatFight }
-  | { kind: 'idle'; units: AutoCombatUnit[] };
+  | { kind: 'fight'; fight: AutoCombatFight; areaId?: string }
+  | { kind: 'idle'; units: AutoCombatUnit[]; areaId?: string };
+
+const GROUND_Y = 274;
+
+function formationX(count: number, start: number, end: number): number[] {
+  if (count === 1) return [(start + end) / 2];
+  return Array.from({ length: count }, (_, index) => start + (end - start) * index / (count - 1));
+}
 
 interface UnitDisplay {
   sprite: Phaser.GameObjects.Sprite;
@@ -39,20 +48,16 @@ export async function mountAutoCombatBattlefield(
     constructor() { super('auto-combat-battlefield'); }
 
     preload(): void {
+      this.load.image('frontier-backdrop', frontierBackdropUrl);
+      this.load.image('hollowroot-backdrop', hollowrootBackdropUrl);
       for (const [key, url] of Object.entries({ 'member-1': member1Url, 'member-2': member2Url, 'member-3': member3Url, wolf: wolfUrl, golem: golemUrl })) {
         this.load.spritesheet(key, url, { frameWidth: 20, frameHeight: 28 });
       }
     }
 
     create(): void {
-      this.cameras.main.setBackgroundColor('#22383f');
-      const ground = this.add.graphics();
-      ground.fillStyle(0x416b61).fillRect(0, 215, 680, 115);
-      ground.fillStyle(0x63856a).fillRect(0, 215, 680, 5);
-      ground.fillStyle(0x345a57).fillTriangle(0, 215, 135, 95, 280, 215);
-      ground.fillStyle(0x2d504f).fillTriangle(230, 215, 455, 105, 680, 215);
-      ground.fillStyle(0x8baa79).fillRect(0, 278, 680, 52);
-      ground.lineStyle(2, 0xbdd6ab).strokeLineShape(new PhaserRuntime.Geom.Line(0, 278, 680, 278));
+      this.add.image(0, 0, scene.areaId === 'hollowroot-pass' ? 'hollowroot-backdrop' : 'frontier-backdrop')
+        .setOrigin(0).setDisplaySize(680, 330);
 
       for (const key of ['member-1', 'member-2', 'member-3', 'wolf', 'golem']) {
         this.anims.create({ key: `idle-${key}`, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
@@ -60,16 +65,19 @@ export async function mountAutoCombatBattlefield(
       const units = scene.kind === 'fight' ? scene.fight.units : scene.units;
       const squad = units.filter((unit) => unit.side === 'squad');
       const enemies = units.filter((unit) => unit.side === 'enemy');
-      squad.forEach((unit, index) => this.addUnit(unit, 135, 111 + index * 74));
-      enemies.forEach((unit, index) => this.addUnit(unit, 525, enemies.length === 1 ? 198 : 139 + index * 110));
+      const squadX = formationX(squad.length, 85, 305);
+      const enemyX = formationX(enemies.length, 415, 635);
+      squad.forEach((unit, index) => this.addUnit(unit, squadX[index]!, GROUND_Y));
+      enemies.forEach((unit, index) => this.addUnit(unit, enemyX[index]!, GROUND_Y));
       if (scene.kind === 'fight') this.schedule();
     }
 
     private addUnit(unit: AutoCombatUnit, x: number, y: number): void {
       const key = unit.side === 'squad' ? unit.id : /wolf/i.test(unit.name) ? 'wolf' : 'golem';
+      this.add.graphics().fillStyle(0x263d33, 0.45).fillRect(x - 22, y - 3, 44, 4);
       const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(3);
       sprite.play(`idle-${key}`);
-      this.add.text(x, y - 96, unit.name, { fontFamily: 'sans-serif', fontSize: '14px', color: '#f6e8c8', stroke: '#1b2829', strokeThickness: 3 }).setOrigin(0.5);
+      this.add.text(x, y - 101, unit.name, { fontFamily: 'Georgia, serif', fontSize: '14px', color: '#fff5d4', stroke: '#243b32', strokeThickness: 4 }).setOrigin(0.5);
       const bar = this.add.graphics();
       this.displays.set(unit.id, { sprite, bar, unit: { ...unit } });
       this.drawBar(unit.id);
@@ -80,9 +88,9 @@ export async function mountAutoCombatBattlefield(
       if (!display) return;
       const { bar, sprite, unit } = display;
       bar.clear();
-      bar.fillStyle(0x1c2828).fillRect(sprite.x - 31, sprite.y - 89, 62, 8);
+      bar.fillStyle(0x1c2828).fillRect(sprite.x - 31, sprite.y + 4, 62, 8);
       bar.fillStyle(unit.side === 'squad' ? 0x83c783 : 0xe39b79)
-        .fillRect(sprite.x - 30, sprite.y - 88, 60 * Math.max(0, unit.health / unit.maxHealth), 6);
+        .fillRect(sprite.x - 30, sprite.y + 5, 60 * Math.max(0, unit.health / unit.maxHealth), 6);
     }
 
     private schedule(): void {

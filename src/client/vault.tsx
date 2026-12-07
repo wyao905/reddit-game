@@ -37,7 +37,7 @@ function VaultGrid(props: {
     <div className="vault-grid" aria-label={props.title}>
       {Array.from({ length: props.capacity }, (_, index) => {
         const item = props.items[index];
-        return <div className="inventory-slot" key={item?.instanceId ?? `empty-${index}`}>
+        return <div className={`inventory-slot ${item ? 'occupied' : ''}`} key={item?.instanceId ?? `empty-${index}`}>
           {item && (props.onWithdraw ? <button aria-label={`Withdraw ${item.name}`}
             className={`equipment-tile rarity-${item.rarity}`} disabled={props.loading}
             onClick={() => props.onWithdraw?.(item.instanceId)}

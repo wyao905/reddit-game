@@ -852,6 +852,7 @@ function InventoryPanel(props: {
             }
             className={[
               'inventory-slot',
+              item && item.instanceId !== props.selectedItemId ? 'occupied' : '',
               canStowSelected ? 'can-stow' : '',
             ].filter(Boolean).join(' ')}
             key={item?.instanceId ?? `empty-${index}`}

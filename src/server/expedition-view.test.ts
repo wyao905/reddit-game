@@ -7,6 +7,13 @@ import { getArea, type PlayableArea } from '../game/world/areas.js';
 import { createExpeditionView } from './expedition-view.js';
 
 describe('expedition scene view', () => {
+  it('includes the saved area for the battlefield backdrop after resume', () => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('hollowroot-pass') as PlayableArea);
+    expect(createExpeditionView(session).areaId).toBe('hollowroot-pass');
+  });
   it('identifies a completed boss run on the results card', () => {
     const equipment = createStarterEquipmentProfile();
     const session = createAutoExpeditionSession(19, prototypeEventRegistry,
