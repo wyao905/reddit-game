@@ -113,7 +113,6 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .game-shell > header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 @media (max-width: 720px) { .faction-choices, .area-card-list { grid-template-columns: 1fr; } .faction-choice p { min-height: 0; } }
 .header-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
-.animation-toggle { display: flex; align-items: center; gap: 6px; color: #b6c6ad; font-size: 0.78rem; }
 .round-counter { margin: 0; color: #b6c6ad; font-weight: 700; }
 .expedition-progress { display: flex; gap: 8px; margin-bottom: 18px; }
 .expedition-progress span { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #46504c; border-radius: 50%; color: #7f8c87; font-size: 0.78rem; font-weight: 800; }
