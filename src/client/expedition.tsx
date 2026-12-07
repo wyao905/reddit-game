@@ -199,10 +199,6 @@ function App() {
     });
   }
 
-  function refreshWorks(): void {
-    void run(async () => setWorks(await request<FactionWorksView>('/api/settlement')));
-  }
-
   function contribute(initiativeId: string, requestedCrowns: number): void {
     if (!works || loading) return;
     const previous = pendingContribution.current;
@@ -301,7 +297,7 @@ function App() {
       <h2>{item.found ? item.name : '???'}</h2><p>{item.found ? item.description : 'Undiscovered'}</p>
     </section>)}</div></main>;
   if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
-    error={error} message={contributionMessage} onContribute={contribute} onRefresh={refreshWorks}
+    error={error} message={contributionMessage} onContribute={contribute}
     onOpenBuilding={openBuilding} onBack={() => setScreen('menu')} />;
   if (screen === 'shop' && shop) return <ShopScreen shop={shop} loading={loading} error={error}
     onAction={shopAction} onFund={contribute} onBack={() => closeShop('works')} />;
