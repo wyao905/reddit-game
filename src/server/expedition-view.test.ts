@@ -7,6 +7,23 @@ import { getArea, type PlayableArea } from '../game/world/areas.js';
 import { createExpeditionView } from './expedition-view.js';
 
 describe('expedition scene view', () => {
+  it.each([
+    ['lantern-orchard', 'Lantern Orchard'],
+    ['goblin-snare', 'Goblin Snare'],
+    ['shattered-caravan', 'Shattered Caravan'],
+    ['whispering-cairn', 'Whispering Cairn'],
+  ])('restores a saved %s event', (modelId, title) => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('argent-frontier') as PlayableArea);
+    const saved = { ...session, phase: 'encounter' as const,
+      activeEncounter: { kind: 'event' as const, modelId, seed: 19 } };
+    const stage = createExpeditionView(saved).stage;
+    expect(stage.kind).toBe('event');
+    if (stage.kind !== 'event') throw new Error('Expected a saved event.');
+    expect(stage.title).toBe(title);
+  });
   it('includes the saved area for the battlefield backdrop after resume', () => {
     const equipment = createStarterEquipmentProfile();
     const session = createAutoExpeditionSession(19, prototypeEventRegistry,
