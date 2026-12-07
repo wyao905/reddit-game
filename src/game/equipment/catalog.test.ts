@@ -3,11 +3,11 @@ import { equipmentCatalog } from './catalog.js';
 import { prototypeEquipmentRegistry } from './registry.js';
 
 describe('equipment catalog', () => {
-  it('contains 38 unique frontier definitions', () => {
-    expect(equipmentCatalog).toHaveLength(38);
-    expect(new Set(equipmentCatalog.map((item) => item.id)).size).toBe(38);
-    expect(equipmentCatalog.every((item) => item.themeTags.includes('frontier')))
-      .toBe(true);
+  it('contains unique Frontier and Hollowroot definitions', () => {
+    expect(equipmentCatalog).toHaveLength(54);
+    expect(new Set(equipmentCatalog.map((item) => item.id)).size).toBe(54);
+    expect(equipmentCatalog.filter((item) => item.themeTags.includes('frontier'))).toHaveLength(38);
+    expect(equipmentCatalog.filter((item) => item.themeTags.includes('hollowroot'))).toHaveLength(16);
   });
 
   it('uses the approved rarity levels and representative stat templates', () => {
@@ -52,5 +52,12 @@ describe('equipment catalog', () => {
       maxItemLevel: 10,
       themeTags: ['haunted'],
     })).toEqual([]);
+    const hollowrootRare = prototypeEquipmentRegistry.getDropPool({
+      rarity: 'rare', minItemLevel: 3, maxItemLevel: 10, themeTags: ['hollowroot'],
+    });
+    expect(hollowrootRare.map((item) => item.id)).toEqual([
+      'steelbound-bow', 'steel-hammer', 'steel-rune-wand', 'steel-throwing-knives',
+    ]);
+    expect(hollowrootRare.every((item) => item.itemLevel === 7)).toBe(true);
   });
 });

@@ -12,6 +12,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import squadEquipmentOutline from './assets/ui/squad-equipment-outline.png';
 import { EquipmentIcon } from './equipment-icon.js';
+import { SquadSprite } from './squad-sprite.js';
+import type { VisualEquipment } from '../shared/auto-combat.js';
 import { allocatedAttributePoints, attributeIds, attributePointsAtLevel,
   type AttributeAllocation, type AttributeId } from '../shared/attributes.js';
 import type {
@@ -551,6 +553,10 @@ function MemberLoadout(props: {
 }) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(props.member.name);
+  const visualEquipment = Object.fromEntries(Object.entries(props.loadout).flatMap(([slot, instanceId]) => {
+    const id = instanceId ? props.inventoryById.get(instanceId)?.definitionId : undefined;
+    return id ? [[slot, id]] : [];
+  })) as VisualEquipment;
   useEffect(() => { if (!editingName) setDraftName(props.member.name); }, [props.member.name, editingName]);
   return (
     <article className={`loadout-card ${props.activeOnMobile ? 'mobile-active' : ''}`}>
@@ -575,6 +581,10 @@ function MemberLoadout(props: {
           className="member-silhouette"
           src={squadEquipmentOutline}
         />
+        <div className="equipment-visual-preview" aria-label={`${props.member.name} combat appearance`}>
+          <SquadSprite memberId={props.member.id} equipment={visualEquipment} />
+          <span>Combat look</span>
+        </div>
         {props.member.equipment.map((slot) => (
           <EquipmentSlot
             instanceId={props.loadout[slot.slot]}

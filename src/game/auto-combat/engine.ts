@@ -169,9 +169,16 @@ function useSkill(
   random: RandomSource, actions: AutoCombatAction[], order: number, buffs: BuffRuntime
 ): void {
   if (skill.effect.kind === 'damage') {
-    const target = randomLiving(enemies, random);
     const { multiplier, damageType } = skill.effect;
-    useDamage(actor, target, skill.name, multiplier, damageType, at, random, actions);
+    let lastTarget: Fighter | undefined;
+    for (let hit = 0; hit < (skill.effect.hits ?? 1) && living(enemies).length > 0; hit += 1) {
+      const targets = skill.targeting.selection === 'all' ? living(enemies) : [randomLiving(enemies, random)];
+      for (const target of targets) {
+        useDamage(actor, target, skill.name, multiplier, damageType, at, random, actions);
+        lastTarget = target;
+      }
+    }
+    if (!lastTarget) return;
     for (const tag of skill.upgradeTags) {
       const useCount = countTaggedUse(buffs, tag);
       for (const { model, rank } of buffs.activeBuffs) {
@@ -179,7 +186,7 @@ function useSkill(
         model.onDamageSkill?.({
           useCount,
           damageFollowUp: (followUpMultiplier, label) => {
-            const followUpTarget = target.health > 0 ? target :
+            const followUpTarget = lastTarget.health > 0 ? lastTarget :
               living(enemies).length > 0 ? randomLiving(enemies, random) : undefined;
             if (followUpTarget) useDamage(actor, followUpTarget, label, followUpMultiplier,
               damageType, at, random, actions, `buff-${model.id}`);
@@ -258,6 +265,7 @@ function toUnit(fighter: Fighter): AutoCombatUnit {
   const { id, name, side, health, maxHealth, attack, defense, magic,
     resistance, speed, criticalChance, criticalDamage, blockChance } = fighter;
   return { id, name, side, ...(fighter.modelId ? { modelId: fighter.modelId } : {}),
+    ...(fighter.visualEquipment ? { visualEquipment: fighter.visualEquipment } : {}),
     health, maxHealth, attack, defense, magic,
     resistance, speed, criticalChance, criticalDamage, blockChance };
 }
