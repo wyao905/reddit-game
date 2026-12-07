@@ -92,15 +92,77 @@ function ItemSlot([string]$id) {
 }
 function TargetRectangle([string]$id, [string]$slot, [int]$frame) {
   switch ($slot) {
-    'head' { return [System.Drawing.Rectangle]::new(9 + $frame, 4, 14, 10) }
-    'chest' { return [System.Drawing.Rectangle]::new(9 + $frame, 14, 14, 10) }
-    'leggings' { return [System.Drawing.Rectangle]::new(10 + $frame, 23, 12, 7) }
-    'secondary' { return [System.Drawing.Rectangle]::new(1, 13 + $frame, 8, 11) }
+    'secondary' { return [System.Drawing.Rectangle]::new(23, 13 + $frame, 9, 11) }
     default {
       if ($id -match 'longsword|bow|hammer') {
-        return [System.Drawing.Rectangle]::new(23, 6 + $frame, 9, 22)
+        return [System.Drawing.Rectangle]::new(0, 6 + $frame, 11, 22)
       }
-      return [System.Drawing.Rectangle]::new(24, 10 + $frame, 8, 18)
+      return [System.Drawing.Rectangle]::new(0, 10 + $frame, 9, 18)
+    }
+  }
+}
+function ArmorPalette([string]$id) {
+  if ($id -match '^leather-') { return @('#3c2b27', '#98683e', '#ca9258') }
+  if ($id -match '^copper-') { return @('#593528', '#ae603d', '#e6a269') }
+  if ($id -match '^steel-') { return @('#303d50', '#75879d', '#c4d2d5') }
+  if ($id -match '^cloth-') { return @('#4f5770', '#c6c8ca', '#f3eee2') }
+  if ($id -match '^silk-') { return @('#39766a', '#bbd7b7', '#f1df96') }
+  return @('#29214f', '#644da0', '#ad8ddd')
+}
+function DrawWornArmor($graphics, [string]$id, [string]$slot, [int]$frame) {
+  $edge, $main, $light = ArmorPalette $id
+  $x = 32 * $frame
+  $shift = $frame
+  $cloth = $id -match 'hood|robe|pants'
+  switch ($slot) {
+    'head' {
+      if ($cloth) {
+        # A worn hood frames the face instead of covering it with the complete item icon.
+        Rect $graphics ($x+10+$shift) 5 13 2 $edge
+        Rect $graphics ($x+9+$shift) 7 15 4 $main
+        Rect $graphics ($x+10+$shift) 7 12 2 $light
+        Rect $graphics ($x+9+$shift) 10 3 8 $edge
+        Rect $graphics ($x+10+$shift) 11 2 6 $main
+        Rect $graphics ($x+22+$shift) 10 3 8 $edge
+        Rect $graphics ($x+22+$shift) 11 2 6 $main
+        Rect $graphics ($x+10+$shift) 17 4 2 $main
+        Rect $graphics ($x+20+$shift) 17 4 2 $main
+      } else {
+        # Helmets and caps sit above the eyes; the face remains visible.
+        Rect $graphics ($x+10+$shift) 5 13 2 $edge
+        Rect $graphics ($x+9+$shift) 7 15 4 $main
+        Rect $graphics ($x+11+$shift) 7 10 2 $light
+        Rect $graphics ($x+9+$shift) 10 15 2 $edge
+        Rect $graphics ($x+12+$shift) 10 9 1 $main
+      }
+    }
+    'chest' {
+      Rect $graphics ($x+10+$shift) 14 13 3 $edge
+      Rect $graphics ($x+9+$shift) 17 15 7 $edge
+      Rect $graphics ($x+10+$shift) 16 13 7 $main
+      Rect $graphics ($x+7+$shift) 17 4 5 $edge
+      Rect $graphics ($x+8+$shift) 18 3 3 $main
+      Rect $graphics ($x+22+$shift) 17 4 5 $edge
+      Rect $graphics ($x+22+$shift) 18 3 3 $main
+      Rect $graphics ($x+12+$shift) 16 9 2 $light
+      if ($cloth) {
+        Rect $graphics ($x+10+$shift) 22 13 4 $main
+        Rect $graphics ($x+10+$shift) 25 13 1 $edge
+        Rect $graphics ($x+15+$shift) 17 3 8 $light
+      } else {
+        Rect $graphics ($x+12+$shift) 22 9 2 $light
+        Rect $graphics ($x+15+$shift) 17 3 4 $edge
+      }
+    }
+    'leggings' {
+      Rect $graphics ($x+10+$shift) 22 13 2 $edge
+      Rect $graphics ($x+11+$shift) 23 11 2 $light
+      Rect $graphics ($x+10+$shift) 25 6 6 $edge
+      Rect $graphics ($x+11+$shift) 25 4 5 $main
+      Rect $graphics ($x+18+$shift) 25 6 6 $edge
+      Rect $graphics ($x+19+$shift) 25 4 5 $main
+      Rect $graphics ($x+11+$shift) 27 2 2 $light
+      Rect $graphics ($x+19+$shift) 27 2 2 $light
     }
   }
 }
@@ -119,16 +181,25 @@ function AlphaBounds($bitmap) {
 
 foreach ($file in (Get-ChildItem -LiteralPath $iconDirectory -Filter '*.png')) {
   $source = [System.Drawing.Bitmap]::new($file.FullName)
-  $bounds = AlphaBounds $source
+  $slot = ItemSlot $file.BaseName
+  if ($slot -in @('mainHand', 'secondary')) {
+    # The item tile faces right; the equipped pose is mirrored for the character's right hand.
+    $source.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX)
+  }
+  $bounds = if ($slot -in @('mainHand', 'secondary')) { AlphaBounds $source } else { $null }
   $layer = [System.Drawing.Bitmap]::new(64, 32)
   $graphics = [System.Drawing.Graphics]::FromImage($layer)
   $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
   $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
   $graphics.Clear([System.Drawing.Color]::Transparent)
   for ($frame = 0; $frame -lt 2; $frame++) {
-    $target = TargetRectangle $file.BaseName (ItemSlot $file.BaseName) $frame
-    $target.X += 32 * $frame
-    $graphics.DrawImage($source, $target, $bounds, [System.Drawing.GraphicsUnit]::Pixel)
+    if ($slot -in @('head', 'chest', 'leggings')) {
+      DrawWornArmor $graphics $file.BaseName $slot $frame
+    } else {
+      $target = TargetRectangle $file.BaseName $slot $frame
+      $target.X += 32 * $frame
+      $graphics.DrawImage($source, $target, $bounds, [System.Drawing.GraphicsUnit]::Pixel)
+    }
   }
   $graphics.Dispose()
   $source.Dispose()
