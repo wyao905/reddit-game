@@ -263,6 +263,7 @@ export interface EquipmentRewardResolutionRequest {
 export interface ExpeditionView {
   status: ExpeditionStatus;
   resultsAcknowledged: boolean;
+  areaId?: string;
   position: number;
   encounterCount: number;
   squad: ExpeditionMemberView[];

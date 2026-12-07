@@ -11,9 +11,9 @@ export function MainMenu(props: {
 }) {
   return (
     <main className="game-shell main-menu">
-      <p className="eyebrow">Main menu</p>
+      <p className="eyebrow">Argent Vanguard · Expedition command</p>
       <h1>Veiled Frontier</h1>
-      <p>Argent Vanguard</p>
+      <div aria-hidden="true" className="main-menu-landscape" />
       {props.error && <p className="error" role="alert">{props.error}</p>}
       <nav className="main-menu-actions" aria-label="Main menu">
         <button disabled={props.loading} onClick={props.onSquad} type="button">Set up squad</button>

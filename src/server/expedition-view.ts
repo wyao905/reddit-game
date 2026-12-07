@@ -14,6 +14,7 @@ export function createExpeditionView(session: AutoExpeditionSession, equipment?:
   return {
     status: session.status,
     resultsAcknowledged: session.resultsAcknowledged,
+    ...(session.area ? { areaId: session.area.id } : {}),
     position: Math.min(session.currentIndex + 1, session.plan.encounters.length),
     encounterCount: session.plan.encounters.length,
     squad: session.squad.map((member) => ({
