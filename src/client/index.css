@@ -113,7 +113,6 @@ body.reward-trash-active, body.reward-trash-active * { cursor: none !important; 
 .game-shell > header { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 @media (max-width: 720px) { .faction-choices, .area-card-list { grid-template-columns: 1fr; } .faction-choice p { min-height: 0; } }
 .header-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
-.animation-toggle { display: flex; align-items: center; gap: 6px; color: #b6c6ad; font-size: 0.78rem; }
 .round-counter { margin: 0; color: #b6c6ad; font-weight: 700; }
 .expedition-progress { display: flex; gap: 8px; margin-bottom: 18px; }
 .expedition-progress span { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #46504c; border-radius: 50%; color: #7f8c87; font-size: 0.78rem; font-weight: 800; }
@@ -227,7 +226,9 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .preparation-shell { --equipment-slot-size: 54px; }
 .preparation-header-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
 .preparation-header-actions strong { color: #f5d49a; }
-.preparation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.preparation-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.preparation-grid .loadout-card { display: none; width: 100%; max-width: 800px; margin: 0 auto; }
+.preparation-grid .loadout-card.tab-active { display: block; }
 .loadout-card, .inventory-panel { padding: 16px; border: 1px solid #3a4947; border-radius: 14px; background: rgba(23, 31, 31, 0.88); }
 .loadout-card h2, .inventory-panel h2 { color: #f5d49a; }
 .member-name-control, .member-name-control form { display: flex; align-items: center; gap: 8px; }
@@ -243,7 +244,9 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .attribute-row button { width: 28px; height: 28px; min-width: 28px; padding: 0; }
 .attribute-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
 .loadout-skills { display: grid; gap: 4px; margin-top: 14px; color: #b7c2bd; font-size: 0.82rem; }
-.member-tabs { display: none; }
+.member-tabs { display: grid; width: min(800px, 100%); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 auto 10px; }
+.member-tabs button { padding: 8px; border-color: #46504c; background: #202a2a; font-size: 0.78rem; }
+.member-tabs button.selected { border-color: #e8b768; background: #5b3a20; }
 .equipment-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; margin: 10px 0 16px; padding: 8px; border: 1px solid #34413f; border-radius: 12px; background: radial-gradient(circle at center, rgba(114, 137, 127, 0.11), transparent 64%); }
 .equipment-slot-list { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .equipment-visual-preview { display: grid; align-content: center; justify-items: center; min-width: 0; padding: 4px; border: 1px solid #596c59; border-radius: 7px; background: rgba(13, 25, 22, 0.92); }
@@ -304,8 +307,10 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .vault-grid .equipment-tile { width: 100%; height: 100%; padding: 5px; }
 .vault-grid .equipment-tile:disabled { cursor: default; }
 
-@media (min-width: 721px) and (max-width: 1100px) {
-  .preparation-grid { grid-template-columns: repeat(3, minmax(300px, 1fr)); overflow-x: auto; padding-bottom: 8px; }
+@media (min-width: 1101px) {
+  .preparation-shell.expanded-view .member-tabs { display: none; }
+  .preparation-shell.expanded-view .preparation-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preparation-shell.expanded-view .preparation-grid .loadout-card { display: block; max-width: none; margin: 0; }
 }
 
 @media (max-width: 720px) {
@@ -316,12 +321,6 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
   .combatant-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .enemy-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   dl { grid-template-columns: repeat(2, 1fr); }
-  .member-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-  .member-tabs button { padding: 8px; border-color: #46504c; background: #202a2a; font-size: 0.78rem; }
-  .member-tabs button.selected { border-color: #e8b768; background: #5b3a20; }
-  .preparation-grid { grid-template-columns: 1fr; }
-  .preparation-grid .loadout-card { display: none; }
-  .preparation-grid .loadout-card.mobile-active { display: block; }
   .inventory-list { grid-template-columns: repeat(5, var(--equipment-slot-size)); gap: 5px; }
   .results-inventory-list { grid-template-columns: repeat(5, var(--equipment-slot-size)); gap: 5px; }
   .vault-grid { grid-template-columns: repeat(5, var(--equipment-slot-size)); }

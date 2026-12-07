@@ -40,7 +40,6 @@ function App() {
   const [expedition, setExpedition] = useState<ExpeditionView>();
   const [selectedAreaId, setSelectedAreaId] = useState<string>();
   const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
-  const [preparedKind, setPreparedKind] = useState<'normal' | 'boss'>('normal');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -80,14 +79,14 @@ function App() {
     });
   }
 
-  function openSquad(origin: SquadOrigin, kind: 'normal' | 'boss' = 'normal'): void {
+  function openSquad(origin: SquadOrigin): void {
     void run(async () => {
       const [nextPreparation, nextVaultStatus] = await Promise.all([
         request<PreparationView>('/api/equipment'), request<VaultStatusView>('/api/vault/status'),
       ]);
       setPreparation(nextPreparation);
       setVaultStatus(nextVaultStatus);
-      setSquadOrigin(origin); setPreparedKind(kind); setScreen('squad');
+      setSquadOrigin(origin); setScreen('squad');
     });
   }
 
@@ -304,18 +303,16 @@ function App() {
     </main>;
   if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
     loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
-    onPrepare={(kind) => openSquad('areas', kind)} onBack={() => setScreen('menu')} />;
+    onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
   if (screen === 'vault' && vault) return <VaultScreen vault={vault} loading={loading}
     error={error} onWithdraw={withdrawVaultItem} onBack={() => setScreen('works')} />;
   if (screen === 'squad' && preparation && vaultStatus) {
     const area = world?.areas.find((entry) => entry.id === selectedAreaId);
     return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
-      startLabel={preparedKind === 'boss' ? 'Challenge boss' : undefined}
       loading={loading} error={error} onSave={updateEquipment}
       onSaveAttributes={updateAttributes}
       vaultStatus={vaultStatus} onSendToVault={sendToVault}
       onRename={renameMember}
-      onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id, preparedKind) : undefined}
       onBack={() => setScreen(squadOrigin)} />;
   }
   if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Veiled Frontier</h1><p>Unable to load the game.</p>{error && <p role="alert">{error}</p>}</main>;
@@ -379,7 +376,7 @@ function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback
   const [done, setDone] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [recent, setRecent] = useState<AutoCombatAction[]>([]);
-  const [skip, setSkip] = useState(() => { try { return localStorage.getItem('veiled-frontier:skip-animations') === 'true'; } catch { return false; } });
+  const skipRequested = useRef(false);
   const element = useRef<HTMLDivElement>(null);
   const control = useRef<BattlefieldControl | null>(null);
   useEffect(() => {
@@ -390,7 +387,7 @@ function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback
         (action) => { if (active && props.playback) setRecent((current) => [...current.slice(-3), action]); },
         () => { if (active) { setDone(true); if (props.playback) props.onContinue(); } }
       )).then((mounted) => { if (active) { control.current = mounted;
-        if (props.scene.kind === 'fight' && (skip || !props.playback)) mounted.skip();
+        if (props.scene.kind === 'fight' && (skipRequested.current || !props.playback)) mounted.skip();
       } else mounted.destroy(); })
       .catch(() => { if (active) { setDone(true); setPlaybackFailed(true); } });
     return () => { active = false; control.current?.destroy(); control.current = null; };
@@ -401,9 +398,10 @@ function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback
       <span>{done ? fight.result === 'victory' ? 'Victory' : fight.result === 'timeout' ? 'Time ran out' : 'Squad defeated' : 'Combat in progress…'}</span></div>}
     <div className="auto-combat-battlefield" ref={element} aria-label="Animated expedition battlefield" />
     {fight && <><div className="auto-combat-playback-controls"><span>{done ? `${(fight.duration / 1000).toFixed(1)}s` : 'Combat in progress…'}</span>
-      <label><input checked={skip} onChange={(event) => { const enabled = event.target.checked; setSkip(enabled);
-        try { localStorage.setItem('veiled-frontier:skip-animations', String(enabled)); } catch { /* Preference stays local. */ }
-        if (enabled) control.current?.skip(); }} type="checkbox" /> Skip animations</label></div>
+      {props.playback && !done && !playbackFailed && <button onClick={() => {
+        skipRequested.current = true;
+        control.current?.skip();
+      }} type="button">Skip</button>}</div>
     <ol className="auto-combat-log" aria-live="polite">{recent.map((action, index) => <li key={`${action.at}-${index}`}>
       {fight.units.find((unit) => unit.id === action.actorId)?.name ?? action.label} → {fight.units.find((unit) => unit.id === action.targetId)?.name ?? action.targetId}: {action.effect === 'taunt' ? 'taunt' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}`}
     </li>)}</ol></>}

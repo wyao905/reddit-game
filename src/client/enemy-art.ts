@@ -12,7 +12,7 @@ const eliteIds = new Set(['moss-golem', 'goblin-warleader', 'stone-golem', 'brid
 const bossIds = new Set(['goblin-chieftain', 'rootbound-sentinel']);
 
 export function enemySpriteScale(modelId: string): number {
-  if (bossIds.has(modelId)) return 3.2;
-  if (eliteIds.has(modelId)) return 2.9;
-  return 2.6;
+  if (bossIds.has(modelId)) return 2.75;
+  if (eliteIds.has(modelId)) return 2.5;
+  return 2.25;
 }

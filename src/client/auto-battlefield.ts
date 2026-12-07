@@ -79,8 +79,8 @@ export async function mountAutoCombatBattlefield(
       }
       const squad = sceneUnits.filter((unit) => unit.side === 'squad');
       const enemies = sceneUnits.filter((unit) => unit.side === 'enemy');
-      const squadX = formationX(squad.length, 85, 305);
-      const enemyX = formationX(enemies.length, 415, 635);
+      const squadX = formationX(squad.length, 80, 290);
+      const enemyX = formationX(enemies.length, 415, 600);
       squad.forEach((unit, index) => this.addUnit(unit, squadX[index]!, GROUND_Y));
       enemies.forEach((unit, index) => this.addUnit(unit, enemyX[index]!, GROUND_Y));
       if (scene.kind === 'fight') this.schedule();
@@ -90,11 +90,11 @@ export async function mountAutoCombatBattlefield(
       const key = unit.side === 'squad' ? unit.id :
         unit.modelId && enemySpriteUrls[unit.modelId] ? `enemy-${unit.modelId}` : 'golem';
       this.add.graphics().fillStyle(0x263d33, 0.45).fillRect(x - 22, y - 3, 44, 4);
-      const scale = key.startsWith('enemy-') && unit.modelId ? enemySpriteScale(unit.modelId) : 3;
+      const scale = key.startsWith('enemy-') && unit.modelId ? enemySpriteScale(unit.modelId) : 2.5;
       const sprite = this.add.sprite(x, y, key).setOrigin(0.5, 1).setScale(scale);
       sprite.play(`idle-${key}`);
       const layers = unit.side === 'squad' ? visualEquipmentLayers(unit.visualEquipment).map((id) => {
-        const layer = this.add.sprite(x, y, `gear-${id}`).setOrigin(0.5, 1).setScale(3);
+        const layer = this.add.sprite(x, y, `gear-${id}`).setOrigin(0.5, 1).setScale(2.5);
         layer.play(`idle-gear-${id}`);
         return layer;
       }) : [];
