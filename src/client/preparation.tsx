@@ -94,7 +94,6 @@ export function PreparationScreen(props: {
   vaultStatus: VaultStatusView;
   onSendToVault: (instanceIds: string[]) => void;
   onRename: (memberId: string, name: string, revision: number) => void;
-  onStart?: (() => void) | undefined;
   onBack: () => void;
 }) {
   const [selectedItemId, setSelectedItemId] = useState<string>();
@@ -409,11 +408,6 @@ export function PreparationScreen(props: {
             >
               {props.loading ? 'Saving...' : 'Save Attributes'}
             </button>
-            {props.onStart && (
-              <button disabled={props.loading} onClick={props.onStart} type="button">
-                {props.loading ? 'Preparing...' : 'Begin expedition'}
-              </button>
-            )}
             <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
           </div>
         </header>

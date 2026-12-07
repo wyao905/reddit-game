@@ -313,7 +313,6 @@ function App() {
       onSaveAttributes={updateAttributes}
       vaultStatus={vaultStatus} onSendToVault={sendToVault}
       onRename={renameMember}
-      onStart={squadOrigin === 'areas' && area ? () => startExpedition(area.id) : undefined}
       onBack={() => setScreen(squadOrigin)} />;
   }
   if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Veiled Frontier</h1><p>Unable to load the game.</p>{error && <p role="alert">{error}</p>}</main>;
