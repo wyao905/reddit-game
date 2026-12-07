@@ -4,6 +4,8 @@ import type { WorldView } from '../shared/api.js';
 import { AreaSelectionScreen, MainMenu } from './menu.js';
 
 const world: WorldView = {
+  expeditionsRemaining: 5,
+  expeditionDailyLimit: 5,
   areas: [
     {
       id: 'ironborne-frontier', name: 'Frontier', description: 'Badlands',
@@ -41,6 +43,7 @@ describe('main menu and area list', () => {
     expect(html).toContain('Lv. 1–5');
     expect(html).toContain('Lv. 3–6');
     expect(html).toContain('Forge a Ravine Pathway');
+    expect(html).toContain('Expeditions left today: 5/5');
     expect(html).toContain('0%');
     expect(html).toContain('Undiscovered area');
     expect(html).toContain('???');
@@ -52,16 +55,27 @@ describe('main menu and area list', () => {
 
   it('shows boss progress and shares the normal squad preparation path', () => {
     const bossWorld: WorldView = { ...world, areas: [{ ...world.areas[0]!,
-      boss: { requiredVictories: 3, victories: 3, cleared: false } }] };
+      boss: { unlocked: true, cleared: false } }] };
     const html = renderToStaticMarkup(
       <AreaSelectionScreen world={bossWorld} selectedAreaId="ironborne-frontier"
         loading={false} onSelect={() => {}} onStart={() => {}}
         onPrepare={() => {}} onBack={() => {}} />
     );
-    expect(html).toContain('Frontier boss: 3/3 expeditions');
+    expect(html).not.toContain('9/9 expeditions');
     expect(html).toContain('Challenge boss');
     expect(html).toContain('Prepare squad');
     expect(html).not.toContain('Prepare for boss');
+  });
+
+  it('hides the boss action before discovery and blocks starts at the daily cap', () => {
+    const locked: WorldView = { ...world, expeditionsRemaining: 0,
+      areas: [{ ...world.areas[0]!, boss: { unlocked: false, cleared: false } }] };
+    const html = renderToStaticMarkup(<AreaSelectionScreen world={locked} selectedAreaId="ironborne-frontier"
+      loading={false} onSelect={() => {}} onStart={() => {}} onPrepare={() => {}} onBack={() => {}} />);
+    expect(html).not.toContain('Challenge boss');
+    expect(html).not.toContain('8/9');
+    expect(html).toContain('Expeditions left today: 0/5');
+    expect(html).toContain('disabled=""');
   });
 
   it('reveals expedition actions only for the selected accessible area', () => {

@@ -44,6 +44,7 @@ import {
   replaceAttributeAllocations,
   type ProgressionProfile,
 } from '../game/progression/profile.js';
+import { currentUtcDay, DAILY_SUCCESS_LIMIT, remainingDailyExpeditions } from '../game/progression/daily-expeditions.js';
 import {
   grantExpeditionRewards,
   markEquipmentRewardsResolved,
@@ -348,6 +349,9 @@ app.post('/api/expeditions/start', async (request, response) => {
       if (!storedProgress) throw new Error('Settlement progress is missing.');
       const profile = parseEquipmentProfile(storedEquipment);
       const progression = parseProgressionProfile(storedProgression, profile);
+      if (remainingDailyExpeditions(progression, currentUtcDay()) <= 0) {
+        throw new Error('No expeditions remain today. Try again after 00:00 UTC.');
+      }
       const progress = migrateFactionProgress(JSON.parse(storedProgress), 'argent-vanguard');
       const access = listFactionAreas(progression, progress).find((entry) => entry.area.id === area.id);
       if (!access?.available) throw new Error('This area is not accessible yet.');
@@ -366,7 +370,7 @@ app.post('/api/expeditions/start', async (request, response) => {
         prototypeEventRegistry,
         createAutoCombatSquadSnapshot(profile, progression, progress),
         createDefinitionLoadoutSnapshot(profile),
-        area, kind
+        area, kind, progression.areaSuccesses[area.id] ?? 0
       );
       await transaction.multi();
       await transaction.set(activeKey, JSON.stringify(session));
@@ -534,6 +538,30 @@ app.post('/api/expeditions/advance', async (request, response) => {
   }
 });
 
+app.post('/api/expeditions/abort', async (_request, response) => {
+  try {
+    const key = expeditionKey();
+    const transaction = await redis.watch(key);
+    try {
+      const stored = await redis.get(key);
+      if (!stored) {
+        await transaction.unwatch();
+        response.json({ aborted: true });
+        return;
+      }
+      const session = migrateAutoExpeditionSession(JSON.parse(stored));
+      if (session?.phase === 'complete') throw new Error('Expedition results are ready. Close them instead.');
+      await transaction.multi();
+      await transaction.del(key);
+      if ((await transaction.exec()).length === 0) throw new Error('Expedition changed. Refresh and try again.');
+      response.json({ aborted: true });
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* Already closed. */ }
+      throw error;
+    }
+  } catch (error) { handleExpeditionError(response, error); }
+});
+
 app.post('/api/expeditions/rewards/resolve', async (request, response) => {
   try {
     const body = request.body as Partial<EquipmentRewardResolutionRequest>;
@@ -630,12 +658,7 @@ async function loadOrCreateFactionProgress(factionId: FactionId): Promise<Factio
       }
       if (!storedProfile) throw new Error('Progression profile is missing.');
       const profile = parseProgressionProfile(storedProfile, equipment);
-      const shared = profile.legacySharedAccess ? (await Promise.all((['argent-vanguard', 'ironborne', 'aether-corps'] as const)
-        .map(async (id) => {
-          const old = await redis.get(`faction:progress:${id}`);
-          return old ? migrateFactionProgress(JSON.parse(old), id) : undefined;
-        }))).filter((entry): entry is FactionProgress => !!entry) : [];
-      const progress = createPersonalProgress(profile, shared);
+      const progress = createPersonalProgress(profile);
       const refund = legacyDonationRefund(profile);
       if (!Number.isSafeInteger(profile.resources.crowns + refund)) throw new Error('Crown refund exceeds the balance limit.');
       const updatedProfile = profile.legacySharedAccess && !profile.legacyDonationsRefunded
@@ -731,7 +754,11 @@ async function createStoredExpeditionView(session: AutoExpeditionSession,
 async function createWorldView(profile: ProgressionProfile): Promise<WorldView> {
   const progress = await loadOrCreateFactionProgress('argent-vanguard');
   return {
-    areas: listFactionAreas(profile, progress).map(({ area, available, missing }) => ({
+    expeditionsRemaining: remainingDailyExpeditions(profile, currentUtcDay()),
+    expeditionDailyLimit: DAILY_SUCCESS_LIMIT,
+    areas: listFactionAreas(profile, progress).map(({ area, available, missing }) => {
+      const boss = 'planConfig' in area ? bossChallengeState(profile, area) : undefined;
+      return {
           id: area.id, name: area.name, description: area.description,
           levelRange: area.levelRange,
           ...(area.unlockProjectId && area.unlockProjectName ? {
@@ -742,9 +769,9 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
             },
           } : {}),
           available, playable: 'planConfig' in area, missing,
-          ...('planConfig' in area && bossChallengeState(profile, area)
-            ? { boss: bossChallengeState(profile, area) } : {}),
-        })),
+          ...(boss ? { boss: { unlocked: boss.unlocked, cleared: boss.cleared } } : {}),
+        };
+    }),
     archiveUnlocked: initiativeCompleted(progress, 'archive'),
   };
 }
@@ -900,6 +927,7 @@ async function advanceExpeditionAndGrantRewards(
         ? grantExpeditionRewards(
             advanced,
             currentProgression,
+            currentUtcDay(),
             createPendingEquipmentRewards(advanced)
           )
         : {

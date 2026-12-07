@@ -17,7 +17,7 @@ const routeInitiatives: FactionInitiative[] = areas.flatMap((area) =>
         kind: 'route' as const,
         name: area.unlockProjectName,
         description: `Open the route to ${area.name}.`,
-        targetCrowns: 600,
+        targetCrowns: 2100,
       }]
     : []
 );
@@ -27,13 +27,13 @@ export function factionInitiatives(factionId: FactionId): FactionInitiative[] {
     ...routeInitiatives.filter((initiative) => initiative.factionId === factionId),
     { id: 'vault', factionId, kind: 'building', name: 'Vault',
       description: 'Store equipment outside your squad inventory.',
-      targetCrowns: 500 },
+      targetCrowns: 1500 },
     { id: 'marketplace', factionId, kind: 'building', name: 'Marketplace',
-      description: 'Sell equipment for Crowns.', targetCrowns: 500 },
+      description: 'Sell equipment for Crowns.', targetCrowns: 1500 },
     { id: 'archive', factionId, kind: 'building', name: 'Archive',
-      description: 'Unlock rare finds and the Discoveries collection.', targetCrowns: 300 },
+      description: 'Unlock rare finds and the Discoveries collection.', targetCrowns: 1200 },
     ...(['armourer', 'tailor', 'weaponsmith', 'spellforge'] as const).flatMap((name) =>
-      ([200, 500, 1000] as const).map((targetCrowns, index) => ({
+      ([1200, 1500, 1800] as const).map((targetCrowns, index) => ({
         id: `${name}-${index + 1}`, factionId, kind: 'building' as const,
         name: `${name[0]!.toUpperCase()}${name.slice(1)} Lv. ${index + 1}`,
         description: index === 0 ? 'Open the shop and grant +1 to its matching stat for every squad member.'

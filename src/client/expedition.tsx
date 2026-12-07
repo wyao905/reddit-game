@@ -42,6 +42,7 @@ function App() {
   const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [confirmAbort, setConfirmAbort] = useState(false);
 
   async function request<T>(url: string, method = 'GET', body?: object): Promise<T> {
     const response = await fetch(url, { method,
@@ -241,6 +242,18 @@ function App() {
     });
   }
 
+  function abortExpedition(): void {
+    if (loading) return;
+    void run(async () => {
+      await request<{ aborted: boolean }>('/api/expeditions/abort', 'POST');
+      setExpedition(undefined);
+      setConfirmAbort(false);
+      setSelectedAreaId(undefined);
+      setScreen('areas');
+      setWorld(await request<WorldView>('/api/world'));
+    });
+  }
+
   function updateEquipment(body: EquipmentLoadoutRequest): void {
     void run(async () => setPreparation(await request<PreparationView>('/api/equipment/loadout', 'PUT', body)));
   }
@@ -277,7 +290,7 @@ function App() {
   if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1>
     <p>Beyond the known world, a secret waits.</p><div aria-hidden="true" className="title-landscape" />
     <button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
-  if (screen === 'loading') return <main className="game-shell"><h1>Veiled Frontier</h1><p>Loading…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
+  if (screen === 'loading') return <main className="game-shell"><h1>Loading</h1><p>Preparing your expedition…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
   if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
     onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
     onDiscoveries={() => openDiscoveries()} />;
@@ -315,7 +328,7 @@ function App() {
       onRename={renameMember}
       onBack={() => setScreen(squadOrigin)} />;
   }
-  if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Veiled Frontier</h1><p>Unable to load the game.</p>{error && <p role="alert">{error}</p>}</main>;
+  if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Unable to load the game</h1>{error && <p role="alert">{error}</p>}</main>;
 
   const stage = expedition.stage;
   const sceneFight = 'fight' in stage ? stage.fight : undefined;
@@ -325,8 +338,9 @@ function App() {
     : { kind: 'idle', units: expedition.squad, areaId };
   const sceneKey = sceneFight ? `combat-${areaId}-${expedition.position}` : `idle-${areaId}-${expedition.position}-${stage.kind}`;
   return <main className="game-shell">
-    <header><div><p className="eyebrow">Expedition</p><h1>Veiled Frontier</h1></div>
-      <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span></div></header>
+    <header><div><h1>Expedition</h1></div>
+      <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span>
+        {stage.kind !== 'complete' && <button disabled={loading} onClick={() => setConfirmAbort(true)} type="button">Abandon expedition</button>}</div></header>
     <div className="expedition-progress" aria-label="Expedition progress">
       {Array.from({ length: expedition.encounterCount }, (_, index) => <span key={index}
         className={index + 1 < expedition.position ? 'completed' : index + 1 === expedition.position ? 'current' : ''}>{index + 1}</span>)}
@@ -337,7 +351,8 @@ function App() {
     <div className="expedition-scene">
     <AutoBattle key={sceneKey} scene={battlefieldScene} sceneKey={sceneKey}
       playback={stage.kind === 'auto-combat'} error={error}
-      onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} loading={loading} />
+      onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })}
+      pauseAdvance={confirmAbort} loading={loading} />
     {stage.kind !== 'auto-combat' && <div className={`expedition-scene-overlay ${stage.kind === 'complete' ? '' : 'choice-overlay'}`}>
     {stage.kind === 'event' && <section className="story-card expedition-choice-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
       <div className="choice-list">{stage.options.map((option) => <button key={option.action} disabled={loading}
@@ -360,6 +375,12 @@ function App() {
       onContinue={closeResults} onResolve={resolveResults} />}
     </div>}
     </div>
+    {confirmAbort && stage.kind !== 'complete' && <div className="modal-backdrop"><section aria-labelledby="abort-title" aria-modal="true" className="details-modal abort-modal" role="dialog">
+      <h2 id="abort-title">Abandon expedition?</h2>
+      <p>This run will end. You will receive no rewards and lose all Crowns and XP earned during it. Abandoning does not use a daily expedition.</p>
+      <div className="abort-actions"><button disabled={loading} onClick={() => setConfirmAbort(false)} type="button">Keep exploring</button>
+        <button disabled={loading} onClick={abortExpedition} type="button">Abandon expedition</button></div>
+    </section></div>}
     {error && <p role="alert" className="error">{error}</p>}
   </main>;
   }
@@ -372,20 +393,29 @@ function App() {
 }
 
 function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback: boolean;
-  loading: boolean; error?: string | undefined; onContinue: () => void }) {
+  pauseAdvance: boolean; loading: boolean; error?: string | undefined; onContinue: () => void }) {
   const [done, setDone] = useState(false);
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const [recent, setRecent] = useState<AutoCombatAction[]>([]);
   const skipRequested = useRef(false);
   const element = useRef<HTMLDivElement>(null);
   const control = useRef<BattlefieldControl | null>(null);
+  const continued = useRef(false);
+  const continueRef = useRef(props.onContinue);
+  continueRef.current = props.onContinue;
+  useEffect(() => {
+    if (done && props.playback && !props.pauseAdvance && !props.loading && !props.error && !playbackFailed && !continued.current) {
+      continued.current = true;
+      continueRef.current();
+    }
+  }, [done, props.playback, props.pauseAdvance, props.loading, props.error, playbackFailed]);
   useEffect(() => {
     if (!element.current) return;
     let active = true;
     void import('./auto-battlefield.js').then(({ mountAutoCombatBattlefield }) =>
       mountAutoCombatBattlefield(element.current!, props.scene,
         (action) => { if (active && props.playback) setRecent((current) => [...current.slice(-3), action]); },
-        () => { if (active) { setDone(true); if (props.playback) props.onContinue(); } }
+        () => { if (active) setDone(true); }
       )).then((mounted) => { if (active) { control.current = mounted;
         if (props.scene.kind === 'fight' && (skipRequested.current || !props.playback)) mounted.skip();
       } else mounted.destroy(); })

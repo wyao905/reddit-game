@@ -106,6 +106,8 @@ export interface AttributeAllocationRequest {
 }
 
 export interface WorldView {
+  expeditionsRemaining: number;
+  expeditionDailyLimit: number;
   areas: Array<{
     id: string;
     name: string;
@@ -114,7 +116,7 @@ export interface WorldView {
     project?: { name: string; percent: number };
     available: boolean;
     playable: boolean;
-    boss?: { requiredVictories: number; victories: number; cleared: boolean };
+    boss?: { unlocked: boolean; cleared: boolean };
     missing: string[];
   }>;
   archiveUnlocked: boolean;

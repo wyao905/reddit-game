@@ -28,7 +28,7 @@ export abstract class EnemyModel {
 
   experienceAtLevel(level: number): number {
     if (!this.supportsLevel(level)) throw new Error(`${this.name} does not support level ${level}.`);
-    return this.baseExperience + 2 * (level - 1);
+    return Math.ceil((this.baseExperience + 2 * (level - 1)) / 2);
   }
 
   create(instanceId: string, level: number): CombatantDefinition {

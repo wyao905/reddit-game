@@ -12,7 +12,7 @@ export function MainMenu(props: {
   return (
     <main className="game-shell main-menu">
       <p className="eyebrow">Argent Vanguard · Expedition command</p>
-      <h1>Veiled Frontier</h1>
+      <h1>Expedition Command</h1>
       <div aria-hidden="true" className="main-menu-landscape" />
       {props.error && <p className="error" role="alert">{props.error}</p>}
       <nav className="main-menu-actions" aria-label="Main menu">
@@ -43,6 +43,7 @@ export function AreaSelectionScreen(props: {
         <button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
       </header>
       {props.error && <p className="error" role="alert">{props.error}</p>}
+      <p className="daily-expeditions" aria-live="polite">Expeditions left today: {props.world.expeditionsRemaining}/{props.world.expeditionDailyLimit} <small>Resets 00:00 UTC</small></p>
       <div className="area-card-list">
         {props.world.areas.map((area) => {
           const selectable = area.available && area.playable;
@@ -63,12 +64,12 @@ export function AreaSelectionScreen(props: {
                 {area.project && <span className="area-project">{area.project.name} · {area.project.percent}%</span>}
                 {!area.available && <span className="area-lock-reason">Locked: {area.missing.join(' and ')}</span>}
                 {area.available && !area.playable && <span className="area-lock-reason">Coming later</span>}
-                {area.boss && <span className="area-project">{area.name} boss: {area.boss.victories}/{area.boss.requiredVictories} expeditions{area.boss.cleared ? ' · Cleared' : ''}</span>}
               </div>
               <div aria-hidden={!selected} className="area-card-actions">
-                <button disabled={!selected || props.loading} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
+                <button disabled={!selected || props.loading || props.world.expeditionsRemaining === 0} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
                 <button disabled={!selected || props.loading} onClick={props.onPrepare} type="button">Prepare squad</button>
-                {area.boss && <button disabled={!selected || props.loading || (area.boss.victories < area.boss.requiredVictories && !area.boss.cleared)}
+                {area.boss?.unlocked &&
+                  <button disabled={!selected || props.loading || props.world.expeditionsRemaining === 0}
                   onClick={() => props.onStart(area.id, 'boss')} type="button">Challenge boss</button>}
               </div>
             </section>
