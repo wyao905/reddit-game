@@ -50,7 +50,7 @@ describe('main menu and area list', () => {
     expect(html).toContain('class="area-card-details"');
   });
 
-  it('shows boss progress and offers preparation once three expeditions are complete', () => {
+  it('shows boss progress and shares the normal squad preparation path', () => {
     const bossWorld: WorldView = { ...world, areas: [{ ...world.areas[0]!,
       boss: { requiredVictories: 3, victories: 3, cleared: false } }] };
     const html = renderToStaticMarkup(
@@ -60,7 +60,8 @@ describe('main menu and area list', () => {
     );
     expect(html).toContain('Frontier boss: 3/3 expeditions');
     expect(html).toContain('Challenge boss');
-    expect(html).toContain('Prepare for boss');
+    expect(html).toContain('Prepare squad');
+    expect(html).not.toContain('Prepare for boss');
   });
 
   it('reveals expedition actions only for the selected accessible area', () => {

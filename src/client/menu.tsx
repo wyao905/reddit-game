@@ -33,7 +33,7 @@ export function AreaSelectionScreen(props: {
   error?: string | undefined;
   onSelect: (areaId: string) => void;
   onStart: (areaId: string, kind?: 'normal' | 'boss') => void;
-  onPrepare: (kind?: 'normal' | 'boss') => void;
+  onPrepare: () => void;
   onBack: () => void;
 }) {
   return (
@@ -67,11 +67,9 @@ export function AreaSelectionScreen(props: {
               </div>
               <div aria-hidden={!selected} className="area-card-actions">
                 <button disabled={!selected || props.loading} onClick={() => props.onStart(area.id)} type="button">Start expedition</button>
-                <button disabled={!selected || props.loading} onClick={() => props.onPrepare('normal')} type="button">Prepare squad</button>
+                <button disabled={!selected || props.loading} onClick={props.onPrepare} type="button">Prepare squad</button>
                 {area.boss && <button disabled={!selected || props.loading || (area.boss.victories < area.boss.requiredVictories && !area.boss.cleared)}
                   onClick={() => props.onStart(area.id, 'boss')} type="button">Challenge boss</button>}
-                {area.boss && (area.boss.victories >= area.boss.requiredVictories || area.boss.cleared) &&
-                  <button disabled={!selected || props.loading} onClick={() => props.onPrepare('boss')} type="button">Prepare for boss</button>}
               </div>
             </section>
           );
