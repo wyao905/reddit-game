@@ -1,4 +1,7 @@
-export type CombatResult = 'victory' | 'defeat' | 'stalemate';
+import type { ExperienceResult } from './experience.js';
+import type { AttributeAllocation } from './attributes.js';
+import type { VisualEquipment } from './auto-combat.js';
+
 export type CombatSide = 'squad' | 'enemy';
 
 export interface CombatantView {
@@ -15,30 +18,6 @@ export interface CombatantView {
   criticalDamage: number;
 }
 
-export interface CombatActionView {
-  actorId: string;
-  targetId: string;
-  message: string;
-  critical: boolean;
-  blocked: boolean;
-  effect: 'damage' | 'heal' | 'status';
-  amount?: number;
-  targetHealthAfter: number;
-}
-
-export interface CombatRoundView {
-  number: number;
-  actions: CombatActionView[];
-  health: Record<string, number>;
-}
-
-export interface EncounterPreviewResponse {
-  name: string;
-  result: CombatResult;
-  combatants: CombatantView[];
-  rounds: CombatRoundView[];
-}
-
 export interface ApiErrorResponse {
   message: string;
 }
@@ -49,12 +28,13 @@ export type ExpeditionAction = string;
 export interface ExpeditionMemberView extends CombatantView {
   health: number;
   blockChance: number;
+  visualEquipment?: VisualEquipment;
   equipment: EquipmentSlotView[];
   skills: EquipmentSkillView[];
 }
 
 export interface EquipmentSlotView {
-  slot: 'mainHand' | 'offHand' | 'head' | 'chest' | 'leggings' | 'accessory';
+  slot: 'mainHand' | 'secondary' | 'head' | 'chest' | 'leggings' | 'accessory';
   label: string;
   item?: {
     id: string;
@@ -73,9 +53,15 @@ export interface EquipmentInventoryItemView {
   instanceId: string;
   definitionId: string;
   name: string;
+  description: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+  itemLevel: number;
+  themeTags: string[];
   allowedSlots: EquipmentSlotView['slot'][];
   handUsage?: 1 | 2;
   bonuses: Record<string, number>;
+  skills: EquipmentSkillView[];
+  salePrice?: number;
   equipped?: {
     memberId: string;
     memberName: string;
@@ -85,37 +71,142 @@ export interface EquipmentInventoryItemView {
 
 export interface PreparationMemberView extends CombatantView {
   blockChance: number;
+  baseStats: EquipmentPreviewStats;
+  attributePoints: AttributeAllocation;
   equipment: EquipmentSlotView[];
   skills: EquipmentSkillView[];
 }
 
+export interface EquipmentPreviewStats {
+  maxHealth: number;
+  attack: number;
+  defense: number;
+  magic: number;
+  resistance: number;
+  speed: number;
+  criticalChance: number;
+  criticalDamage: number;
+  blockChance: number;
+}
+
 export interface PreparationView {
   revision: number;
+  progressionRevision: number;
+  crowns: number;
+  squadLevel: number;
+  experienceIntoLevel: number;
+  experienceToNextLevel: number | null;
   members: PreparationMemberView[];
   inventory: EquipmentInventoryItemView[];
 }
 
-export interface EquipEquipmentRequest {
-  action: 'equip';
+export interface AttributeAllocationRequest {
   revision: number;
-  memberId: string;
+  members: Array<{ memberId: string; points: AttributeAllocation }>;
+}
+
+export interface WorldView {
+  expeditionsRemaining: number;
+  expeditionDailyLimit: number;
+  areas: Array<{
+    id: string;
+    name: string;
+    description: string;
+    levelRange: { minimum: number; maximum: number };
+    project?: { name: string; percent: number };
+    available: boolean;
+    playable: boolean;
+    boss?: { unlocked: boolean; cleared: boolean };
+    missing: string[];
+  }>;
+  archiveUnlocked: boolean;
+}
+
+export interface FactionWorksView {
+  factionName: string;
+  crowns: number;
+  progressionRevision: number;
+  equipmentRevision: number;
+  initiatives: Array<{
+    id: string;
+    kind: 'route' | 'building';
+    name: string;
+    description: string;
+    targetCrowns: number;
+    contributedCrowns: number;
+  }>;
+}
+
+export interface ShopVisitView {
+  shopId: 'armourer' | 'tailor' | 'weaponsmith' | 'spellforge';
+  crowns: number;
+  equipmentRevision: number;
+  progressionRevision: number;
+  stock: Array<{ item: EquipmentInventoryItemView; price: number }>;
+  inventory: EquipmentInventoryItemView[];
+  buyback: Array<{ item: EquipmentInventoryItemView; price: number }>;
+  levels: FactionWorksView['initiatives'];
+}
+
+export interface FactionContributionRequest {
+  initiativeId: string;
+  requestedCrowns: number;
+  requestId: string;
+  progressionRevision: number;
+}
+
+export interface FactionContributionResponse {
+  works: FactionWorksView;
+  chargedCrowns: number;
+}
+
+export interface VaultView {
+  unlocked: boolean;
+  capacity: number;
+  vaultRevision: number;
+  equipmentRevision: number;
+  inventory: EquipmentInventoryItemView[];
+  items: EquipmentInventoryItemView[];
+}
+
+export interface VaultStatusView {
+  unlocked: boolean;
+  capacity: number;
+  stored: number;
+  revision: number;
+}
+
+export interface VaultWithdrawalRequest {
+  instanceId: string;
+  vaultRevision: number;
+  equipmentRevision: number;
+}
+
+export interface VaultDepositRequest {
+  instanceIds: string[];
+  vaultRevision: number;
+  equipmentRevision: number;
+}
+
+export interface VaultDepositResponse {
+  preparation: PreparationView;
+  vaultRevision: number;
+}
+
+export interface EquipmentLoadoutEntryRequest {
   slot: EquipmentSlotView['slot'];
   instanceId: string;
 }
 
-export interface UnequipEquipmentRequest {
-  action: 'unequip';
-  revision: number;
+export interface EquipmentMemberLoadoutRequest {
   memberId: string;
-  slot: EquipmentSlotView['slot'];
+  equipment: EquipmentLoadoutEntryRequest[];
 }
 
-export type EquipmentLoadoutRequest =
-  | EquipEquipmentRequest
-  | UnequipEquipmentRequest;
-
-export interface TurnCombatantView extends CombatantView {
-  health: number;
+export interface EquipmentLoadoutRequest {
+  revision: number;
+  inventoryOrder: string[];
+  members: EquipmentMemberLoadoutRequest[];
 }
 
 export interface ExpeditionEventOptionView {
@@ -124,48 +215,18 @@ export interface ExpeditionEventOptionView {
   description: string;
 }
 
-export interface BasicAttackRequest {
-  kind: 'basic-attack';
-  actorId: string;
-  targetId: string;
-  version: number;
-}
-
-export interface SkillRequest {
-  kind: 'skill';
-  actorId: string;
-  skillId: string;
-  targetId: string;
-  version: number;
-}
-
-export type CombatActionRequest = BasicAttackRequest | SkillRequest;
-
-export interface CombatSkillView extends EquipmentSkillView {
-  iconKey: 'dagger' | 'slash' | 'heal' | 'shield';
-  cooldownRemaining: number;
-  targeting: {
-    side: 'enemy' | 'ally' | 'self';
-    selection: 'single' | 'all';
-    canTargetSelf: boolean;
-    livingOnly: boolean;
-  };
-}
-
-export interface TurnCombatView {
-  name: string;
-  round: number;
-  version: number;
-  currentActorId: string;
-  combatants: TurnCombatantView[];
-  skills: CombatSkillView[];
-  recentActions: CombatActionView[];
-}
-
 export type ExpeditionStageView =
   | {
-      kind: 'combat';
-      combat: TurnCombatView;
+      kind: 'auto-combat';
+      fight: import('./auto-combat.js').AutoCombatFight;
+      buffs: import('./auto-combat.js').AutoCombatBuffRanks;
+    }
+  | {
+      kind: 'choose';
+      offers: import('./auto-combat.js').AutoCombatBuffId[];
+      buffs: import('./auto-combat.js').AutoCombatBuffRanks;
+      fight?: import('./auto-combat.js').AutoCombatFight;
+      summary?: { title: string; description: string; details: string[] };
     }
   | {
       kind: 'event';
@@ -178,25 +239,44 @@ export type ExpeditionStageView =
       title: string;
       description: string;
       details: string[];
+      fight?: import('./auto-combat.js').AutoCombatFight;
     }
   | {
       kind: 'complete';
-      supplies: number;
+      bossVictory?: boolean;
+      crowns: number;
       rareRewards: string[];
+      equipmentRewards: EquipmentInventoryItemView[];
+      inventory: EquipmentInventoryItemView[];
+      equipmentRevision?: number;
+      vault?: { capacity: number; stored: number };
+      marketplaceUnlocked?: boolean;
+      fight?: import('./auto-combat.js').AutoCombatFight;
+      experienceResult?: ExperienceResult;
     };
+
+export interface EquipmentRewardResolutionRequest {
+  equipmentRevision: number;
+  inventoryOrder: string[];
+  trashRewardInstanceIds: string[];
+  trashInventoryInstanceIds: string[];
+  sellRewardInstanceIds?: string[];
+  sellInventoryInstanceIds?: string[];
+}
 
 export interface ExpeditionView {
   status: ExpeditionStatus;
+  resultsAcknowledged: boolean;
+  areaId?: string;
   position: number;
   encounterCount: number;
   squad: ExpeditionMemberView[];
   stage: ExpeditionStageView;
-  playback: CombatActionView[];
 }
 
 export interface ExpeditionActionRequest {
   position: number;
-  action: ExpeditionAction | CombatActionRequest;
+  action: ExpeditionAction;
 }
 
 export interface ExpeditionAdvanceRequest {

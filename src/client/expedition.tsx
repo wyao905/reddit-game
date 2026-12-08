@@ -1,759 +1,439 @@
 import './index.css';
+import './fantasy-theme.css';
 
-import { requestExpandedMode } from '@devvit/web/client';
-import { StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { applyPlaybackAction, playbackDuration } from './combat-playback.js';
+import { combatBuffs } from '../shared/auto-combat-buffs.js';
+import type { AutoCombatAction } from '../shared/auto-combat.js';
+import type { ApiErrorResponse, AttributeAllocationRequest, EquipmentLoadoutRequest, EquipmentRewardResolutionRequest,
+  ExpeditionView, FactionContributionRequest, FactionContributionResponse, FactionWorksView, PreparationView,
+  ShopVisitView,
+  VaultDepositRequest, VaultDepositResponse, VaultStatusView, VaultWithdrawalRequest, VaultView,
+  WorldView } from '../shared/api.js';
+import type { BattlefieldControl, BattlefieldScene } from './auto-battlefield.js';
+import { ExpeditionResults } from './expedition-results.js';
 import { PreparationScreen } from './preparation.js';
-import type {
-  ApiErrorResponse,
-  CombatActionView,
-  CombatActionRequest,
-  CombatantView,
-  CombatSkillView,
-  EquipmentSlotView,
-  ExpeditionMemberView,
-  ExpeditionView,
-  PreparationView,
-} from '../shared/api.js';
+import { GameHeader } from './game-header.js';
+import { FactionWorksScreen } from './faction-works.js';
+import { ShopScreen } from './shop.js';
+import { VaultScreen } from './vault.js';
+import { AreaSelectionScreen, MainMenu } from './menu.js';
+import { destinationAfterPlay, destinationAfterResults } from './navigation.js';
 
-interface CombatantDetails {
-  combatant: CombatantView;
-  health: number;
-  blockChance?: number;
-  equipment?: EquipmentSlotView[];
-}
-
-interface PlaybackState {
-  health: Record<string, number>;
-  activeActorId?: string;
-  actions: CombatActionView[];
-}
+type Screen = 'title' | 'loading' | 'menu' | 'works' | 'shop' | 'building' | 'areas' | 'squad' | 'vault' | 'discoveries' | 'expedition';
+type SquadOrigin = 'menu' | 'areas';
 
 function App() {
-  const [expedition, setExpedition] = useState<ExpeditionView>();
+  const [screen, setScreen] = useState<Screen>('title');
+  const [world, setWorld] = useState<WorldView>();
   const [preparation, setPreparation] = useState<PreparationView>();
-  const [preparing, setPreparing] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const [vault, setVault] = useState<VaultView>();
+  const [vaultStatus, setVaultStatus] = useState<VaultStatusView>();
+  const [works, setWorks] = useState<FactionWorksView>();
+  const [shop, setShop] = useState<ShopVisitView>();
+  const shopActionInFlight = useRef(false);
+  const [buildingId, setBuildingId] = useState<'archive' | 'marketplace'>('archive');
+  const [discoveryOrigin, setDiscoveryOrigin] = useState<'menu' | 'building'>('menu');
+  const [discoveryList, setDiscoveryList] = useState<Array<{ id: string; name: string; description: string; found: boolean }>>([]);
+  const [contributionMessage, setContributionMessage] = useState<string>();
+  const pendingContribution = useRef<FactionContributionRequest | undefined>(undefined);
+  const [expedition, setExpedition] = useState<ExpeditionView>();
+  const [selectedAreaId, setSelectedAreaId] = useState<string>();
+  const [squadOrigin, setSquadOrigin] = useState<SquadOrigin>('menu');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
-  const [details, setDetails] = useState<CombatantDetails>();
-  const [playback, setPlayback] = useState<PlaybackState>();
-  const [selectedSkillId, setSelectedSkillId] = useState<string>();
-  const [skipAnimations, setSkipAnimations] = useState(loadSkipAnimations);
+  const [confirmAbort, setConfirmAbort] = useState(false);
 
-  useEffect(() => { void loadCurrent(); }, []);
+  async function request<T>(url: string, method = 'GET', body?: object): Promise<T> {
+    const response = await fetch(url, { method,
+      ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    const result = await response.json() as T | ApiErrorResponse;
+    if (!response.ok || (result && typeof result === 'object' && 'message' in result)) {
+      throw new Error(result && typeof result === 'object' && 'message' in result ? result.message : 'Request failed.');
+    }
+    return result as T;
+  }
 
-  async function loadCurrent(): Promise<void> {
-    try {
-      const [expeditionResponse, equipmentResponse] = await Promise.all([
-        fetch('/api/expeditions/current', { method: 'POST' }),
-        fetch('/api/equipment'),
+  async function run(action: () => Promise<void>): Promise<void> {
+    setLoading(true); setError(undefined);
+    try { await action(); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to update the expedition.'); }
+    finally { setLoading(false); }
+  }
+
+  function play(): void {
+    setScreen('loading');
+    void run(async () => {
+      const [nextWorld, nextPreparation] = await Promise.all([
+        request<WorldView>('/api/world'), request<PreparationView>('/api/equipment'),
       ]);
-      if (expeditionResponse.status !== 404) {
-        setExpedition(await readExpedition(expeditionResponse));
+      setWorld(nextWorld); setPreparation(nextPreparation);
+      const current = await fetch('/api/expeditions/current', { method: 'POST' });
+      if (current.status === 404) {
+        setScreen(destinationAfterPlay());
       } else {
-        setPreparing(true);
+        const next = await current.json() as ExpeditionView | ApiErrorResponse;
+        if (!current.ok || 'message' in next) throw new Error('message' in next ? next.message : 'Unable to load expedition.');
+        setExpedition(next);
+        setScreen(destinationAfterPlay(next));
       }
-      setPreparation(await readPreparation(equipmentResponse));
-    } catch (requestError) {
-      setError(errorMessage(requestError));
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  async function updateEquipment(body: object): Promise<void> {
-    setLoading(true);
-    setError(undefined);
-    try {
-      const response = await fetch('/api/equipment/loadout', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      setPreparation(await readPreparation(response));
-    } catch (requestError) {
-      setError(errorMessage(requestError));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function startExpedition(): Promise<void> {
-    setLoading(true);
-    setError(undefined);
-    try {
-      const response = await fetch('/api/expeditions/start', { method: 'POST' });
-      setExpedition(await readExpedition(response));
-      setPreparing(false);
-    } catch (requestError) {
-      setError(errorMessage(requestError));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function update(
-    endpoint: string,
-    body?: object,
-    animateCombat = false
-  ): Promise<void> {
-    setLoading(true);
-    setError(undefined);
-    try {
-      const response = await fetch(
-        endpoint,
-        body
-          ? {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(body),
-            }
-          : { method: 'POST' }
-      );
-      const next = await readExpedition(response);
-      if (
-        animateCombat &&
-        !skipAnimations &&
-        expedition?.stage.kind === 'combat' &&
-        next.playback.length > 0
-      ) {
-        let health = Object.fromEntries(
-          expedition.stage.combat.combatants.map((unit) => [unit.id, unit.health])
-        );
-        const actions: CombatActionView[] = [];
-        for (const action of next.playback) {
-          health = applyPlaybackAction(health, action);
-          actions.push(action);
-          setPlayback({
-            health: { ...health },
-            activeActorId: action.actorId,
-            actions: [...actions],
-          });
-          await wait(playbackDuration(action));
-        }
-      }
-      setExpedition(next);
-      setPlayback(undefined);
-    } catch (requestError) {
-      setPlayback(undefined);
-      setError(errorMessage(requestError));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const currentActorId =
-    expedition?.stage.kind === 'combat'
-      ? expedition.stage.combat.currentActorId
-      : undefined;
-  const currentCombatVersion =
-    expedition?.stage.kind === 'combat'
-      ? expedition.stage.combat.version
-      : undefined;
-  useEffect(() => {
-    setSelectedSkillId(undefined);
-  }, [currentActorId, currentCombatVersion]);
-
-  if (checking) return <Landing message="Checking for an active expedition…" />;
-  if (preparing && preparation) {
-    return (
-      <PreparationScreen
-        preparation={preparation}
-        loading={loading}
-        error={error}
-        onEquip={(memberId, slot, instanceId) =>
-          void updateEquipment({
-            action: 'equip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-            instanceId,
-          })}
-        onStart={() => void startExpedition()}
-        onUnequip={(memberId, slot) =>
-          void updateEquipment({
-            action: 'unequip',
-            revision: preparation.revision,
-            memberId,
-            slot,
-          })}
-      />
-    );
-  }
-  if (!expedition) {
-    return <Landing message="Unable to load expedition preparation." error={error} />;
-  }
-
-  const stage = expedition.stage;
-  const displayedSquad = expedition.squad.map((member) => ({
-    ...member,
-    health: playback?.health[member.id] ?? member.health,
-  }));
-  const activeActorId =
-    playback?.activeActorId ??
-    (stage.kind === 'combat' ? stage.combat.currentActorId : undefined);
-  return (
-    <main className="game-shell">
-      <header>
-        <div><p className="eyebrow">Active expedition</p><h1>Veiled Frontier</h1></div>
-        <div className="header-controls">
-          <p className="round-counter">Encounter {expedition.position} / {expedition.encounterCount}</p>
-          <label className="animation-toggle">
-            <input
-              checked={skipAnimations}
-              disabled={loading}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                setSkipAnimations(enabled);
-                saveSkipAnimations(enabled);
-              }}
-              type="checkbox"
-            />
-            Skip combat animations
-          </label>
-          <button
-            className="expand-button"
-            onClick={(event) => {
-              try {
-                requestExpandedMode(event.nativeEvent as PointerEvent, 'game');
-              } catch (requestError) {
-                setError(errorMessage(requestError));
-              }
-            }}
-          >
-            Expand Game
-          </button>
-        </div>
-      </header>
-
-      <Progress expedition={expedition} />
-      <Squad
-        actions={stage.kind === 'combat' ? stage.combat.skills : []}
-        activeActorId={activeActorId}
-        loading={loading}
-        onTarget={(targetId) => {
-          if (stage.kind !== 'combat' || !selectedSkillId) return;
-          const skill = stage.combat.skills.find(
-            (candidate) => candidate.id === selectedSkillId
-          );
-          if (!skill || skill.targeting.side === 'enemy') return;
-          void update(
-            '/api/expeditions/action',
-            {
-              position: expedition.position,
-              action: {
-                kind: 'skill',
-                actorId: stage.combat.currentActorId,
-                skillId: skill.id,
-                targetId,
-                version: stage.combat.version,
-              },
-            },
-            true
-          );
-        }}
-        onDetails={setDetails}
-        onSelectSkill={setSelectedSkillId}
-        selectedSkillId={selectedSkillId}
-        squad={displayedSquad}
-      />
-
-      {stage.kind === 'combat' && (
-        <Combat
-          expedition={expedition}
-          activeActorId={activeActorId}
-          health={playback?.health}
-          loading={loading}
-          playbackActions={playback?.actions}
-          onDetails={setDetails}
-          selectedSkillId={selectedSkillId}
-          act={(action) => update(
-            '/api/expeditions/action',
-            {
-              position: expedition.position,
-              action,
-            },
-            true
-          )}
-        />
-      )}
-
-      {stage.kind === 'event' && (
-        <section className="story-card">
-          <p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
-          <div className="choice-list">
-            {stage.options.map((option) => (
-              <button key={option.action} disabled={loading} onClick={() =>
-                update('/api/expeditions/action', {
-                  position: expedition.position,
-                  action: option.action,
-                })
-              }>
-                <strong>{option.label}</strong><span>{option.description}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {stage.kind === 'summary' && (
-        <section className="story-card summary-card">
-          <p className="eyebrow">Encounter summary</p><h2>{stage.title}</h2><p>{stage.description}</p>
-            {expedition.playback.length > 0 && (
-              <ActionLog actions={expedition.playback} />
-            )}
-          <ul>{stage.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
-          <button disabled={loading} onClick={() => update('/api/expeditions/advance', {
-            position: expedition.position,
-          })}>{loading ? 'Continuing…' : 'Continue'}</button>
-        </section>
-      )}
-
-      {stage.kind === 'complete' && (
-        <section className={`story-card result-${expedition.status}`}>
-          <p className="eyebrow">Expedition complete</p>
-          <h2>{expedition.status === 'success' ? 'The squad returned victorious' : 'The expedition was forced to retreat'}</h2>
-          <p>Rewards earned: {stage.supplies} supplies</p>
-          {stage.rareRewards.length > 0 && <p>Rare discoveries: {stage.rareRewards.join(', ')}</p>}
-          {expedition.status === 'failure' && <p>Rare rewards were lost; 20% of basic supplies were recovered.</p>}
-          <button disabled={loading} onClick={() => setPreparing(true)}>
-            Prepare next expedition
-          </button>
-        </section>
-      )}
-
-      {error && <p className="error">{error}</p>}
-      {details && (
-        <DetailsModal details={details} onClose={() => setDetails(undefined)} />
-      )}
-    </main>
-  );
-}
-
-function Landing(props: {
-  message: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  disabled?: boolean;
-  error?: string | undefined;
-}) {
-  return (
-    <main className="landing-shell"><section className="landing-card">
-      <p className="eyebrow">Expedition prototype</p><h1>Veiled Frontier</h1><p>{props.message}</p>
-      {props.actionLabel && <button onClick={props.onAction} disabled={props.disabled}>{props.actionLabel}</button>}
-      {props.error && <p className="error">{props.error}</p>}
-    </section></main>
-  );
-}
-
-function Progress({ expedition }: { expedition: ExpeditionView }) {
-  return (
-    <div className="expedition-progress" aria-label="Expedition progress">
-      {Array.from({ length: expedition.encounterCount }, (_, index) => (
-        <span key={index} className={
-          index + 1 < expedition.position ? 'completed' :
-            index + 1 === expedition.position ? 'current' : ''
-        }>{index + 1}</span>
-      ))}
-    </div>
-  );
-}
-
-function Squad(props: {
-  squad: ExpeditionMemberView[];
-  actions: CombatSkillView[];
-  activeActorId?: string | undefined;
-  loading: boolean;
-  onDetails: (details: CombatantDetails) => void;
-  onSelectSkill: (skillId: string | undefined) => void;
-  onTarget: (targetId: string) => void;
-  selectedSkillId?: string | undefined;
-}) {
-  const selectedSkill = props.actions.find(
-    (skill) => skill.id === props.selectedSkillId
-  );
-  return (
-    <section className="squad-status"><h2>Expedition squad</h2><div className="combatant-list squad-list">
-      {props.squad.map((member) => (
-        <Combatant
-          active={props.activeActorId === member.id}
-          actionControls={props.activeActorId === member.id
-            ? (
-                <ActionButtons
-                  loading={props.loading}
-                  onSelect={props.onSelectSkill}
-                  selectedSkillId={props.selectedSkillId}
-                  skills={props.actions}
-                />
-              )
-            : undefined}
-          combatant={member}
-          equipment={member.equipment}
-          health={member.health}
-          key={member.id}
-          onDetails={() => props.onDetails({
-            combatant: member,
-            health: member.health,
-            blockChance: member.blockChance,
-            equipment: member.equipment,
-          })}
-          targetAction={isFriendlyTarget(
-            member,
-            props.activeActorId,
-            selectedSkill
-          )
-            ? (
-                <TargetActionButton
-                  disabled={props.loading}
-                  label={selectedSkill?.name ?? 'Skill'}
-                  onClick={() => props.onTarget(member.id)}
-                />
-              )
-            : undefined}
-        />
-      ))}
-    </div></section>
-  );
-}
-
-function isFriendlyTarget(
-  member: ExpeditionMemberView,
-  activeActorId: string | undefined,
-  skill: CombatSkillView | undefined
-): boolean {
-  if (!skill || skill.targeting.side === 'enemy') return false;
-  if (skill.targeting.livingOnly && member.health <= 0) return false;
-  if (skill.targeting.side === 'self') return member.id === activeActorId;
-  return skill.targeting.canTargetSelf || member.id !== activeActorId;
-}
-
-function Combat(props: {
-  expedition: ExpeditionView;
-  activeActorId?: string | undefined;
-  health?: Record<string, number> | undefined;
-  loading: boolean;
-  playbackActions?: CombatActionView[] | undefined;
-  onDetails: (details: CombatantDetails) => void;
-  selectedSkillId?: string | undefined;
-  act: (action: CombatActionRequest) => void;
-}) {
-  if (props.expedition.stage.kind !== 'combat') return null;
-  const combat = props.expedition.stage.combat;
-  const actor = combat.combatants.find(
-    (unit) => unit.id === combat.currentActorId
-  );
-  const actingCombatant = combat.combatants.find(
-    (unit) => unit.id === props.activeActorId
-  );
-  const enemies = combat.combatants.filter((unit) => unit.side === 'enemy');
-  const selectedSkill = combat.skills.find(
-    (skill) => skill.id === props.selectedSkillId
-  );
-  const targetsEnemies =
-    !selectedSkill || selectedSkill.targeting.side === 'enemy';
-
-  function useAction(targetId: string): void {
-    if (selectedSkill) {
-      props.act({
-        kind: 'skill',
-        actorId: combat.currentActorId,
-        skillId: selectedSkill.id,
-        targetId,
-        version: combat.version,
-      });
-      return;
-    }
-    props.act({
-      kind: 'basic-attack',
-      actorId: combat.currentActorId,
-      targetId,
-      version: combat.version,
     });
   }
 
-  return (
-    <section className="combat-stage">
-      <div className="combat-heading">
-        <div><p className="eyebrow">Combat</p><h2>{combat.name}</h2></div>
-        <span>Round {combat.round}</span>
-      </div>
-      <section className="enemy-grid">
-        {enemies.map((target) => (
-          <article className="target-card" key={target.id}>
-            <Combatant
-              active={props.activeActorId === target.id}
-              combatant={target}
-              equipment={props.expedition.squad.find(
-                (member) => member.id === target.id
-              )?.equipment}
-              health={props.health?.[target.id] ?? target.health}
-              onDetails={() => {
-                const member = props.expedition.squad.find(
-                  (candidate) => candidate.id === target.id
-                );
-                props.onDetails({
-                  combatant: target,
-                  health: props.health?.[target.id] ?? target.health,
-                  ...(member
-                    ? {
-                        blockChance: member.blockChance,
-                        equipment: member.equipment,
-                      }
-                    : {}),
-                });
-              }}
-              targetAction={targetsEnemies &&
-                (props.health?.[target.id] ?? target.health) > 0
-                ? (
-                    <TargetActionButton
-                      disabled={props.loading}
-                      label={selectedSkill?.name ?? 'Attack'}
-                      onClick={() => useAction(target.id)}
-                    />
-                  )
-                : undefined}
-            />
-          </article>
-        ))}
-      </section>
-      <section className="combat-log" aria-live="polite">
-        <h2>
-          {props.playbackActions
-            ? `${actingCombatant?.name ?? 'Combatant'} is acting`
-            : `${actor?.name ?? 'Squad member'} is awaiting orders`}
-        </h2>
-        {(props.playbackActions ?? combat.recentActions).length === 0
-          ? <p>Choose a living target.</p>
-          : <ActionLog
-              actions={props.playbackActions ?? combat.recentActions}
-            />}
-      </section>
-    </section>
-  );
-}
+  function openSquad(origin: SquadOrigin): void {
+    void run(async () => {
+      const [nextPreparation, nextVaultStatus] = await Promise.all([
+        request<PreparationView>('/api/equipment'), request<VaultStatusView>('/api/vault/status'),
+      ]);
+      setPreparation(nextPreparation);
+      setVaultStatus(nextVaultStatus);
+      setSquadOrigin(origin); setScreen('squad');
+    });
+  }
 
-function ActionButtons(props: {
-  skills: CombatSkillView[];
-  selectedSkillId?: string | undefined;
-  loading: boolean;
-  onSelect: (skillId: string | undefined) => void;
-}) {
-  return (
-    <div className="card-actions" aria-label="Combat actions">
-      <button
-        aria-label="Basic Attack"
-        className={`action-icon-button ${props.selectedSkillId === undefined ? 'selected' : ''}`}
-        data-tooltip="Basic Attack"
-        disabled={props.loading}
-        onClick={() => props.onSelect(undefined)}
-        title="Basic Attack"
-        type="button"
-      >
-        <ActionIcon iconKey="attack" />
-      </button>
-      {props.skills.map((skill) => (
-        <button
-          aria-label={skill.name}
-          className={`action-icon-button ${props.selectedSkillId === skill.id ? 'selected' : ''}`}
-          data-tooltip={skill.name}
-          disabled={props.loading || skill.cooldownRemaining > 0}
-          key={skill.id}
-          onClick={() => props.onSelect(skill.id)}
-          title={skill.name}
-          type="button"
-        >
-          <ActionIcon iconKey={skill.iconKey} />
-          {skill.cooldownRemaining > 0 && (
-            <span className="cooldown-badge">{skill.cooldownRemaining}</span>
-          )}
-        </button>
-      ))}
+  function openAreas(): void {
+    void run(async () => {
+      setWorld(await request<WorldView>('/api/world'));
+      setSelectedAreaId(undefined); setScreen('areas');
+    });
+  }
+
+  function openVault(): void {
+    void run(async () => {
+      setVault(await request<VaultView>('/api/vault'));
+      setScreen('vault');
+    });
+  }
+
+  function withdrawVaultItem(instanceId: string): void {
+    if (!vault || loading) return;
+    void run(async () => setVault(await request<VaultView>('/api/vault/withdraw', 'POST', {
+      instanceId, vaultRevision: vault.vaultRevision,
+      equipmentRevision: vault.equipmentRevision,
+    } satisfies VaultWithdrawalRequest)));
+  }
+
+  function sendToVault(instanceIds: string[]): void {
+    if (!preparation || !vaultStatus || loading) return;
+    void run(async () => {
+      const result = await request<VaultDepositResponse>('/api/vault/deposit', 'POST', {
+        instanceIds, equipmentRevision: preparation.revision, vaultRevision: vaultStatus.revision,
+      } satisfies VaultDepositRequest);
+      setPreparation(result.preparation);
+      setVaultStatus({ ...vaultStatus, stored: vaultStatus.stored + instanceIds.length,
+        revision: result.vaultRevision });
+    });
+  }
+
+  function openWorks(): void {
+    void run(async () => {
+      setWorks(await request<FactionWorksView>('/api/settlement'));
+      setContributionMessage(undefined);
+      setScreen('works');
+    });
+  }
+
+  const shopStorageKey = 'veiled-frontier:shop-visit';
+  function currentShopVisit(): { shopId: ShopVisitView['shopId']; visitId: string } | undefined {
+    try { const stored = sessionStorage.getItem(shopStorageKey);
+      return stored ? JSON.parse(stored) as { shopId: ShopVisitView['shopId']; visitId: string } : undefined;
+    } catch { return undefined; }
+  }
+
+  async function loadShop(shopId: ShopVisitView['shopId']): Promise<void> {
+      const existing = currentShopVisit();
+      const visitId = existing?.shopId === shopId ? existing.visitId : crypto.randomUUID();
+      const next = await request<ShopVisitView>('/api/shop/open', 'POST', { shopId, visitId });
+      try { sessionStorage.setItem(shopStorageKey, JSON.stringify({ shopId, visitId })); } catch { /* Visit stays active in memory. */ }
+      setShop(next);
+      setScreen('shop');
+  }
+
+  function openShop(shopId: ShopVisitView['shopId']): void {
+    void run(() => loadShop(shopId));
+  }
+
+  function closeShop(destination: 'works' | 'title'): void {
+    const visit = currentShopVisit();
+    try { sessionStorage.removeItem(shopStorageKey); } catch { /* No browser storage. */ }
+    setShop(undefined);
+    if (visit) void request<{ closed: boolean }>('/api/shop/close', 'POST', { visitId: visit.visitId })
+      .catch(() => { /* The server expiry also clears abandoned visits. */ });
+    if (destination === 'works') openWorks();
+    else setScreen('title');
+  }
+
+  function openBuilding(id: string): void {
+    if (/^(armourer|tailor|weaponsmith|spellforge)-1$/.test(id)) {
+      openShop(id.replace(/-1$/, '') as ShopVisitView['shopId']);
+    } else if (id === 'vault') openVault();
+    else if (id === 'marketplace' || id === 'archive') {
+      setBuildingId(id); setScreen('building');
+    }
+  }
+
+  function shopAction(action: 'buy' | 'sell' | 'buyback' | 'reorder', itemId?: string,
+    inventoryOrder?: string[]): void {
+    if (!shop || loading || shopActionInFlight.current) return;
+    const visit = currentShopVisit();
+    if (!visit) { setError('Shop visit expired. Reopen the shop.'); return; }
+    shopActionInFlight.current = true;
+    void run(async () => {
+      try {
+        const next = await request<ShopVisitView>('/api/shop/action', 'POST', {
+          visitId: visit.visitId, action, itemId, inventoryOrder,
+          equipmentRevision: shop.equipmentRevision, progressionRevision: shop.progressionRevision,
+        });
+        setShop(next);
+        setWorks((current) => current && { ...current, crowns: next.crowns,
+          progressionRevision: next.progressionRevision, equipmentRevision: next.equipmentRevision });
+      } finally { shopActionInFlight.current = false; }
+    });
+  }
+
+  function openDiscoveries(origin: 'menu' | 'building' = 'menu'): void {
+    void run(async () => {
+      setDiscoveryList(await request<typeof discoveryList>('/api/discoveries'));
+      setDiscoveryOrigin(origin);
+      setScreen('discoveries');
+    });
+  }
+
+  function contribute(initiativeId: string, requestedCrowns: number): void {
+    if (!works || loading) return;
+    const previous = pendingContribution.current;
+    const command: FactionContributionRequest = previous &&
+      previous.initiativeId === initiativeId && previous.requestedCrowns === requestedCrowns &&
+      previous.progressionRevision === works.progressionRevision
+      ? previous
+      : { initiativeId, requestedCrowns, progressionRevision: works.progressionRevision,
+          requestId: globalThis.crypto.randomUUID() };
+    pendingContribution.current = command;
+    void run(async () => {
+      const result = await request<FactionContributionResponse>('/api/settlement/fund', 'POST', command);
+      pendingContribution.current = undefined;
+      setWorks(result.works);
+      setWorld(await request<WorldView>('/api/world'));
+      setContributionMessage(`Contributed ${result.chargedCrowns} Crowns.`);
+      const funded = result.works.initiatives.find((entry) => entry.id === initiativeId);
+      if (screen === 'shop' && shop) {
+        const visit = currentShopVisit();
+        if (visit) setShop(await request<ShopVisitView>('/api/shop/open', 'POST', visit));
+      } else if (funded?.kind === 'building' && funded.contributedCrowns >= funded.targetCrowns) {
+        if (/^(armourer|tailor|weaponsmith|spellforge)-1$/.test(initiativeId)) {
+          await loadShop(initiativeId.replace(/-1$/, '') as ShopVisitView['shopId']);
+        } else if (initiativeId === 'vault') {
+          setVault(await request<VaultView>('/api/vault')); setScreen('vault');
+        } else if (initiativeId === 'archive' || initiativeId === 'marketplace') {
+          setBuildingId(initiativeId); setScreen('building');
+        }
+      }
+    });
+  }
+
+  function startExpedition(areaId: string, kind: 'normal' | 'boss' = 'normal'): void {
+    void run(async () => {
+      setExpedition(await request<ExpeditionView>('/api/expeditions/start', 'POST', { areaId, kind }));
+      setScreen('expedition');
+    });
+  }
+
+  function abortExpedition(): void {
+    if (loading) return;
+    void run(async () => {
+      await request<{ aborted: boolean }>('/api/expeditions/abort', 'POST');
+      setExpedition(undefined);
+      setConfirmAbort(false);
+      setSelectedAreaId(undefined);
+      setScreen('areas');
+      setWorld(await request<WorldView>('/api/world'));
+    });
+  }
+
+  function updateEquipment(body: EquipmentLoadoutRequest): void {
+    void run(async () => setPreparation(await request<PreparationView>('/api/equipment/loadout', 'PUT', body)));
+  }
+
+  function updateAttributes(body: AttributeAllocationRequest): void {
+    void run(async () => setPreparation(await request<PreparationView>('/api/squad/attributes', 'PUT', body)));
+  }
+
+  function renameMember(memberId: string, name: string, revision: number): void {
+    void run(async () => setPreparation(await request<PreparationView>('/api/squad/member/name', 'PUT', {
+      memberId, name, revision,
+    })));
+  }
+
+  function updateExpedition(path: string, body: object): void {
+    void run(async () => setExpedition(await request<ExpeditionView>(path, 'POST', body)));
+  }
+
+  function closeResults(): void {
+    void run(async () => {
+      await request<{ closed: boolean }>('/api/expeditions/results/close', 'POST');
+      setScreen(destinationAfterResults());
+    });
+  }
+
+  function resolveResults(body: EquipmentRewardResolutionRequest): void {
+    void run(async () => {
+      setPreparation(await request<PreparationView>('/api/expeditions/rewards/resolve', 'POST', body));
+      setScreen(destinationAfterResults());
+    });
+  }
+
+  function renderScreen() {
+  if (screen === 'title') return <main className="game-shell title-screen"><h1>Veiled Frontier</h1>
+    <p>Beyond the known world, a secret waits.</p><div aria-hidden="true" className="title-landscape" />
+    <button onClick={play} type="button">Play</button>{error && <p role="alert" className="error">{error}</p>}</main>;
+  if (screen === 'loading') return <main className="game-shell"><h1>Loading</h1><p>Preparing your expedition…</p>{error && <p role="alert" className="error">{error}</p>}</main>;
+  if (screen === 'menu' && world) return <MainMenu world={world} loading={loading} error={error}
+    onSquad={() => openSquad('menu')} onAreas={openAreas} onWorks={openWorks}
+    onDiscoveries={() => openDiscoveries()} />;
+  if (screen === 'discoveries') return <main className="game-shell"><header><h1>Discoveries</h1>
+    <button onClick={() => setScreen(discoveryOrigin)} type="button">Back</button></header>
+    <div className="area-card-list">{discoveryList.map((item) => <section className="area-card" key={item.id}>
+      <span className="discovery-tile" title={item.found ? item.name : 'Undiscovered'}>{item.found ? '✦' : '?'}</span>
+      <h2>{item.found ? item.name : '???'}</h2><p>{item.found ? item.description : 'Undiscovered'}</p>
+    </section>)}</div></main>;
+  if (screen === 'works' && works) return <FactionWorksScreen works={works} loading={loading}
+    error={error} message={contributionMessage} onContribute={contribute}
+    onOpenBuilding={openBuilding} onBack={() => setScreen('menu')} />;
+  if (screen === 'shop' && shop) return <ShopScreen shop={shop} loading={loading} error={error}
+    onAction={shopAction} onFund={contribute} onBack={() => closeShop('works')} />;
+  if (screen === 'building') return <main className="game-shell"><header><div>
+    <p className="eyebrow">Vanguard Settlement</p><h1>{buildingId === 'archive' ? 'Archive' : 'Marketplace'}</h1>
+    </div><button onClick={() => setScreen('works')} type="button">Back</button></header>
+    {buildingId === 'archive' ? <><p>The Vanguard keeps a record of strange finds from the frontier.</p>
+      <p>Curious artifacts wait to be discovered.</p>
+      <button onClick={() => openDiscoveries('building')} type="button">View Discoveries</button></>
+      : <><p>Trade routes bring better prices to the settlement.</p>
+        <p>Shop goods cost 5% less, sold equipment earns 5% more, and expedition rewards can be sold.</p></>}
+    </main>;
+  if (screen === 'areas' && world) return <AreaSelectionScreen world={world} selectedAreaId={selectedAreaId}
+    loading={loading} error={error} onSelect={setSelectedAreaId} onStart={startExpedition}
+    onPrepare={() => openSquad('areas')} onBack={() => setScreen('menu')} />;
+  if (screen === 'vault' && vault) return <VaultScreen vault={vault} loading={loading}
+    error={error} onWithdraw={withdrawVaultItem} onBack={() => setScreen('works')} />;
+  if (screen === 'squad' && preparation && vaultStatus) {
+    const area = world?.areas.find((entry) => entry.id === selectedAreaId);
+    return <PreparationScreen preparation={preparation} areaName={squadOrigin === 'areas' ? area?.name : undefined}
+      loading={loading} error={error} onSave={updateEquipment}
+      onSaveAttributes={updateAttributes}
+      vaultStatus={vaultStatus} onSendToVault={sendToVault}
+      onRename={renameMember}
+      onBack={() => setScreen(squadOrigin)} />;
+  }
+  if (screen !== 'expedition' || !expedition) return <main className="game-shell"><h1>Unable to load the game</h1>{error && <p role="alert">{error}</p>}</main>;
+
+  const stage = expedition.stage;
+  const sceneFight = 'fight' in stage ? stage.fight : undefined;
+  const areaId = expedition.areaId ?? 'argent-frontier';
+  const battlefieldScene: BattlefieldScene = sceneFight
+    ? { kind: 'fight', fight: sceneFight, areaId }
+    : { kind: 'idle', units: expedition.squad, areaId };
+  const sceneKey = sceneFight ? `combat-${areaId}-${expedition.position}` : `idle-${areaId}-${expedition.position}-${stage.kind}`;
+  return <main className="game-shell">
+    <header><div><h1>Expedition</h1></div>
+      <div className="header-controls"><span>Encounter {expedition.position} / {expedition.encounterCount}</span>
+        {stage.kind !== 'complete' && <button disabled={loading} onClick={() => setConfirmAbort(true)} type="button">Abandon expedition</button>}</div></header>
+    <div className="expedition-progress" aria-label="Expedition progress">
+      {Array.from({ length: expedition.encounterCount }, (_, index) => <span key={index}
+        className={index + 1 < expedition.position ? 'completed' : index + 1 === expedition.position ? 'current' : ''}>{index + 1}</span>)}
     </div>
-  );
+    {stage.kind !== 'complete' && !sceneFight && <div className="expedition-health" aria-label="Squad health">
+      {expedition.squad.map((member) => <span key={member.id}>{member.name}: {member.health}/{member.maxHealth} HP</span>)}
+    </div>}
+    <div className="expedition-scene">
+    <AutoBattle key={sceneKey} scene={battlefieldScene} sceneKey={sceneKey}
+      playback={stage.kind === 'auto-combat'} error={error}
+      onContinue={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })}
+      pauseAdvance={confirmAbort} loading={loading} />
+    {stage.kind !== 'auto-combat' && <div className={`expedition-scene-overlay ${stage.kind === 'complete' ? '' : 'choice-overlay'}`}>
+    {stage.kind === 'event' && <section className="story-card expedition-choice-card"><p className="eyebrow">Event</p><h2>{stage.title}</h2><p>{stage.description}</p>
+      <div className="choice-list">{stage.options.map((option) => <button key={option.action} disabled={loading}
+        onClick={() => updateExpedition('/api/expeditions/action', { position: expedition.position, action: option.action })} type="button">
+        <strong>{option.label}</strong><span>{option.description}</span></button>)}</div></section>}
+    {stage.kind === 'summary' && <section className="story-card summary-card expedition-choice-card"><p className="eyebrow">Encounter summary</p><h2>{stage.title}</h2>
+      <p>{stage.description}</p><ul>{stage.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
+      <button disabled={loading} onClick={() => updateExpedition('/api/expeditions/advance', { position: expedition.position })} type="button">
+        {expedition.status !== 'active' || expedition.position === expedition.encounterCount ? 'See results' : 'Continue'}
+      </button></section>}
+    {stage.kind === 'choose' && <section className="auto-combat-upgrades expedition-choice-card">{sceneFight && <p className="eyebrow">Victory</p>}
+      {stage.summary && <><h2>{stage.summary.title}</h2><p>{stage.summary.description}</p>
+        <p className="expedition-outcome-details">{stage.summary.details.join(' · ')}</p></>}
+      <h3>Choose one upgrade</h3><div className="auto-combat-upgrade-grid">
+      {stage.offers.map((id) => { const rank = (stage.buffs[id] ?? 0) + 1;
+        return <button disabled={loading} key={id} onClick={() => updateExpedition('/api/expeditions/choose', { position: expedition.position, buffId: id })} type="button">
+          <strong>{combatBuffs[id].name} · Rank {rank}</strong><span>{combatBuffs[id].description(rank)}</span></button>; })}
+    </div></section>}
+    {stage.kind === 'complete' && <ExpeditionResults stage={stage} status={expedition.status} loading={loading}
+      onContinue={closeResults} onResolve={resolveResults} />}
+    </div>}
+    </div>
+    {confirmAbort && stage.kind !== 'complete' && <div className="modal-backdrop"><section aria-labelledby="abort-title" aria-modal="true" className="details-modal abort-modal" role="dialog">
+      <h2 id="abort-title">Abandon expedition?</h2>
+      <p>This run will end. You will receive no rewards and lose all Crowns and XP earned during it. Abandoning does not use a daily expedition.</p>
+      <div className="abort-actions"><button disabled={loading} onClick={() => setConfirmAbort(false)} type="button">Keep exploring</button>
+        <button disabled={loading} onClick={abortExpedition} type="button">Abandon expedition</button></div>
+    </section></div>}
+    {error && <p role="alert" className="error">{error}</p>}
+  </main>;
+  }
+
+  return <>
+    {screen !== 'title' && <GameHeader busy={loading}
+      onExit={() => { setError(undefined); if (screen === 'shop') closeShop('title'); else setScreen('title'); }} onError={setError} />}
+    {renderScreen()}
+  </>;
 }
 
-function ActionIcon(props: {
-  iconKey: 'attack' | CombatSkillView['iconKey'];
-}) {
-  if (props.iconKey === 'heal') {
-    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></svg>;
-  }
-  if (props.iconKey === 'shield') {
-    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 20 5v6c0 5.2-3.4 9.2-8 11-4.6-1.8-8-5.8-8-11V5zm0 3.2L7 7v4c0 3.5 2 6.4 5 7.9 3-1.5 5-4.4 5-7.9V7z" /></svg>;
-  }
-  if (props.iconKey === 'dagger') {
-    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m18.5 2-8.2 8.2 3.5 3.5L22 5.5V2zM8.9 11.6 6.5 14l-2-2L3 13.5l2 2L2 18.5 5.5 22l3-3 2 2 1.5-1.5-2-2 2.4-2.4z" /></svg>;
-  }
-  if (props.iconKey === 'slash') {
-    return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 2 22 3.5 5 20.5 2 22l1.5-3z" /><path d="m4 4 16 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
-  }
-  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 3 2-1 3 7 3-7 2 1-3 8 5 5-1.5 1.5-5-4.5-5 4.5L6 16l5-5z" /></svg>;
-}
-
-function Combatant(props: {
-  combatant: CombatantView;
-  health: number;
-  active?: boolean;
-  actionControls?: ReactNode | undefined;
-  equipment?: EquipmentSlotView[] | undefined;
-  onDetails: () => void;
-  targetAction?: ReactNode | undefined;
-}) {
-  const { combatant, health } = props;
-  const percent = Math.max(0, Math.round((health / combatant.maxHealth) * 100));
-  const mainHand = props.equipment?.find((item) => item.slot === 'mainHand');
-  const offHand = props.equipment?.find((item) => item.slot === 'offHand');
-  return (
-    <article className={`combatant-card ${health === 0 ? 'downed' : ''} ${props.active ? 'active-turn' : ''}`}>
-      <div className="combatant-heading">
-        <strong>{combatant.name}</strong>
-        <span>{health}/{combatant.maxHealth} HP</span>
-        <button
-          aria-label={`View ${combatant.name} details`}
-          className="details-button"
-          onClick={props.onDetails}
-          type="button"
-        >
-          !
-        </button>
-      </div>
-      <div className="health-track"><div className="health-fill" style={{ width: `${percent}%` }} /></div>
-      {props.equipment && (
-        <div className="hand-equipment">
-          <span>Main: {mainHand?.item?.name ?? 'Empty'}</span>
-          <span>Off: {offHand?.item?.name ?? 'Empty'}</span>
-        </div>
-      )}
-      {props.actionControls}
-      {props.targetAction}
-    </article>
-  );
-}
-
-function TargetActionButton(props: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className="target-action-button"
-      disabled={props.disabled}
-      onClick={props.onClick}
-      type="button"
-    >
-      {props.label}
-    </button>
-  );
-}
-
-function DetailsModal(props: {
-  details: CombatantDetails;
-  onClose: () => void;
-}) {
-  const { combatant, health } = props.details;
+function AutoBattle(props: { scene: BattlefieldScene; sceneKey: string; playback: boolean;
+  pauseAdvance: boolean; loading: boolean; error?: string | undefined; onContinue: () => void }) {
+  const [done, setDone] = useState(false);
+  const [playbackFailed, setPlaybackFailed] = useState(false);
+  const [recent, setRecent] = useState<AutoCombatAction[]>([]);
+  const skipRequested = useRef(false);
+  const element = useRef<HTMLDivElement>(null);
+  const control = useRef<BattlefieldControl | null>(null);
+  const continued = useRef(false);
+  const continueRef = useRef(props.onContinue);
+  continueRef.current = props.onContinue;
   useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') props.onClose();
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [props.onClose]);
-  return (
-    <div className="modal-backdrop" onClick={props.onClose} role="presentation">
-      <section
-        aria-label={`${combatant.name} details`}
-        aria-modal="true"
-        className="details-modal"
-        onClick={(event) => event.stopPropagation()}
-        role="dialog"
-      >
-        <div className="modal-heading">
-          <div><p className="eyebrow">Combatant details</p><h2>{combatant.name}</h2></div>
-          <button autoFocus aria-label="Close details" onClick={props.onClose}>×</button>
-        </div>
-        <p>{health}/{combatant.maxHealth} HP</p>
-        <dl className="details-stats">
-          <div><dt>Attack</dt><dd>{combatant.attack}</dd></div>
-          <div><dt>Magic</dt><dd>{combatant.magic}</dd></div>
-          <div><dt>Defense</dt><dd>{combatant.defense}</dd></div>
-          <div><dt>Resistance</dt><dd>{combatant.resistance}</dd></div>
-          <div><dt>Speed</dt><dd>{combatant.speed}</dd></div>
-          <div><dt>Critical chance</dt><dd>{Math.round(combatant.criticalChance * 100)}%</dd></div>
-          <div><dt>Critical damage</dt><dd>{Math.round(combatant.criticalDamage * 100)}%</dd></div>
-          {props.details.blockChance !== undefined && (
-            <div><dt>Block chance</dt><dd>{Math.round(props.details.blockChance * 100)}%</dd></div>
-          )}
-        </dl>
-        {props.details.equipment && (
-          <dl className="details-equipment">
-            {props.details.equipment.map((item) => (
-              <div key={item.slot}><dt>{item.label}</dt><dd>{item.item?.name ?? 'Empty'}</dd></div>
-            ))}
-          </dl>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function ActionLog(props: {
-  actions: CombatActionView[];
-}) {
-  return (
-    <ol className="action-log">
-      {props.actions.map((action, index) => (
-        <li
-          className={action.critical || action.blocked ? 'critical' : ''}
-          key={`${action.actorId}-${index}`}
-        >
-          {action.message}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-}
-
-const skipAnimationsKey = 'veiled-frontier:skip-animations';
-
-function loadSkipAnimations(): boolean {
-  try {
-    return localStorage.getItem(skipAnimationsKey) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function saveSkipAnimations(enabled: boolean): void {
-  try {
-    localStorage.setItem(skipAnimationsKey, String(enabled));
-  } catch {
-    // The preference remains active for this view when storage is unavailable.
-  }
-}
-
-async function readExpedition(response: Response): Promise<ExpeditionView> {
-  const body = (await response.json()) as ExpeditionView | ApiErrorResponse;
-  if (!response.ok || 'message' in body) throw new Error('message' in body ? body.message : 'Request failed.');
-  return body;
-}
-
-async function readPreparation(response: Response): Promise<PreparationView> {
-  const body = (await response.json()) as PreparationView | ApiErrorResponse;
-  if (!response.ok || 'message' in body) {
-    throw new Error('message' in body ? body.message : 'Request failed.');
-  }
-  return body;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unable to update the expedition.';
+    if (done && props.playback && !props.pauseAdvance && !props.loading && !props.error && !playbackFailed && !continued.current) {
+      continued.current = true;
+      continueRef.current();
+    }
+  }, [done, props.playback, props.pauseAdvance, props.loading, props.error, playbackFailed]);
+  useEffect(() => {
+    if (!element.current) return;
+    let active = true;
+    void import('./auto-battlefield.js').then(({ mountAutoCombatBattlefield }) =>
+      mountAutoCombatBattlefield(element.current!, props.scene,
+        (action) => { if (active && props.playback) setRecent((current) => [...current.slice(-3), action]); },
+        () => { if (active) setDone(true); }
+      )).then((mounted) => { if (active) { control.current = mounted;
+        if (props.scene.kind === 'fight' && (skipRequested.current || !props.playback)) mounted.skip();
+      } else mounted.destroy(); })
+      .catch(() => { if (active) { setDone(true); setPlaybackFailed(true); } });
+    return () => { active = false; control.current?.destroy(); control.current = null; };
+  }, [props.sceneKey]);
+  const fight = props.scene.kind === 'fight' ? props.scene.fight : undefined;
+  return <section className="auto-combat-screen">
+    {fight && <div className="auto-combat-status"><strong>{fight.name}</strong>
+      <span>{done ? fight.result === 'victory' ? 'Victory' : fight.result === 'timeout' ? 'Time ran out' : 'Squad defeated' : 'Combat in progress…'}</span></div>}
+    <div className="auto-combat-battlefield" ref={element} aria-label="Animated expedition battlefield" />
+    {fight && <><div className="auto-combat-playback-controls"><span>{done ? `${(fight.duration / 1000).toFixed(1)}s` : 'Combat in progress…'}</span>
+      {props.playback && !done && !playbackFailed && <button onClick={() => {
+        skipRequested.current = true;
+        control.current?.skip();
+      }} type="button">Skip</button>}</div>
+    <ol className="auto-combat-log" aria-live="polite">{recent.map((action, index) => <li key={`${action.at}-${index}`}>
+      {fight.units.find((unit) => unit.id === action.actorId)?.name ?? action.label} → {fight.units.find((unit) => unit.id === action.targetId)?.name ?? action.targetId}: {action.effect === 'taunt' ? 'taunt' : `${action.effect === 'heal' ? '+' : '-'}${action.amount}`}
+    </li>)}</ol></>}
+    {props.playback && done && !props.loading && (props.error || playbackFailed) &&
+      <button onClick={props.onContinue} type="button">Continue</button>}
+  </section>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

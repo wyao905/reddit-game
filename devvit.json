@@ -21,7 +21,7 @@
   "menu": {
     "items": [
       {
-        "label": "Create expedition prototype",
+        "label": "Create Veiled Frontier expedition",
         "description": "Create a playable Veiled Frontier expedition",
         "location": "subreddit",
         "forUserType": "moderator",

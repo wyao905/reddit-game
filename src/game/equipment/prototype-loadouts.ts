@@ -1,15 +1,15 @@
 import type { EquipmentLoadout } from './types.js';
 
 export const prototypeLoadouts: Record<string, EquipmentLoadout> = {
-  mara: {
+  'member-1': {
     mainHand: 'copper-short-sword',
-    offHand: 'wooden-shield',
+    secondary: 'copper-buckler',
   },
-  tavi: {
-    mainHand: 'wooden-sceptre',
-    offHand: 'bone-talisman',
+  'member-3': {
+    mainHand: 'gnarled-branch',
+    secondary: 'raven-claw-talisman',
   },
-  oren: {
+  'member-2': {
     mainHand: 'copper-longsword',
   },
 };

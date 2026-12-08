@@ -13,22 +13,22 @@ describe('equipment loadouts', () => {
       prototypeLoadouts,
       prototypeEquipmentRegistry
     );
-    const mara = squad.find((member) => member.id === 'mara');
-    const tavi = squad.find((member) => member.id === 'tavi');
-    const oren = squad.find((member) => member.id === 'oren');
+    const mara = squad.find((member) => member.id === 'member-1');
+    const tavi = squad.find((member) => member.id === 'member-3');
+    const oren = squad.find((member) => member.id === 'member-2');
 
     expect(mara).toMatchObject({
-      attack: 12,
-      defense: 11,
+      attack: 11,
+      defense: 6,
       blockChance: 0.05,
       availableSkillIds: ['stab', 'taunt'],
     });
     expect(tavi).toMatchObject({
-      magic: 16,
+      magic: 12,
       availableSkillIds: ['heal'],
     });
     expect(oren).toMatchObject({
-      attack: 20,
+      attack: 13,
       availableSkillIds: ['slice'],
     });
   });
@@ -38,7 +38,7 @@ describe('equipment loadouts', () => {
     if (!mara) throw new Error('Missing Mara fixture.');
 
     expect(
-      equipCombatant(mara, prototypeLoadouts.mara ?? {}, prototypeEquipmentRegistry)
+      equipCombatant(mara, prototypeLoadouts['member-1'] ?? {}, prototypeEquipmentRegistry)
     ).toBeDefined();
   });
 
@@ -47,11 +47,11 @@ describe('equipment loadouts', () => {
       resolveLoadout(
         {
           mainHand: 'copper-longsword',
-          offHand: 'wooden-shield',
+          secondary: 'copper-buckler',
         },
         prototypeEquipmentRegistry
       )
-    ).toThrow('Copper Longsword requires both hands and blocks Off Hand.');
+    ).toThrow('Copper Longsword requires both hands and blocks Secondary.');
   });
 
   it('rejects equipment placed in an unsupported slot', () => {
@@ -65,11 +65,17 @@ describe('equipment loadouts', () => {
 
   it('rejects equipment that references an unknown skill', () => {
     const invalid: EquipmentDefinition = {
+      baseSellPrice: 1,
       id: 'invalid-item',
       name: 'Invalid Item',
+      description: 'Invalid test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: {},
       skillIds: ['missing-skill'],
+      classifications: [],
     };
 
     expect(
@@ -79,11 +85,17 @@ describe('equipment loadouts', () => {
 
   it('supports equipment that increases speed', () => {
     const swiftAccessory: EquipmentDefinition = {
+      baseSellPrice: 1,
       id: 'swift-accessory',
       name: 'Swift Accessory',
+      description: 'Swift test equipment.',
+      rarity: 'common',
+      itemLevel: 1,
+      themeTags: ['test'],
       allowedSlots: ['accessory'],
       bonuses: { speed: 2 },
       skillIds: [],
+      classifications: [],
     };
     const registry = new EquipmentRegistry(
       [swiftAccessory],

@@ -1,429 +1,328 @@
 import { prototypeCombatEncounterRegistry } from '../combat/encounters/registry.js';
 import { prototypeEnemyRegistry } from '../combat/enemies/registry.js';
 import { prototypeSquad } from '../combat/fixtures.js';
-import {
-  applyCombatAction,
-  createTurnCombat,
-  type PlayerCombatAction,
-  type TurnCombatState,
-} from '../combat/turn-engine.js';
-import type { CombatantState } from '../combat/types.js';
-import { equipSquad, type EquippedCombatant } from '../equipment/loadout.js';
+import { equipSquad } from '../equipment/loadout.js';
+import { migrateEquipmentDefinitionId } from '../equipment/profile.js';
 import { prototypeLoadouts } from '../equipment/prototype-loadouts.js';
 import { prototypeEquipmentRegistry } from '../equipment/registry.js';
 import type { EquipmentLoadout } from '../equipment/types.js';
+import { addAutoCombatBuff, drawAutoCombatOffers } from '../auto-combat/buffs.js';
+import { activeAutoCombatBuffs, applyAutoCombatBuffOnSelect } from '../auto-combat/buff-models.js';
+import { resolveAutoCombatFight } from '../auto-combat/engine.js';
 import { createSeededRandom, deriveSeed } from '../random.js';
-import { prototypeSkillRegistry } from '../skills/registry.js';
+import type { PendingEquipmentReward } from '../rewards/pending-equipment.js';
+import type { RewardBundle } from '../rewards/types.js';
+import type { AutoCombatBuffId, AutoCombatBuffRanks, AutoCombatFight, AutoCombatSquadMember } from '../../shared/auto-combat.js';
+import type { ExperienceResult } from '../../shared/experience.js';
+import type { PlayableArea } from '../world/areas.js';
 import { materializeCombatEncounter } from './combat-materializer.js';
-import {
-  applyEventEffects,
-  type EventEffectState,
-} from './events/effects.js';
+import { applyEventEffects, type EventEffectState } from './events/effects.js';
 import type { EventModel } from './events/event-model.js';
 import type { EventRegistry } from './events/registry.js';
-import {
-  prototypeAreaLevels,
-  prototypePlanConfig,
-  prototypeExpeditionRewards,
-} from './prototype-content.js';
+import { prototypeAreaLevels, prototypeExpeditionRewards, prototypePlanConfig } from './prototype-content.js';
 import { generateExpeditionPlan } from './planner.js';
-import type {
-  ExpeditionPlan,
-  PlannedCombatEncounter,
-  PlannedEncounter,
-} from './types.js';
+import type { ExpeditionPlan, PlannedCombatEncounter } from './types.js';
+import { legacyMemberNames, migrateSquadMemberId, migrateSquadMemberRecord, type SquadMemberId } from '../squad/identity.js';
 
 export type ExpeditionStatus = 'active' | 'success' | 'failure';
-export type ExpeditionPhase = 'encounter' | 'summary' | 'complete';
-export type ExpeditionAction = string | PlayerCombatAction;
-
+// Restore final rare-event rolls when their content and rewards are designed.
+const FINAL_RARE_EVENTS_ENABLED = false;
+export type ExpeditionKind = 'normal' | 'boss';
+export type ExpeditionPhase = 'encounter' | 'summary' | 'choose' | 'complete';
+export interface EncounterSummary { title: string; description: string; details: string[] }
 export type ActiveEncounter =
-  | {
-      kind: 'combat';
-      planned: PlannedCombatEncounter;
-      state: TurnCombatState;
-    }
-  | {
-      kind: 'event';
-      modelId: string;
-      seed: number;
-    };
+  | { kind: 'combat'; fight: AutoCombatFight; experienceByEnemyId?: Record<string, number> }
+  | { kind: 'event'; modelId: string; seed: number };
 
-export interface EncounterSummary {
-  title: string;
-  description: string;
-  details: string[];
-}
-
-export interface ExpeditionSession {
+export interface AutoExpeditionSession {
+  schemaVersion: 9;
   seed: number;
+  kind: ExpeditionKind;
+  area?: PlayableArea;
   plan: ExpeditionPlan;
   currentIndex: number;
   phase: ExpeditionPhase;
   status: ExpeditionStatus;
+  squad: AutoCombatSquadMember[];
   squadHealth: Record<string, number>;
   loadouts: Record<string, EquipmentLoadout>;
-  bonusSupplies: number;
+  buffs: AutoCombatBuffRanks;
+  offers: AutoCombatBuffId[];
+  seenEventIds: string[];
+  bonusCrowns: number;
+  experienceEarned: number;
+  experienceResult?: ExperienceResult;
   rareRewards: string[];
-  activeEncounter: ActiveEncounter | undefined;
+  rewardsGranted: boolean;
+  resultsAcknowledged: boolean;
+  pendingEquipmentRewards: PendingEquipmentReward[];
+  activeEncounter?: ActiveEncounter;
   summary?: EncounterSummary;
 }
 
-export interface ExpeditionRewards {
-  supplies: number;
-  rare: string[];
-}
-
-export function createPrototypeExpeditionSession(
+export function createAutoExpeditionSession(
   seed: number,
-  eventRegistry: EventRegistry,
-  equipmentLoadouts: Record<string, EquipmentLoadout> = prototypeLoadouts
-): ExpeditionSession {
-  const loadouts = cloneLoadouts(equipmentLoadouts);
-  const equippedSquad = equipSquad(
-    prototypeSquad,
-    loadouts,
-    prototypeEquipmentRegistry
-  );
-  const session: ExpeditionSession = {
-    seed,
-    plan: generateExpeditionPlan(
-      seed,
-      prototypeAreaLevels,
-      prototypePlanConfig
-    ),
-    currentIndex: 0,
-    phase: 'encounter',
-    status: 'active',
-    squadHealth: Object.fromEntries(
-      equippedSquad.map((member) => [member.id, member.maxHealth])
-    ),
-    loadouts,
-    bonusSupplies: 0,
-    rareRewards: [],
-    activeEncounter: undefined,
+  registry: EventRegistry,
+  squad: AutoCombatSquadMember[],
+  loadouts: Record<string, EquipmentLoadout>,
+  area?: PlayableArea,
+  kind: ExpeditionKind = 'normal',
+  successfulNormalRuns = 0
+): AutoExpeditionSession {
+  if (kind === 'boss' && !area?.boss) throw new Error('This area has no boss expedition.');
+  const plan = generateExpeditionPlan(seed, area?.levelRange ?? prototypeAreaLevels,
+    kind === 'boss' && area ? { ...area.planConfig, rareEventChance: 0 }
+      : area?.planConfig ?? prototypePlanConfig);
+  if (kind === 'normal' && area?.boss && successfulNormalRuns === area.boss.requiredVictories - 1) {
+    const final = plan.encounters.at(-1);
+    if (!final || final.kind !== 'final') throw new Error('Expedition finale is missing.');
+    plan.encounters[plan.encounters.length - 1] = { kind: 'event', position: final.position,
+      seed: final.seed, eventNumber: area.planConfig.normalEventPools.length + 1,
+      eventPool: area.boss.discoveryEventPool };
+  }
+  const session: AutoExpeditionSession = {
+    schemaVersion: 9, seed, kind, ...(area ? { area } : {}),
+    plan,
+    currentIndex: 0, phase: 'encounter', status: 'active',
+    squad: squad.map((member) => ({ ...member })),
+    squadHealth: Object.fromEntries(squad.map((member) => [member.id, member.maxHealth])),
+    loadouts: clone(loadouts), buffs: {}, offers: [], seenEventIds: [],
+    bonusCrowns: 0, experienceEarned: 0, rareRewards: [], rewardsGranted: false, resultsAcknowledged: false,
+    pendingEquipmentRewards: [],
   };
-
-  return enterCurrentEncounter(session, eventRegistry);
+  return enterEncounter(session, registry);
 }
 
-export function getCurrentEncounter(
-  session: ExpeditionSession
-): PlannedEncounter | undefined {
-  return session.plan.encounters[session.currentIndex];
-}
-
-export function getEquippedSquad(
-  session: ExpeditionSession
-): EquippedCombatant[] {
-  return equipSquad(
-    prototypeSquad,
-    session.loadouts ?? prototypeLoadouts,
-    prototypeEquipmentRegistry
+export function migrateAutoExpeditionSession(value: unknown): AutoExpeditionSession | undefined {
+  if (!value || typeof value !== 'object') throw new Error('Expedition session is invalid.');
+  const stored = value as Record<string, unknown>;
+  if (stored.schemaVersion === 9) return stored as unknown as AutoExpeditionSession;
+  if (stored.schemaVersion === 8) {
+    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 9, kind: 'normal' };
+  }
+  if (stored.schemaVersion === 7) {
+    return { ...(stored as unknown as AutoExpeditionSession), schemaVersion: 9, kind: 'normal', experienceEarned: 0 };
+  }
+  if (stored.schemaVersion === 6) {
+    const old = stored as unknown as AutoExpeditionSession;
+    const activeEncounter = old.activeEncounter?.kind === 'combat'
+      ? { kind: 'combat' as const, fight: {
+          ...old.activeEncounter.fight,
+          units: old.activeEncounter.fight.units.map((unit) => ({
+            ...unit, id: unit.side === 'squad' ? migrateSquadMemberId(unit.id) : unit.id,
+          })),
+          actions: old.activeEncounter.fight.actions.map((action) => ({
+            ...action,
+            actorId: migrateSquadMemberId(action.actorId),
+            targetId: migrateSquadMemberId(action.targetId),
+          })),
+          squadHealth: migrateSquadMemberRecord(old.activeEncounter.fight.squadHealth),
+        } }
+      : old.activeEncounter;
+    return { ...old, schemaVersion: 9, kind: 'normal', experienceEarned: 0,
+      squad: old.squad.map((member) => ({ ...member, id: migrateSquadMemberId(member.id) })),
+      squadHealth: migrateSquadMemberRecord(old.squadHealth),
+      loadouts: migrateSquadMemberRecord(old.loadouts),
+      ...(activeEncounter ? { activeEncounter } : {}),
+    };
+  }
+  if (stored.schemaVersion !== undefined &&
+    (typeof stored.schemaVersion !== 'number' || stored.schemaVersion < 1 || stored.schemaVersion > 5)) {
+    throw new Error('Unsupported expedition session version.');
+  }
+  // Unfinished turn-based runs are retired. Completed results remain claimable.
+  if (stored.phase !== 'complete') return undefined;
+  const legacyLoadouts = (stored.loadouts ?? prototypeLoadouts) as Record<string, EquipmentLoadout & { offHand?: string }>;
+  const loadouts: Record<string, EquipmentLoadout> = Object.fromEntries(
+    Object.entries(legacyLoadouts).map(([memberId, source]) => {
+      const { offHand, ...current } = source;
+      const migrated = Object.fromEntries(Object.entries(current).map(([slot, id]) =>
+        [slot, migrateEquipmentDefinitionId(id)]));
+      if (offHand && !migrated.secondary) migrated.secondary = migrateEquipmentDefinitionId(offHand);
+      return [migrateSquadMemberId(memberId), migrated];
+    })
   );
+  const squad = equipSquad(prototypeSquad, loadouts, prototypeEquipmentRegistry).map((member) => ({
+    id: member.id, name: legacyMemberNames[member.id as SquadMemberId], maxHealth: member.maxHealth,
+    attack: member.attack, defense: member.defense, magic: member.magic,
+    resistance: member.resistance, speed: member.speed,
+    criticalChance: member.criticalChance, criticalDamage: member.criticalDamage,
+    blockChance: member.blockChance,
+  }));
+  return {
+    schemaVersion: 9, seed: stored.seed as number, kind: 'normal',
+    ...(stored.area ? { area: stored.area as PlayableArea } : {}),
+    plan: stored.plan as ExpeditionPlan,
+    currentIndex: stored.currentIndex as number,
+    phase: 'complete', status: stored.status as ExpeditionStatus,
+    squad, squadHealth: migrateSquadMemberRecord((stored.squadHealth ?? {}) as Record<string, number>),
+    loadouts, buffs: {}, offers: [], seenEventIds: (stored.seenEventIds ?? []) as string[],
+    bonusCrowns: (stored.bonusCrowns ?? stored.bonusSupplies ?? 0) as number,
+    experienceEarned: 0,
+    rareRewards: (stored.rareRewards ?? []) as string[],
+    rewardsGranted: Boolean(stored.rewardsGranted),
+    resultsAcknowledged: Boolean(stored.resultsAcknowledged),
+    pendingEquipmentRewards: (stored.pendingEquipmentRewards ?? []) as PendingEquipmentReward[],
+  };
 }
 
-export function getActiveEventModel(
-  session: ExpeditionSession,
-  eventRegistry: EventRegistry
-): EventModel | undefined {
-  return session.activeEncounter?.kind === 'event'
-    ? eventRegistry.get(session.activeEncounter.modelId)
-    : undefined;
+export function getEquippedSquad(session: AutoExpeditionSession) {
+  return equipSquad(prototypeSquad, session.loadouts, prototypeEquipmentRegistry).map((equipped) => {
+    const snapshot = session.squad.find((member) => member.id === equipped.id);
+    if (!snapshot) throw new Error('Expedition squad snapshot is incomplete.');
+    const unit = { ...snapshot, side: 'squad' as const, health: session.squadHealth[snapshot.id] ?? snapshot.maxHealth };
+    for (const { model, rank } of activeAutoCombatBuffs(session.buffs)) model.applyStats?.(unit, rank);
+    return { ...equipped, name: snapshot.name, maxHealth: unit.maxHealth, attack: unit.attack,
+      defense: unit.defense, magic: unit.magic, resistance: unit.resistance,
+      speed: unit.speed, criticalChance: unit.criticalChance,
+      criticalDamage: unit.criticalDamage, blockChance: unit.blockChance };
+  });
 }
 
-export function resolveExpeditionEncounter(
-  current: ExpeditionSession,
-  action: ExpeditionAction,
-  eventRegistry: EventRegistry
-): ExpeditionSession {
-  assertEncounterPhase(current);
-  const session = cloneSession(current);
-  const active = session.activeEncounter;
+export function getActiveEventModel(session: AutoExpeditionSession, registry: EventRegistry): EventModel | undefined {
+  return session.activeEncounter?.kind === 'event' ? registry.get(session.activeEncounter.modelId) : undefined;
+}
 
-  if (!active) throw new Error('The expedition has no active encounter.');
-
-  if (active.kind === 'combat') {
-    if (typeof action === 'string') {
-      throw new Error('Choose a combat action and target.');
-    }
-    resolveCombatEncounter(session, action);
-    return session;
+export function resolveExpeditionEvent(current: AutoExpeditionSession, action: string, registry: EventRegistry): AutoExpeditionSession {
+  if (current.phase !== 'encounter' || current.activeEncounter?.kind !== 'event') {
+    throw new Error('The expedition is not awaiting an event choice.');
   }
-
-  if (typeof action !== 'string') {
-    throw new Error('Choose an event option.');
-  }
-  resolveEventEncounter(session, active, action, eventRegistry);
+  const session = clone(current);
+  const active = session.activeEncounter as Extract<ActiveEncounter, { kind: 'event' }>;
+  const resolution = registry.get(active.modelId).resolve(action, createSeededRandom(active.seed));
+  const state: EventEffectState = {
+    squad: getEquippedSquad(session), squadHealth: session.squadHealth,
+    bonusCrowns: session.bonusCrowns, rareRewards: session.rareRewards,
+  };
+  const details = applyEventEffects(resolution.effects, state);
+  session.bonusCrowns = state.bonusCrowns;
+  if (!Object.values(session.squadHealth).some((health) => health > 0)) session.status = 'failure';
+  session.summary = { title: resolution.title, description: resolution.description,
+    details: [...(resolution.details ?? []), ...details] };
+  session.phase = 'summary';
   return session;
 }
 
-export function advanceExpedition(
-  current: ExpeditionSession,
-  eventRegistry: EventRegistry
-): ExpeditionSession {
-  if (current.phase !== 'summary') {
-    throw new Error('The expedition can only advance from a summary.');
+export function advanceAutoExpedition(current: AutoExpeditionSession, registry: EventRegistry): AutoExpeditionSession {
+  const session = clone(current);
+  if (session.phase === 'encounter' && session.activeEncounter?.kind === 'combat') {
+    const combat = session.activeEncounter;
+    const fight = combat.fight;
+    const defeated = new Set(fight.defeatedEnemyIds ?? []);
+    const fightExperience = [...defeated].reduce((total, id) =>
+      total + (combat.experienceByEnemyId?.[id] ?? 0), 0);
+    session.experienceEarned += fightExperience;
+    session.squadHealth = { ...fight.squadHealth };
+    if (fight.result !== 'victory') session.status = 'failure';
+    session.summary = {
+      title: fight.result === 'victory' ? 'Encounter Cleared' : 'Expedition Defeated',
+      description: fight.result === 'timeout' ? 'The squad ran out of time.' :
+        fight.result === 'victory' ? `The squad defeated ${fight.name}.` : `${fight.name} defeated the squad.`,
+      details: session.squad.map((member) => `${member.name}: ${session.squadHealth[member.id] ?? 0}/${member.maxHealth} HP`),
+    };
+    session.summary.details.push(session.status === 'failure'
+      ? 'All XP from this expedition is lost on failure.'
+      : `${fightExperience} XP from defeated enemies.`);
+    if (session.status !== 'active' || session.currentIndex === session.plan.encounters.length - 1) {
+      if (session.status === 'active') session.status = 'success';
+      session.phase = 'complete';
+    } else {
+      session.offers = drawAutoCombatOffers(
+        createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
+        session.squad
+      );
+      session.phase = 'choose';
+    }
+    return session;
   }
-
-  const session = cloneSession(current);
+  if (session.phase !== 'summary') throw new Error('Continue from the encounter summary.');
   delete session.summary;
-
-  if (
-    session.status !== 'active' ||
-    session.currentIndex === session.plan.encounters.length - 1
-  ) {
+  if (session.status !== 'active' || session.currentIndex === session.plan.encounters.length - 1) {
     if (session.status === 'active') session.status = 'success';
     session.phase = 'complete';
     return session;
   }
-
+  if (session.activeEncounter?.kind === 'combat') {
+    // A saved summary from the earlier flow still leads to its combat reward.
+    session.offers = drawAutoCombatOffers(
+      createSeededRandom(deriveSeed(session.seed, `offers-${session.currentIndex}`)),
+      session.squad
+    );
+    session.phase = 'choose';
+    return session;
+  }
   session.currentIndex += 1;
   session.phase = 'encounter';
-  return enterCurrentEncounter(session, eventRegistry);
+  return enterEncounter(session, registry);
 }
 
-export function getExpeditionRewards(
-  session: ExpeditionSession
-): ExpeditionRewards {
-  if (session.phase !== 'complete') {
-    throw new Error('Rewards are only available after an expedition ends.');
-  }
-
-  if (session.status === 'failure') {
-    return { supplies: prototypeExpeditionRewards.failureSupplies, rare: [] };
-  }
-
-  return {
-    supplies:
-      prototypeExpeditionRewards.successSupplies + session.bonusSupplies,
-    rare: [...session.rareRewards],
-  };
+export function chooseExpeditionBuff(current: AutoExpeditionSession, id: AutoCombatBuffId, registry: EventRegistry): AutoExpeditionSession {
+  if (current.phase !== 'choose' || !current.offers.includes(id)) throw new Error('Choose one of the offered upgrades.');
+  const session = clone(current);
+  session.buffs = addAutoCombatBuff(session.buffs, id);
+  applyAutoCombatBuffOnSelect(id, session.squadHealth, session.buffs[id]!);
+  session.offers = [];
+  delete session.summary;
+  session.currentIndex += 1;
+  session.phase = 'encounter';
+  return enterEncounter(session, registry);
 }
 
-function resolveCombatEncounter(
-  session: ExpeditionSession,
-  action: PlayerCombatAction
-): void {
-  const active = session.activeEncounter;
-  if (active?.kind !== 'combat') throw new Error('Combat is not active.');
-  active.state = applyCombatAction(
-    active.state,
-    action,
-    prototypeSkillRegistry
-  );
-  session.squadHealth = Object.fromEntries(
-    active.state.squad.map((member) => [member.id, member.health])
-  );
-  if (active.state.result === 'active') return;
-
-  const defeated = active.state.result === 'defeat';
-  if (defeated) session.status = 'failure';
-  session.summary = {
-    title: defeated ? 'Expedition Defeated' : 'Encounter Cleared',
-    description: defeated
-      ? `${active.state.encounterName} overwhelmed the entire squad.`
-      : `The squad defeated ${active.state.encounterName} in ${active.state.round} rounds.`,
-    details: healthDetails(active.state.squad),
-  };
-  finishEncounter(session);
+export function acknowledgeExpeditionResults(current: AutoExpeditionSession): AutoExpeditionSession {
+  if (current.phase !== 'complete' || !current.rewardsGranted) throw new Error('Expedition results are not ready to close.');
+  if (current.pendingEquipmentRewards.length > 0) throw new Error('Resolve pending equipment rewards first.');
+  return { ...current, resultsAcknowledged: true };
 }
 
-function resolveEventEncounter(
-  session: ExpeditionSession,
-  active: Extract<ActiveEncounter, { kind: 'event' }>,
-  action: string,
-  eventRegistry: EventRegistry
-): void {
-  const model = eventRegistry.get(active.modelId);
-  const random = createSeededRandom(active.seed);
-  const resolution = model.resolve(action, random);
-  const effectState: EventEffectState = {
-    squad: getEquippedSquad(session),
-    squadHealth: session.squadHealth,
-    bonusSupplies: session.bonusSupplies,
-    rareRewards: session.rareRewards,
-  };
-  const effectDetails = applyEventEffects(resolution.effects, effectState);
-
-  session.bonusSupplies = effectState.bonusSupplies;
-  session.summary = {
-    title: resolution.title,
-    description: resolution.description,
-    details: [...(resolution.details ?? []), ...effectDetails],
-  };
-  if (!hasLivingSquad(session)) session.status = 'failure';
-  finishEncounter(session);
+export function getExpeditionRewards(session: AutoExpeditionSession) {
+  if (session.phase !== 'complete') throw new Error('Rewards are only available after an expedition ends.');
+  return session.status === 'failure'
+    ? { crowns: prototypeExpeditionRewards.failureCrowns, rare: [] as string[] }
+    : { crowns: prototypeExpeditionRewards.successCrowns + session.bonusCrowns +
+        (session.kind === 'boss' ? prototypeExpeditionRewards.bossBonusCrowns : 0),
+      rare: [...session.rareRewards] };
 }
 
-function enterCurrentEncounter(
-  session: ExpeditionSession,
-  eventRegistry: EventRegistry
-): ExpeditionSession {
-  const planned = getCurrentEncounter(session);
+export function getExpeditionRewardBundle(session: AutoExpeditionSession): RewardBundle {
+  const rewards = getExpeditionRewards(session);
+  if (session.status === 'failure') return { grants: [], rareDiscoveries: [] };
+  return { grants: [
+    { type: 'resource', resourceId: 'crowns', amount: rewards.crowns },
+    ...(session.experienceEarned > 0 ? [{ type: 'experience' as const, amount: session.experienceEarned }] : []),
+  ], rareDiscoveries: rewards.rare };
+}
+
+function enterEncounter(session: AutoExpeditionSession, registry: EventRegistry): AutoExpeditionSession {
+  const planned = session.plan.encounters[session.currentIndex];
   if (!planned) throw new Error('The expedition has no current encounter.');
-
-  if (planned.kind === 'combat') {
-    session.activeEncounter = createActiveCombat(planned, session);
-    return session;
-  }
-
   if (planned.kind === 'event') {
-    session.activeEncounter = createActiveEvent(
-      planned.eventPool,
-      planned.seed,
-      eventRegistry
-    );
-    return session;
+    session.activeEncounter = selectEvent(planned.eventPool, planned.seed, session, registry);
+  } else if (planned.kind === 'final' && FINAL_RARE_EVENTS_ENABLED &&
+    createSeededRandom(deriveSeed(planned.seed, 'final-roll')).next() < planned.rareEventChance) {
+    session.activeEncounter = selectEvent(planned.rareEventPool, deriveSeed(planned.seed, 'rare-event'), session, registry);
+  } else {
+    const combat: PlannedCombatEncounter = planned.kind === 'combat' ? planned : {
+      kind: 'combat', position: planned.position, seed: deriveSeed(planned.seed, 'combat'),
+      combatNumber: planned.combatNumber, level: planned.level, difficulty: planned.difficulty,
+    };
+    const pool = session.kind === 'boss' && planned.kind === 'final'
+      ? session.area?.boss?.combatPool : session.area?.combatPool;
+    const encounter = materializeCombatEncounter(combat, getEquippedSquad(session),
+      prototypeCombatEncounterRegistry, prototypeEnemyRegistry, pool);
+    session.activeEncounter = { kind: 'combat', experienceByEnemyId: encounter.experienceByEnemyId,
+      fight: resolveAutoCombatFight(combat.combatNumber,
+      encounter, session.squad, session.buffs, session.squadHealth,
+      deriveSeed(combat.seed, 'combat-resolution')) };
   }
-
-  const finalRandom = createSeededRandom(deriveSeed(planned.seed, 'final-roll'));
-  if (finalRandom.next() < planned.rareEventChance) {
-    session.activeEncounter = createActiveEvent(
-      planned.rareEventPool,
-      deriveSeed(planned.seed, 'rare-event'),
-      eventRegistry
-    );
-    return session;
-  }
-
-  session.activeEncounter = createActiveCombat(
-    {
-      kind: 'combat',
-      position: planned.position,
-      seed: deriveSeed(planned.seed, 'combat'),
-      combatNumber: planned.combatNumber,
-      level: planned.level,
-      difficulty: planned.difficulty,
-    },
-    session
-  );
   return session;
 }
 
-function createActiveCombat(
-  planned: PlannedCombatEncounter,
-  session: ExpeditionSession
-): Extract<ActiveEncounter, { kind: 'combat' }> {
-  const equippedSquad = getEquippedSquad(session);
-  const encounter = materializeCombatEncounter(
-    planned,
-    equippedSquad,
-    prototypeCombatEncounterRegistry,
-    prototypeEnemyRegistry
-  );
-  encounter.startingHealth = { ...session.squadHealth };
-  return {
-    kind: 'combat',
-    planned: { ...planned },
-    state: createTurnCombat(
-      encounter,
-      deriveSeed(planned.seed, 'combat-resolution')
-    ),
-  };
+function selectEvent(pool: string, seed: number, session: AutoExpeditionSession, registry: EventRegistry): ActiveEncounter {
+  const model = registry.select(pool, createSeededRandom(deriveSeed(seed, 'event-selection')), session.seenEventIds);
+  session.seenEventIds.push(model.id);
+  return { kind: 'event', modelId: model.id, seed: deriveSeed(seed, 'event-resolution') };
 }
 
-function createActiveEvent(
-  pool: string,
-  seed: number,
-  eventRegistry: EventRegistry
-): ActiveEncounter {
-  const selectionRandom = createSeededRandom(deriveSeed(seed, 'event-selection'));
-  const model = eventRegistry.select(pool, selectionRandom);
-  return {
-    kind: 'event',
-    modelId: model.id,
-    seed: deriveSeed(seed, 'event-resolution'),
-  };
-}
-
-function healthDetails(squad: CombatantState[]): string[] {
-  return squad.map(
-    (member) => `${member.name}: ${member.health}/${member.maxHealth} HP`
-  );
-}
-
-function hasLivingSquad(session: ExpeditionSession): boolean {
-  return getEquippedSquad(session).some(
-    (member) => (session.squadHealth[member.id] ?? member.maxHealth) > 0
-  );
-}
-
-function finishEncounter(session: ExpeditionSession): void {
-  session.phase = 'summary';
-}
-
-function assertEncounterPhase(session: ExpeditionSession): void {
-  if (session.phase !== 'encounter' || session.status !== 'active') {
-    throw new Error('The expedition is not awaiting an encounter action.');
-  }
-}
-
-function cloneSession(session: ExpeditionSession): ExpeditionSession {
-  const clone: ExpeditionSession = {
-    seed: session.seed,
-    plan: {
-      ...session.plan,
-      encounters: session.plan.encounters.map((encounter) => ({ ...encounter })),
-    },
-    currentIndex: session.currentIndex,
-    phase: session.phase,
-    status: session.status,
-    squadHealth: { ...session.squadHealth },
-    loadouts: cloneLoadouts(session.loadouts ?? prototypeLoadouts),
-    bonusSupplies: session.bonusSupplies,
-    rareRewards: [...session.rareRewards],
-    activeEncounter:
-      session.activeEncounter?.kind === 'combat'
-        ? {
-            kind: 'combat',
-            planned: { ...session.activeEncounter.planned },
-            state: {
-              ...session.activeEncounter.state,
-              turnOrder: [...session.activeEncounter.state.turnOrder],
-              skillAvailableRounds: Object.fromEntries(
-                Object.entries(
-                  session.activeEncounter.state.skillAvailableRounds ?? {}
-                ).map(([actorId, cooldowns]) => [
-                  actorId,
-                  { ...cooldowns },
-                ])
-              ),
-              squad: session.activeEncounter.state.squad.map((member) => ({
-                ...member,
-              })),
-              enemies: session.activeEncounter.state.enemies.map((enemy) => ({
-                ...enemy,
-              })),
-              recentActions:
-                session.activeEncounter.state.recentActions.map((entry) => ({
-                  ...entry,
-                  targetIds: [...entry.targetIds],
-                })),
-            },
-          }
-        : session.activeEncounter
-          ? { ...session.activeEncounter }
-          : undefined,
-  };
-
-  if (session.summary) {
-    clone.summary = {
-      ...session.summary,
-      details: [...session.summary.details],
-    };
-  }
-
-  return clone;
-}
-
-function cloneLoadouts(
-  loadouts: Record<string, EquipmentLoadout>
-): Record<string, EquipmentLoadout> {
-  return Object.fromEntries(
-    Object.entries(loadouts).map(([memberId, loadout]) => [
-      memberId,
-      { ...loadout },
-    ])
-  );
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }

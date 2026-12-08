@@ -10,6 +10,8 @@ export interface CombatEncounterContent {
 
 export interface CombatEncounterModel {
   readonly id: string;
+  readonly pools?: readonly string[];
+  readonly weight?: number;
   supportsLevel(level: number): boolean;
   create(level: number): CombatEncounterContent;
 }

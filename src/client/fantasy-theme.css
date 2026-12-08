@@ -1,0 +1,215 @@
+:root {
+  --ink: #28483b;
+  --muted-ink: #566d58;
+  --parchment: #f4ead2;
+  --parchment-light: #fff4db;
+  --parchment-deep: #e5d7b4;
+  --forest: #214e3e;
+  --forest-dark: #17382f;
+  --gold: #c69a4b;
+  color: var(--ink);
+  background: #5a806c;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+body { color: var(--ink); background: #5a806c; }
+.landing-shell,
+.game-shell {
+  position: relative;
+  background:
+    linear-gradient(90deg, rgba(58, 96, 69, .18) 1px, transparent 1px),
+    linear-gradient(rgba(58, 96, 69, .18) 1px, transparent 1px),
+    #a7c2a9;
+  background-size: 12px 12px;
+}
+
+.game-shell {
+  width: min(1400px, calc(100% - 24px));
+  min-height: calc(100vh - 84px);
+  margin: 12px auto;
+  padding: 28px;
+  border: 18px solid transparent;
+  border-image: url('./assets/ui/stone-frame.png') 12 repeat;
+  background: var(--parchment);
+  box-shadow: 7px 8px 0 #233e34, 0 12px 30px rgba(20, 42, 32, .28);
+}
+.game-shell::before, .game-shell::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  width: 44px;
+  height: 56px;
+  background: url('./assets/ui/ivy-corner.png') left top / contain no-repeat;
+  content: '';
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.game-shell::before { left: -5px; }
+.game-shell::after { right: -5px; transform: scaleX(-1); }
+
+.main-menu { max-width: 900px; }
+.title-screen { width: min(760px, calc(100% - 24px)); min-height: min(640px, 90vh); margin: 5vh auto; }
+.title-screen h1 { font-size: clamp(3rem, 8vw, 5.5rem); }
+.title-screen::before { content: ''; display: block; width: 72px; height: 84px; margin: 0 auto 20px; background: url('./assets/ui/crystal-crest.png') center / contain no-repeat; image-rendering: pixelated; }
+.title-landscape, .main-menu-landscape {
+  border: 12px solid transparent;
+  border-image: url('./assets/ui/stone-frame.png') 12 repeat;
+  background: url('./assets/ui/frontier-battlefield.png') center / cover no-repeat;
+  image-rendering: pixelated;
+  box-shadow: 4px 5px 0 #78947c;
+}
+.title-landscape { width: min(520px, 100%); height: 210px; margin: 10px auto; }
+.main-menu-landscape { height: 245px; margin: 14px 0 20px; }
+
+h1, h2, h3 { color: var(--forest-dark); font-family: Georgia, 'Times New Roman', serif; }
+h1 { text-shadow: 1px 1px 0 #d3b97f; }
+.eyebrow { color: #507d55; }
+p { line-height: 1.45; }
+
+button {
+  border: 2px solid #6f552c;
+  border-radius: 2px;
+  background: #ba713c;
+  color: #fff4da;
+  box-shadow: inset 0 0 0 2px #d69b55, 3px 3px 0 #31503d;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+}
+button:hover:not(:disabled) { background: #cf8448; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #2f968e; outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .6; }
+
+.game-header {
+  min-height: 62px;
+  border-bottom: 5px solid #b99a59;
+  background: var(--forest);
+  box-shadow: inset 0 -2px 0 #193c31, 0 3px 0 #344d3e;
+}
+.game-header-name { display: flex; align-items: center; gap: 10px; color: #fff0cc; font-size: 1.15rem; letter-spacing: .06em; }
+.game-header-name::before { content: ''; width: 26px; height: 30px; background: url('./assets/ui/crystal-crest.png') center / contain no-repeat; image-rendering: pixelated; }
+.game-settings > summary, .game-header-icon {
+  border: 2px solid #c9a762;
+  border-radius: 2px;
+  background: #315b47;
+  color: #fff0cc;
+  box-shadow: inset 0 0 0 2px #17382f;
+}
+.game-settings > summary:hover, .game-header-icon:hover, .game-settings[open] > summary { background: #426c52; }
+.game-settings-menu { border: 5px solid transparent; border-image: url('./assets/ui/stone-frame.png') 12 repeat; border-radius: 0; background: var(--parchment); }
+.game-settings-menu button { color: var(--ink); box-shadow: none; }
+.game-settings-menu button:hover { background: var(--parchment-deep); }
+
+.game-shell > header { padding-bottom: 12px; border-bottom: 3px solid #c6aa6c; }
+.game-shell > header h1 { margin-bottom: 0; }
+.main-menu-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.main-menu-actions button { min-height: 76px; padding: 15px 20px; border: 3px solid #a98543; background: #285944; box-shadow: inset 0 0 0 2px #5d8a64, 4px 4px 0 #31503d; text-align: center; font-size: 1.1rem; }
+.main-menu-actions button:hover:not(:disabled) { background: #3b7052; }
+.main-menu-actions button:nth-child(2) { background: #ad6535; box-shadow: inset 0 0 0 2px #d29250, 4px 4px 0 #31503d; }
+.main-menu-actions button:nth-child(2):hover:not(:disabled) { background: #c67b3e; }
+.main-menu-actions button:disabled { background: #8a9880; color: #f2ead4; }
+
+.landing-card,
+.area-card,
+.faction-choice,
+.faction-work-card,
+.faction-work-donate,
+.loadout-card,
+.inventory-panel,
+.shop-top-row .shop-section,
+.shop-inventory,
+.story-card,
+.combat-stage,
+.auto-combat-upgrades,
+.auto-combat-complete,
+.details-modal,
+.expedition-scene-overlay > .expedition-choice-card {
+  border: 12px solid transparent;
+  border-image: url('./assets/ui/stone-frame.png') 12 repeat;
+  border-radius: 0;
+  background: var(--parchment-light);
+  color: var(--ink);
+  box-shadow: 4px 5px 0 #78947c;
+}
+.area-card { min-height: 180px; }
+.area-card.selected { box-shadow: 4px 5px 0 #78947c, 0 0 0 3px #e8b758; }
+.area-card-select:hover:not(:disabled) { background: rgba(236, 223, 189, .45); }
+.area-card-heading, .area-project, .faction-work-card strong,
+.preparation-header-actions strong, .member-attributes-heading,
+.shop-section h2, .shop-stock-row strong { color: var(--forest); }
+.area-lock-reason { color: #9b5c36; }
+.area-card.undiscovered { background: #243e35; color: #d5c99e; }
+.faction-choice p, .preparation-intro, .shop-flavour { color: var(--muted-ink); }
+.faction-work-donate input, .member-name-control input { border: 2px solid #aa9a70; background: #fff9e9; color: var(--ink); }
+.faction-work-message { color: #256e3d; }
+
+.expedition-progress span { border: 2px solid #9a9e82; border-radius: 2px; color: #637566; background: #e7e3ca; }
+.expedition-progress .completed { border-color: #457951; background: #a2c19d; color: #173e31; }
+.expedition-progress .current { border-color: #9b632f; background: #edca76; color: #483624; }
+.expedition-health span { border: 2px solid #a79d7d; border-radius: 2px; background: #eee3c7; }
+.expedition-scene { border: 16px solid transparent; border-image: url('./assets/ui/stone-frame.png') 12 repeat; border-radius: 0; background: #9fcdb8; }
+.expedition-scene-overlay { background: rgba(18, 40, 31, .6); }
+.expedition-scene-overlay.choice-overlay { background: rgba(18, 40, 31, .35); }
+.expedition-scene-overlay > .expedition-choice-card { background: var(--parchment-light); }
+.expedition-outcome-details, .auto-combat-note, .auto-combat-status span { color: var(--muted-ink); }
+.auto-combat-status { color: var(--forest); }
+.auto-combat-battlefield { border: 12px solid transparent; border-image: url('./assets/ui/stone-frame.png') 12 repeat; border-radius: 0; background: #a9dbd6; }
+.auto-combat-playback-controls { color: var(--forest); }
+.auto-combat-log { border: 5px solid #aa9e7b; border-radius: 2px; background: #fff6df; color: var(--ink); }
+.auto-combat-upgrade-grid button { min-height: 120px; border: 9px solid transparent; border-image: url('./assets/ui/stone-frame.png') 12 repeat; border-radius: 0; background: #e8e7d0; color: var(--ink); box-shadow: 3px 3px 0 #749078; }
+.auto-combat-upgrade-grid button:hover:not(:disabled) { background: #fff0c7; }
+.choice-list button span { color: #fff6df; }
+.story-card ul { color: var(--ink); }
+
+.loadout-card h2, .inventory-panel h2, .story-card h2,
+.auto-combat-upgrades h2, .auto-combat-complete h2,
+.details-modal h2 { color: var(--forest-dark); }
+.loadout-skills, .attribute-help, .inventory-hint, .vault-deposit-controls span { color: var(--muted-ink); }
+.member-attributes { border: 2px solid #bdad84; border-radius: 2px; background: #f3e8cb; }
+.equipment-layout { border: 3px solid #b6a576; border-radius: 2px; background: radial-gradient(circle, #e1e9cf, #cbd8bc); }
+.equipment-slot-label { color: #516b55; }
+.equipment-slot { border-color: #87947c; background: #d3d8c0; }
+.empty-slot { color: #64816c; }
+.inventory-slot { border: 2px solid #9c9e7f; border-radius: 2px; background: #dbdbc2; }
+.inventory-slot.occupied { border: 0; background: transparent; }
+.inventory-slot.occupied.can-stow { outline: 2px solid #bd9250; outline-offset: -2px; }
+.inventory-panel.drop-target { border-color: transparent; box-shadow: 4px 5px 0 #78947c, inset 0 0 0 3px #d7ab52; }
+.loadout-stats div, dl div { border: 1px solid #c6ba94; border-radius: 2px; background: #f0e6cc; color: var(--ink); }
+.member-tabs button { border: 2px solid #8d8f72; border-radius: 2px; background: #d6dbc2; color: var(--ink); }
+.member-tabs button.selected { border-color: #9b6d35; background: #f0d58d; }
+dt { color: var(--muted-ink); }
+.stat-updated { animation-name: fantasy-stat-updated; }
+@keyframes fantasy-stat-updated { 0% { background: #f5d788; box-shadow: 0 0 0 2px #e0bd67; } 100% { background: #f0e6cc; box-shadow: none; } }
+.vault-grid, .shop-grid { border: 2px solid #9c9e7f; border-radius: 2px; background: #e4ddc5; }
+.shop-stock-row { border: 2px solid #aa9769; border-radius: 2px; background: #f3e7cb; color: var(--ink); box-shadow: 3px 3px 0 #84977a; }
+.shop-stock-row:hover:not(:disabled) { background: #fff1cc; }
+.vault-panel h2 small, .shop-buyback-prices { color: var(--muted-ink); }
+.equipment-tooltip { border: 5px solid transparent; border-image: url('./assets/ui/stone-frame.png') 12 repeat; border-radius: 0; background: #fff5da; color: var(--ink); }
+.equipment-tooltip strong { color: var(--forest-dark); }
+.equipment-tooltip small { color: var(--muted-ink); }
+
+.expedition-results { color: var(--ink); }
+.experience-earned, .experience-levels { color: var(--forest); }
+.experience-track { border-color: #977a42; background: #ded6b8; }
+.experience-count { color: var(--ink); }
+.results-inventory-toggle { color: #fff4da; }
+.result-victory, .result-success { background: #b7d19f; color: #254632; }
+.result-defeat, .result-failure { background: #dfb4a0; color: #663b32; }
+.result-stalemate { background: #e7d69f; color: #665028; }
+.error, .over-capacity { color: #a33f32; }
+.modal-backdrop { background: rgba(18, 40, 31, .76); }
+.details-modal { background: var(--parchment-light); }
+
+@media (max-width: 720px) {
+  .game-shell { width: calc(100% - 12px); margin: 6px auto; padding: 15px; border-width: 8px; border-image-width: 8px; }
+  .game-shell::before, .game-shell::after { display: none; }
+  .game-shell > header { flex-wrap: wrap; }
+  .game-shell > header > .header-controls { width: 100%; justify-content: flex-start; }
+  .main-menu-actions { grid-template-columns: 1fr; }
+  .main-menu-actions button { min-height: 58px; }
+  .game-header { padding: 6px 10px; }
+  .game-header-name { font-size: .9rem; }
+  .expedition-scene { border-width: 7px; border-image-width: 7px; }
+  .auto-combat-battlefield { border-width: 5px; border-image-width: 5px; }
+  .area-card, .loadout-card, .inventory-panel, .story-card,
+  .expedition-scene-overlay > .expedition-choice-card { border-width: 7px; border-image-width: 7px; }
+}

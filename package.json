@@ -16,10 +16,14 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
-    "@devvit/start": "0.15.4",
-    "@devvit/web": "0.15.6",
-    "devvit": "0.15.4",
+    "@devvit/start": "0.15.6",
+    "@devvit/web": "0.15.4",
+    "@dnd-kit/collision": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/react": "^0.5.3",
+    "devvit": "0.15.6",
     "express": "5.3.0",
+    "phaser": "^3.90.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -29,8 +33,9 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "typescript": "7.0.2",
+    "esbuild": "^0.28.2",
+    "typescript": "6.0.3",
     "vite": "8.3.7",
-    "vitest": "5.1.2"
+    "vitest": "5.1.1"
   }
 }

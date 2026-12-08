@@ -1,8 +1,13 @@
 import { HealSkill } from './heal-skill.js';
 import type { SkillModel } from './skill-model.js';
 import { SliceSkill } from './slice-skill.js';
+import { SparkSkill } from './spark-skill.js';
 import { StabSkill } from './stab-skill.js';
 import { TauntSkill } from './taunt-skill.js';
+import { VolleySkill } from './volley-skill.js';
+import { SmashSkill } from './smash-skill.js';
+import { ArcBoltSkill } from './arc-bolt-skill.js';
+import { FlurrySkill } from './flurry-skill.js';
 
 export class SkillRegistry {
   private readonly models: Map<string, SkillModel>;
@@ -26,4 +31,9 @@ export const prototypeSkillRegistry = new SkillRegistry([
   new TauntSkill(),
   new HealSkill(),
   new SliceSkill(),
+  new SparkSkill(),
+  new VolleySkill(),
+  new SmashSkill(),
+  new ArcBoltSkill(),
+  new FlurrySkill(),
 ]);

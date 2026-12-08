@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { prototypeSkillRegistry } from './registry.js';
 
 describe('prototype skill registry', () => {
+  it('defines the four reusable Hollowroot weapon skills', () => {
+    expect(prototypeSkillRegistry.get('volley')).toMatchObject({
+      targeting: { side: 'enemy', selection: 'all' },
+      effect: { kind: 'damage', multiplier: 0.7, damageType: 'physical' },
+    });
+    expect(prototypeSkillRegistry.get('smash').effect).toMatchObject({ multiplier: 1.65 });
+    expect(prototypeSkillRegistry.get('arc-bolt').effect).toMatchObject({ damageType: 'magic' });
+    expect(prototypeSkillRegistry.get('flurry').effect).toMatchObject({ hits: 2 });
+  });
   it('defines the approved damage skills and cooldowns', () => {
     expect(prototypeSkillRegistry.get('stab')).toMatchObject({
       iconKey: 'dagger',
@@ -20,6 +29,15 @@ describe('prototype skill registry', () => {
         kind: 'damage',
         multiplier: 1.3,
         damageType: 'physical',
+      },
+    });
+    expect(prototypeSkillRegistry.get('spark')).toMatchObject({
+      iconKey: 'spark',
+      cooldownRounds: 2,
+      effect: {
+        kind: 'damage',
+        multiplier: 1.2,
+        damageType: 'magic',
       },
     });
   });

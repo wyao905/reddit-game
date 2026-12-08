@@ -1,98 +1,66 @@
 import { describe, expect, it } from 'vitest';
+import { createAutoCombatSquadSnapshot } from '../game/auto-combat/squad.js';
+import { createStarterEquipmentProfile, createDefinitionLoadoutSnapshot } from '../game/equipment/profile.js';
 import { prototypeEventRegistry } from '../game/expedition/events/registry.js';
-import { createPrototypeExpeditionSession } from '../game/expedition/session.js';
+import { createAutoExpeditionSession } from '../game/expedition/session.js';
+import { getArea, type PlayableArea } from '../game/world/areas.js';
 import { createExpeditionView } from './expedition-view.js';
 
-describe('createExpeditionView', () => {
-  it('exposes the active turn without exposing the server seed', () => {
-    let session = createPrototypeExpeditionSession(0, prototypeEventRegistry);
-    for (let seed = 1; session.activeEncounter?.kind !== 'combat'; seed += 1) {
-      session = createPrototypeExpeditionSession(seed, prototypeEventRegistry);
-    }
-    if (session.activeEncounter?.kind !== 'combat') {
-      throw new Error('Expected the prototype to start with combat.');
-    }
-
-    const view = createExpeditionView(session);
-    expect(view.stage.kind).toBe('combat');
-    if (view.stage.kind !== 'combat') return;
-    expect(view.stage.combat.currentActorId).toBe(
-      session.activeEncounter.state.currentActorId
-    );
-    expect(view.stage.combat.combatants).toHaveLength(6);
-    expect(view.stage.combat.skills).toEqual([
-      expect.objectContaining({
-        id: 'slice',
-        iconKey: 'slash',
-        cooldownRemaining: 0,
-        targeting: expect.objectContaining({ side: 'enemy' }),
-      }),
-    ]);
-    expect(
-      view.stage.combat.combatants.find((unit) => unit.id === 'mara')
-    ).toMatchObject({ attack: 12, defense: 11 });
-    expect(view.squad[0]).toMatchObject({
-      id: 'mara',
-      attack: 12,
-      defense: 11,
-      blockChance: 0.05,
-      skills: [
-        { id: 'stab' },
-        { id: 'taunt' },
-      ],
-    });
-    expect(view.squad[0]?.equipment).toHaveLength(6);
-    expect(
-      view.squad[0]?.equipment.find((slot) => slot.slot === 'mainHand')?.item
-        ?.id
-    ).toBe('copper-short-sword');
-    expect(JSON.stringify(view)).not.toContain('secretSeed');
-    expect(JSON.stringify(view)).not.toContain('"seed":');
+describe('expedition scene view', () => {
+  it.each([
+    ['lantern-orchard', 'Lantern Orchard'],
+    ['goblin-snare', 'Goblin Snare'],
+    ['shattered-caravan', 'Shattered Caravan'],
+    ['whispering-cairn', 'Whispering Cairn'],
+  ])('restores a saved %s event', (modelId, title) => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('argent-frontier') as PlayableArea);
+    const saved = { ...session, phase: 'encounter' as const,
+      activeEncounter: { kind: 'event' as const, modelId, seed: 19 } };
+    const stage = createExpeditionView(saved).stage;
+    expect(stage.kind).toBe('event');
+    if (stage.kind !== 'event') throw new Error('Expected a saved event.');
+    expect(stage.title).toBe(title);
   });
-
-  it('keeps safe playback data when combat transitions to a summary', () => {
-    let session = createPrototypeExpeditionSession(0, prototypeEventRegistry);
-    for (let seed = 1; session.activeEncounter?.kind !== 'combat'; seed += 1) {
-      session = createPrototypeExpeditionSession(seed, prototypeEventRegistry);
-    }
-    if (session.activeEncounter?.kind !== 'combat') {
-      throw new Error('Expected a combat encounter.');
-    }
-    session.activeEncounter.state.recentActions = [
-      {
-        round: 2,
-        actorId: 'oren',
-        action: 'Slice',
-        targetIds: ['grey-wolf-1'],
-        effect: 'damage',
-        amount: 18,
-        damageType: 'physical',
-        critical: true,
-        targetHealthAfter: 0,
-        message: 'Oren defeats Grey Wolf with Slice.',
-      },
-    ];
-    session.phase = 'summary';
-    session.summary = {
-      title: 'Encounter Cleared',
-      description: 'The squad won.',
-      details: [],
+  it('includes the saved area for the battlefield backdrop after resume', () => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('hollowroot-pass') as PlayableArea);
+    expect(createExpeditionView(session).areaId).toBe('hollowroot-pass');
+  });
+  it('identifies a completed boss run on the results card', () => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('argent-frontier') as PlayableArea, 'boss');
+    const stage = createExpeditionView({ ...session, phase: 'complete', status: 'success' }).stage;
+    expect(stage.kind === 'complete' && stage.bossVictory).toBe(true);
+  });
+  it('restores a finished battlefield without resending or replaying its actions', () => {
+    const equipment = createStarterEquipmentProfile();
+    const session = createAutoExpeditionSession(19, prototypeEventRegistry,
+      createAutoCombatSquadSnapshot(equipment), createDefinitionLoadoutSnapshot(equipment),
+      getArea('argent-frontier') as PlayableArea);
+    const member = session.squad[0]!;
+    const squadUnit = { ...member, side: 'squad' as const, health: member.maxHealth };
+    const enemyUnit = { ...member, id: 'wolf-1', name: 'Grey Wolf', side: 'enemy' as const, health: 12 };
+    const fight = { number: 1, name: 'Grey Wolf', result: 'victory' as const, duration: 2000,
+      units: [squadUnit, enemyUnit],
+      actions: [{ at: 1000, actorId: member.id, targetId: enemyUnit.id,
+        label: 'Stab', effect: 'damage' as const, amount: 12, targetHealthAfter: 0 }],
+      squadHealth: { [member.id]: member.maxHealth },
     };
-
-    const view = createExpeditionView(session);
-    expect(view.stage.kind).toBe('summary');
-    expect(view.playback).toEqual([
-      {
-        actorId: 'oren',
-        targetId: 'grey-wolf-1',
-        message: 'Oren defeats Grey Wolf with Slice.',
-        critical: true,
-        blocked: false,
-        effect: 'damage',
-        amount: 18,
-        targetHealthAfter: 0,
-      },
-    ]);
-    expect(JSON.stringify(view.playback)).not.toContain('seed');
+    const saved = { ...session, phase: 'choose' as const,
+      activeEncounter: { kind: 'combat' as const, fight },
+      offers: ['vitality' as const] };
+    const stage = createExpeditionView(saved).stage;
+    expect(stage.kind).toBe('choose');
+    if (stage.kind !== 'choose') throw new Error('Expected an upgrade offer.');
+    expect(stage.fight?.actions).toEqual([]);
+    expect(stage.fight?.units.find((unit) => unit.id === 'wolf-1')?.health).toBe(0);
+    expect(fight.actions).toHaveLength(1);
   });
 });

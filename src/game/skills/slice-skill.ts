@@ -1,6 +1,7 @@
 import { SkillModel } from './skill-model.js';
 
 export class SliceSkill extends SkillModel {
+  override readonly upgradeTags = ['blade'] as const;
   readonly id = 'slice';
   readonly name = 'Slice';
   readonly description = 'Deal 130% physical damage to one enemy.';

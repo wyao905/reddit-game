@@ -3,7 +3,7 @@ import type { CombatantDefinition } from '../../combat/types.js';
 export interface EventEffectState {
   squad: readonly CombatantDefinition[];
   squadHealth: Record<string, number>;
-  bonusSupplies: number;
+  bonusCrowns: number;
   rareRewards: string[];
 }
 
@@ -50,12 +50,12 @@ export class DamageLivingPartyPercentEffect implements EventEffect {
   }
 }
 
-export class GrantSuppliesEffect implements EventEffect {
+export class GrantCrownsEffect implements EventEffect {
   constructor(private readonly amount: number) {}
 
   apply(state: EventEffectState): string[] {
-    state.bonusSupplies += this.amount;
-    return [`Bonus reward pending: +${this.amount} supplies`];
+    state.bonusCrowns += this.amount;
+    return [`Bonus reward pending: +${this.amount} Crowns`];
   }
 }
 
