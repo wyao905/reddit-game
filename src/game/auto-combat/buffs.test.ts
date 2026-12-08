@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../random.js';
 import type { AutoCombatBuffId, AutoCombatSquadMember } from '../../shared/auto-combat.js';
 import { addAutoCombatBuff, drawAutoCombatOffers } from './buffs.js';
+import { autoCombatBuffModels } from './buff-models.js';
+import { skillClassifications } from './weapon-classifications.js';
 
 const member: AutoCombatSquadMember = {
   id: 'member-1', name: 'Member', maxHealth: 40, attack: 8, defense: 4,
@@ -47,5 +49,19 @@ describe('upgrade offers', () => {
   it('raises the rank when a matching buff is picked again', () => {
     expect(addAutoCombatBuff(addAutoCombatBuff({}, 'blade-rhythm'), 'blade-rhythm'))
       .toEqual({ 'blade-rhythm': 2 });
+  });
+
+  it('uses equipped weapon classifications and ignores stat-only secondary items', () => {
+    const bow = { ...member, mainSkillId: 'volley',
+      visualEquipment: { mainHand: 'yew-bow', secondary: 'chicken-bones' } };
+    expect(skillClassifications(bow, 'mainHand')).toEqual(['physical', 'ranged', 'projectile']);
+    expect(skillClassifications(bow, 'secondary')).toEqual([]);
+    const allowed = new Set(['physical', 'ranged', 'projectile']);
+    for (let seed = 0; seed < 100; seed += 1) {
+      for (const id of drawAutoCombatOffers(createSeededRandom(seed), [bow])) {
+        const classification = autoCombatBuffModels[id].requiredClassification;
+        if (classification) expect(allowed.has(classification)).toBe(true);
+      }
+    }
   });
 });

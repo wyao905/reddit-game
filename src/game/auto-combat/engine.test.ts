@@ -116,4 +116,84 @@ describe('expedition auto combat', () => {
     expect(second.actions.find((action) => action.label === 'Restoration Echo')!.amount)
       .toBeGreaterThan(echo.amount);
   });
+
+  it('applies ranged and projectile buffs only to the equipped weapon skill', () => {
+    const { secondarySkillId: _secondary, ...base } = squadWithWeapons()[0]!;
+    const bow = { ...base, mainSkillId: 'volley',
+      visualEquipment: { mainHand: 'yew-bow' }, attack: 10, maxHealth: 500 };
+    const target = { ...durableEnemy, enemies: [{ ...durableEnemy.enemies[0]!,
+      maxHealth: 2000, defense: 8, attack: 1 }] };
+    const plain = resolveAutoCombatFight(1, target, [bow], {}, undefined, 4);
+    const boosted = resolveAutoCombatFight(1, target, [bow],
+      { 'opening-volley': 1, pierce: 1 }, undefined, 4);
+    expect(boosted.actions.find((action) => action.label === 'Volley')!.amount)
+      .toBeGreaterThan(plain.actions.find((action) => action.label === 'Volley')!.amount);
+    const sword = { ...bow, mainSkillId: 'stab', visualEquipment: { mainHand: 'wooden-short-sword' } };
+    const swordPlain = resolveAutoCombatFight(1, target, [sword], {}, undefined, 4);
+    const swordBuffed = resolveAutoCombatFight(1, target, [sword],
+      { 'opening-volley': 1, pierce: 1 }, undefined, 4);
+    expect(swordBuffed.actions.find((action) => action.label === 'Stab')?.amount)
+      .toBe(swordPlain.actions.find((action) => action.label === 'Stab')?.amount);
+  });
+
+  it('triggers defensive buffs from the secondary weapon and heals after victory', () => {
+    const squad = squadWithWeapons();
+    const fight = resolveAutoCombatFight(1, enemies, squad,
+      { 'shield-slam': 1, bulwark: 1, aftercare: 1 },
+      { 'member-1': 10, 'member-2': 10, 'member-3': 10 }, 17);
+    expect(fight.actions.some((action) => action.label === 'Shield Slam')).toBe(true);
+    expect(fight.actions.some((action) => action.label === 'Bulwark')).toBe(true);
+    expect(fight.result).toBe('victory');
+    expect(fight.actions.filter((action) => action.label === 'Aftercare')).toHaveLength(3);
+  });
+
+  it('prevents one fatal hit per fight without adding a timed status', () => {
+    const { secondarySkillId: _secondary, ...base } = squadWithWeapons()[0]!;
+    const member = { ...base,
+      maxHealth: 40, attack: 1 };
+    const target = { ...durableEnemy, enemies: [{ ...durableEnemy.enemies[0]!, attack: 100 }] };
+    const fight = resolveAutoCombatFight(1, target, [member], { 'death-defiance': 1 }, undefined, 17);
+    const enemyHits = fight.actions.filter((action) => action.actorId === target.enemies[0]!.id);
+    expect(enemyHits[0]?.targetHealthAfter).toBe(5);
+    expect(enemyHits[1]?.targetHealthAfter).toBe(0);
+  });
+
+  it('repeats a classified healing skill every third use without repeating weapon hooks', () => {
+    const healer = { ...squadWithWeapons()[2]!, maxHealth: 1000, magic: 8 };
+    const fight = resolveAutoCombatFight(1,
+      { ...durableEnemy, enemies: [{ ...durableEnemy.enemies[0]!, maxHealth: 1000, attack: 30 }] },
+      [healer], { 'arcane-echo': 1, 'spell-surge': 1 }, { 'member-3': 100 }, 3);
+    const heals = fight.actions.filter((action) => action.label === 'Heal');
+    const echoes = fight.actions.filter((action) => action.label === 'Arcane Echo');
+    expect(heals.length).toBeGreaterThanOrEqual(3);
+    expect(echoes[0]?.at).toBe(heals[2]?.at);
+    expect(echoes.length).toBeLessThan(heals.length);
+    expect(heals[2]!.amount).toBeGreaterThan(heals[1]!.amount);
+  });
+
+  it('applies physical and melee buffs to a sword while leaving a punch unclassified', () => {
+    const base = squadWithWeapons()[0]!;
+    const sword = { ...base, maxHealth: 400, attack: 12, secondarySkillId: 'taunt' };
+    const target = { ...durableEnemy, enemies: [{ ...durableEnemy.enemies[0]!, maxHealth: 800,
+      defense: 2, attack: 1 }] };
+    const plain = resolveAutoCombatFight(1, target, [sword], {}, { 'member-1': 100 }, 9);
+    const buffed = resolveAutoCombatFight(1, target, [sword],
+      { 'heavy-hit': 1, 'leeching-strike': 1 }, { 'member-1': 100 }, 9);
+    expect(buffed.actions.find((action) => action.label === 'Stab')!.amount)
+      .toBeGreaterThan(plain.actions.find((action) => action.label === 'Stab')!.amount);
+    expect(buffed.actions.some((action) => action.label === 'Leeching Strike' && action.amount > 0))
+      .toBe(true);
+    const { mainSkillId: _main, ...unarmed } = sword;
+    const punch = resolveAutoCombatFight(1, target, [{ ...unarmed, visualEquipment: {} }],
+      { 'heavy-hit': 1, 'leeching-strike': 1 }, { 'member-1': 100 }, 9);
+    expect(punch.actions.some((action) => action.label === 'Leeching Strike')).toBe(false);
+  });
+
+  it('heals the weakest living member when an enemy falls', () => {
+    const squad = squadWithWeapons();
+    const fight = resolveAutoCombatFight(1, enemies, squad, { 'second-wind': 1 },
+      { 'member-1': 10, 'member-2': 20, 'member-3': 20 }, 17);
+    expect(fight.result).toBe('victory');
+    expect(fight.actions.filter((action) => action.label === 'Second Wind')).toHaveLength(2);
+  });
 });

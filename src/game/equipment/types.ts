@@ -7,6 +7,7 @@ export type EquipmentSlot =
   | 'accessory';
 
 export type HandUsage = 1 | 2;
+export type WeaponClassification = 'physical' | 'magic' | 'ranged' | 'projectile' | 'melee' | 'defensive';
 
 export type ItemRarity =
   | 'common'
@@ -39,6 +40,7 @@ export interface EquipmentDefinition {
   handUsage?: HandUsage;
   bonuses: EquipmentStatBonuses;
   skillIds: string[];
+  classifications: WeaponClassification[];
 }
 
 export type EquipmentLoadout = Partial<
