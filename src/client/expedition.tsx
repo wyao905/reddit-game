@@ -215,19 +215,6 @@ function App() {
       setWorks(result.works);
       setWorld(await request<WorldView>('/api/world'));
       setContributionMessage(`Contributed ${result.chargedCrowns} Crowns.`);
-      const funded = result.works.initiatives.find((entry) => entry.id === initiativeId);
-      if (screen === 'shop' && shop) {
-        const visit = currentShopVisit();
-        if (visit) setShop(await request<ShopVisitView>('/api/shop/open', 'POST', visit));
-      } else if (funded?.kind === 'building' && funded.contributedCrowns >= funded.targetCrowns) {
-        if (/^(armourer|tailor|weaponsmith|spellforge)-1$/.test(initiativeId)) {
-          await loadShop(initiativeId.replace(/-1$/, '') as ShopVisitView['shopId']);
-        } else if (initiativeId === 'vault') {
-          setVault(await request<VaultView>('/api/vault')); setScreen('vault');
-        } else if (initiativeId === 'archive' || initiativeId === 'marketplace') {
-          setBuildingId(initiativeId); setScreen('building');
-        }
-      }
     });
   }
 
@@ -300,7 +287,7 @@ function App() {
     error={error} message={contributionMessage} onContribute={contribute}
     onOpenBuilding={openBuilding} onBack={() => setScreen('menu')} />;
   if (screen === 'shop' && shop) return <ShopScreen shop={shop} loading={loading} error={error}
-    onAction={shopAction} onFund={contribute} onBack={() => closeShop('works')} />;
+    onAction={shopAction} onBack={() => closeShop('works')} />;
   if (screen === 'building') return <main className="game-shell"><header><div>
     <p className="eyebrow">Vanguard Settlement</p><h1>{buildingId === 'archive' ? 'Archive' : 'Marketplace'}</h1>
     </div><button onClick={() => setScreen('works')} type="button">Back</button></header>

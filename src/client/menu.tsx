@@ -19,8 +19,6 @@ export function MainMenu(props: {
         <button disabled={props.loading} onClick={props.onSquad} type="button">Set up squad</button>
         <button disabled={props.loading} onClick={props.onAreas} type="button">Start expedition</button>
         <button disabled={props.loading} onClick={props.onWorks} type="button">Vanguard Settlement</button>
-        {props.world.archiveUnlocked && <button disabled={props.loading} onClick={props.onDiscoveries}
-          type="button">Discoveries</button>}
       </nav>
     </main>
   );

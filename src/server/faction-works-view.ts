@@ -14,6 +14,7 @@ export function createFactionWorksView(profile: ProgressionProfile, progress: Fa
     progressionRevision: profile.revision,
     equipmentRevision: equipment?.revision ?? 0,
     initiatives: factionInitiatives(progress.factionId).filter((initiative) => {
+      if (initiative.id === 'archive') return false;
       const match = /^(armourer|tailor|weaponsmith|spellforge)-([2-3])$/.exec(initiative.id);
       return !match || progress.funding[`${match[1]}-${Number(match[2]) - 1}`]?.contributedCrowns ===
         progress.funding[`${match[1]}-${Number(match[2]) - 1}`]?.targetCrowns;

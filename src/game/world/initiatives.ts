@@ -36,8 +36,8 @@ export function factionInitiatives(factionId: FactionId): FactionInitiative[] {
       ([1200, 1500, 1800] as const).map((targetCrowns, index) => ({
         id: `${name}-${index + 1}`, factionId, kind: 'building' as const,
         name: `${name[0]!.toUpperCase()}${name.slice(1)} Lv. ${index + 1}`,
-        description: index === 0 ? 'Open the shop and grant +1 to its matching stat for every squad member.'
-          : 'Grant another +1 to its matching stat for every squad member.',
+        description: `+1 ${{ armourer: 'Defense', tailor: 'Resistance', weaponsmith: 'Attack',
+          spellforge: 'Magic' }[name]} for every squad member.`,
         targetCrowns,
       }))),
   ];
