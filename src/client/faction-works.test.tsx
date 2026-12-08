@@ -22,6 +22,7 @@ describe('settlement cards', () => {
     const html = renderToStaticMarkup(<FactionWorksScreen works={works} loading={false}
       onContribute={() => {}} onOpenBuilding={() => {}} onBack={() => {}} />);
     expect(html).toContain('Stone arches span the gorge');
+    expect(html).toContain('<span class="shop-flavour">Stone arches span the gorge');
     expect(html).toContain('Armours and shields hang beneath the armourer');
     expect(html).not.toContain('Archive');
     expect(html).not.toContain('Unlock Discoveries');

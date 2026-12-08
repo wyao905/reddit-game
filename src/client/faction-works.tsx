@@ -54,7 +54,7 @@ export function FactionWorksScreen(props: {
             className={`faction-work-card ${selectedBase?.id === initiative.id ? 'selected' : ''}`}
             onClick={() => setSelectedId(initiative.id)} type="button">
             <strong>{initiative.name.replace(/ Lv\. 1$/, '')}</strong>
-            <span>{flavour[shopBase(initiative.id)]}</span>
+            <span className="shop-flavour">{flavour[shopBase(initiative.id)]}</span>
           </button>
           {built && <button className="faction-work-enter" disabled={props.loading}
             onClick={() => props.onOpenBuilding(initiative.id)} type="button">Enter building</button>}
