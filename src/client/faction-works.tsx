@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import type { FactionWorksView } from '../shared/api.js';
 
+const flavour: Record<string, string> = {
+  'stone-bridge': 'Stone arches span the gorge where the old road broke.',
+  vault: 'Ironbound doors guard the treasures brought back from the new land.',
+  marketplace: 'Caravans return with lively bargains and strange stories.',
+  armourer: 'Armours and shields hang beneath the armourer’s lantern.',
+  tailor: 'Bright fabrics crowd every shelf and window, filling the shop with colour.',
+  weaponsmith: 'The smith’s hammer rings long into the night.',
+  spellforge: 'A low magical hum rises from the spellforge as runes glow across its workbenches.',
+};
+
+const shopBase = (id: string) => id.replace(/-[1-3]$/, '');
+
 export function FactionWorksScreen(props: {
   works: FactionWorksView;
   loading: boolean;
@@ -12,7 +24,13 @@ export function FactionWorksScreen(props: {
 }) {
   const [selectedId, setSelectedId] = useState(props.works.initiatives[0]?.id);
   const [amount, setAmount] = useState('100');
-  const selected = props.works.initiatives.find((entry) => entry.id === selectedId);
+  const visible = props.works.initiatives.filter((entry) => entry.id !== 'archive' &&
+    !/^(armourer|tailor|weaponsmith|spellforge)-[2-3]$/.test(entry.id));
+  const selectedBase = visible.find((entry) => entry.id === selectedId) ?? visible[0];
+  const levels = selectedBase && /-1$/.test(selectedBase.id)
+    ? props.works.initiatives.filter((entry) => shopBase(entry.id) === shopBase(selectedBase.id))
+    : selectedBase ? [selectedBase] : [];
+  const selected = levels.find((entry) => entry.contributedCrowns < entry.targetCrowns) ?? levels.at(-1);
   const requested = Number(amount);
   const validAmount = Number.isSafeInteger(requested) && requested > 0;
   const complete = selected ? selected.contributedCrowns >= selected.targetCrowns : false;
@@ -29,19 +47,18 @@ export function FactionWorksScreen(props: {
     {props.error && <p className="error" role="alert">{props.error}</p>}
     {props.message && <p className="faction-work-message" role="status">{props.message}</p>}
     <div className="faction-work-list">
-      {props.works.initiatives.filter((initiative) => initiative.kind === 'route' ||
-        !/^(armourer|tailor|weaponsmith|spellforge)-[2-3]$/.test(initiative.id)).map((initiative) => {
-        const percent = Math.floor(100 * initiative.contributedCrowns / initiative.targetCrowns);
+      {visible.map((initiative) => {
         const built = initiative.kind === 'building' && initiative.contributedCrowns >= initiative.targetCrowns;
-        return <button aria-pressed={selectedId === initiative.id}
-          className={`faction-work-card ${selectedId === initiative.id ? 'selected' : ''}`}
-          key={initiative.id} onClick={() => built ? props.onOpenBuilding(initiative.id) : setSelectedId(initiative.id)} type="button">
-          <span className="eyebrow">{initiative.kind === 'route' ? 'Route project' : 'Building'}</span>
-          <strong>{initiative.name.replace(/ Lv\. 1$/, '')}</strong>
-          <span>{initiative.description}</span>
-          <span>{built ? 'Enter building' : initiative.contributedCrowns >= initiative.targetCrowns
-            ? 'Complete' : `${initiative.contributedCrowns}/${initiative.targetCrowns} Crowns · ${percent}%`}</span>
-        </button>;
+        return <div className="faction-work-entry" key={initiative.id}>
+          <button aria-pressed={selectedBase?.id === initiative.id}
+            className={`faction-work-card ${selectedBase?.id === initiative.id ? 'selected' : ''}`}
+            onClick={() => setSelectedId(initiative.id)} type="button">
+            <strong>{initiative.name.replace(/ Lv\. 1$/, '')}</strong>
+            <span>{flavour[shopBase(initiative.id)]}</span>
+          </button>
+          {built && <button className="faction-work-enter" disabled={props.loading}
+            onClick={() => props.onOpenBuilding(initiative.id)} type="button">Enter building</button>}
+        </div>;
       })}
     </div>
     {selected && <form className="faction-work-donate" onSubmit={(event) => {
@@ -49,6 +66,8 @@ export function FactionWorksScreen(props: {
       if (validAmount && !complete && !props.loading) props.onContribute(selected.id, requested);
     }}>
       <h2>{selected.name}</h2>
+      {selected.kind === 'route' && <p>{selected.description}</p>}
+      <p>{selected.contributedCrowns}/{selected.targetCrowns} Crowns</p>
       {complete ? <p>Complete</p> : <>
         <label htmlFor="faction-donation">Crowns to fund</label>
         <input id="faction-donation" min="1" onChange={(event) => setAmount(event.target.value)}

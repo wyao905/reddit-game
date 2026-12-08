@@ -57,7 +57,7 @@ import { getArea, type FactionId } from '../game/world/areas.js';
 import { bossChallengeState, createPersonalProgress, initiativeCompleted, legacyDonationRefund, listFactionAreas, migrateFactionProgress,
   type FactionProgress } from '../game/world/access.js';
 import { contributeToFaction } from '../game/world/contribution.js';
-import { discoveries, rollDiscovery } from '../game/world/discoveries.js';
+import { discoveries } from '../game/world/discoveries.js';
 import type {
   ApiErrorResponse,
   AttributeAllocationRequest,
@@ -117,6 +117,7 @@ app.get('/api/settlement', async (_request, response) => {
 app.post('/api/settlement/fund', async (request, response) => {
   try {
     const body = request.body as Partial<FactionContributionRequest>;
+    if (body?.initiativeId === 'archive') throw new Error('The Archive is not available yet.');
     if (!Number.isSafeInteger(body?.progressionRevision) || body.progressionRevision! < 0) {
       throw new Error('Refresh faction works and try again.');
     }
@@ -772,7 +773,7 @@ async function createWorldView(profile: ProgressionProfile): Promise<WorldView> 
           ...(boss ? { boss: { unlocked: boss.unlocked, cleared: boss.cleared } } : {}),
         };
     }),
-    archiveUnlocked: initiativeCompleted(progress, 'archive'),
+    archiveUnlocked: false,
   };
 }
 
@@ -908,7 +909,6 @@ async function advanceExpeditionAndGrantRewards(
     if (!storedExpedition) throw new Error('Start an expedition first.');
     if (!storedProgression) throw new Error('Progression profile is missing.');
     if (!storedSettlement) throw new Error('Settlement progress is missing.');
-    const settlement = migrateFactionProgress(JSON.parse(storedSettlement), 'argent-vanguard');
     const expedition = migrateAutoExpeditionSession(JSON.parse(storedExpedition));
     if (!expedition) throw new Error('The old expedition has ended. Start a new one.');
     if (position !== expedition.currentIndex + 1) {
@@ -935,15 +935,6 @@ async function advanceExpeditionAndGrantRewards(
             progression: currentProgression,
             granted: false,
           };
-    const found = rewardResult.granted && initiativeCompleted(settlement, 'archive')
-      ? rollDiscovery(rewardResult.expedition, rewardResult.progression.discoveries) : undefined;
-    if (found) {
-      rewardResult.progression = { ...rewardResult.progression, revision: rewardResult.progression.revision + 1,
-        discoveries: [...rewardResult.progression.discoveries, found.id] };
-      rewardResult.expedition = { ...rewardResult.expedition,
-        rareRewards: [...rewardResult.expedition.rareRewards, found.name] };
-    }
-
     await transaction.multi();
     await transaction.set(activeKey, JSON.stringify(rewardResult.expedition));
     if (rewardResult.granted) {
