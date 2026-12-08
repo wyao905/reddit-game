@@ -16,7 +16,7 @@ describe('shop page', () => {
       inventory: [sword], buyback: [], levels: [],
     };
     const html = renderToStaticMarkup(<ShopScreen shop={shop} loading={false}
-      onAction={() => {}} onFund={() => {}} onBack={() => {}} />);
+      onAction={() => {}} onBack={() => {}} />);
     expect(html).toContain('Weaponsmith');
     expect(html).toContain('25 Crowns');
     expect(html).toContain('Inventory');

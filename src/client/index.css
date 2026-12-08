@@ -217,9 +217,12 @@ dt { color: #8fa099; } dd { margin: 0; font-weight: 700; }
 .reward-mode-cursor.carried-equipment-cursor { width: 48px; height: 48px; transform: none; border-color: #f2c66f; background: #263b32; }
 .error { margin: 12px 0 0; color: #ff9c8d; text-align: center; }
 .faction-work-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 18px 0; }
-.faction-work-card { display: grid; gap: 7px; min-height: 170px; text-align: left; }
+.faction-work-entry { display: grid; align-content: start; gap: 8px; }
+.faction-work-card { display: grid; align-content: start; gap: 7px; width: 100%; height: 150px; text-align: left; }
+.faction-work-enter { width: 100%; }
 .faction-work-card.selected { border-color: #f5ce73; box-shadow: inset 0 0 0 1px #f5ce73; }
 .faction-work-card strong { color: #f5d49a; }
+.faction-work-card .shop-flavour { font-size: 0.85rem; font-weight: 400; line-height: 1.35; }
 .faction-work-donate { display: grid; gap: 10px; max-width: 380px; padding: 16px; border: 1px solid #3a4947; border-radius: 12px; background: rgba(23, 31, 31, 0.88); }
 .faction-work-donate h2, .faction-work-donate p { margin: 0; }
 .faction-work-donate input { width: 100%; }

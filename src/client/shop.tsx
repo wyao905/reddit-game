@@ -11,6 +11,7 @@ const sensor = PointerSensor.configure({ activationConstraints: [
   new PointerActivationConstraints.Distance({ value: 6 }),
 ] });
 const names = { armourer: 'Armourer', tailor: 'Tailor', weaponsmith: 'Weaponsmith', spellforge: 'Spellforge' };
+const bonuses = { armourer: 'Defense', tailor: 'Resistance', weaponsmith: 'Attack', spellforge: 'Magic' };
 const stories = {
   armourer: ['Armor and bucklers for the road ahead.', 'Rivets ring out from the forge before dawn.'],
   tailor: ['Cloth armor for those who face the unknown.', 'Every stitch holds a little hope against the wilds.'],
@@ -27,14 +28,11 @@ export function ShopScreen(props: {
   error?: string | undefined;
   onAction: (action: 'buy' | 'sell' | 'buyback' | 'reorder', itemId?: string,
     inventoryOrder?: string[]) => void;
-  onFund: (initiativeId: string, crowns: number) => void;
   onBack: () => void;
 }) {
   const [selected, setSelected] = useState<Selection>();
   const [dragged, setDragged] = useState<Selection>();
   const draggedRef = useRef(false);
-  const [amount, setAmount] = useState('100');
-  const nextLevel = props.shop.levels.find((entry) => entry.contributedCrowns < entry.targetCrowns);
   const inventory = props.shop.inventory;
   const buyback = props.shop.buyback.map((entry) => entry.item);
   const draggedItem = dragged && (dragged.zone === 'inventory' ? inventory : buyback)
@@ -86,6 +84,7 @@ export function ShopScreen(props: {
       <h1>{names[props.shop.shopId]}</h1></div><div className="header-controls">
       <strong>{props.shop.crowns} Crowns</strong><button disabled={props.loading} onClick={props.onBack} type="button">Back</button>
       </div></header>
+      <p>+1 {bonuses[props.shop.shopId]} for every squad member per building level.</p>
       <p>{stories[props.shop.shopId][0]}</p><p className="shop-flavour">{stories[props.shop.shopId][1]}</p>
       {props.error && <p className="error" role="alert">{props.error}</p>}
       <div className="shop-top-row">
@@ -113,14 +112,6 @@ export function ShopScreen(props: {
           ? tile(inventory[index]!, 'inventory', index)
           : <ShopCell key={`inventory-${index}`} zone="inventory" index={index} loading={props.loading}
             onPlace={() => selected && place(selected, { zone: 'inventory', index })} />)}</div></section>
-      {nextLevel && <section className="faction-work-donate"><h2>Upgrade to {nextLevel.name}</h2>
-        <p>{nextLevel.description}</p><p>{nextLevel.contributedCrowns}/{nextLevel.targetCrowns} Crowns</p>
-        <label htmlFor="shop-funding">Crowns to fund</label><input id="shop-funding" type="number" min="1" step="1"
-          value={amount} onChange={(event) => setAmount(event.target.value)} />
-        <button type="button" disabled={props.loading || !Number.isSafeInteger(Number(amount)) ||
-          Number(amount) <= 0 || props.shop.crowns < Math.min(Number(amount),
-            nextLevel.targetCrowns - nextLevel.contributedCrowns)}
-          onClick={() => props.onFund(nextLevel.id, Number(amount))}>Fund upgrade</button></section>}
     </main>
     <DragOverlay dropAnimation={null}>{draggedItem && <span className={`equipment-tile rarity-${draggedItem.rarity} drag-preview`}>
       <EquipmentIcon item={draggedItem} /></span>}</DragOverlay>
