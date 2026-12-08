@@ -8,6 +8,11 @@ export const AUTO_COMBAT_BUFF_IDS = [
   'blade-rhythm',
   'shield-riposte',
   'restoration-echo',
+  'heavy-hit', 'executioner', 'arcane-echo', 'spell-surge',
+  'leeching-strike', 'cleave', 'deadeye', 'opening-volley',
+  'pierce', 'ricochet', 'shield-slam', 'bulwark',
+  'might', 'spellcraft', 'iron-skin', 'warding', 'ferocity',
+  'steadfast', 'aftercare', 'second-wind', 'death-defiance',
 ] as const;
 export type AutoCombatBuffId = (typeof AUTO_COMBAT_BUFF_IDS)[number];
 export type AutoCombatBuffRanks = Partial<Record<AutoCombatBuffId, number>>;

@@ -1,5 +1,6 @@
 import type { AutoCombatBuffId, AutoCombatBuffRanks, AutoCombatUnit } from '../../shared/auto-combat.js';
 import type { SkillUpgradeTag } from '../skills/skill-model.js';
+import type { WeaponClassification } from '../equipment/types.js';
 
 export interface AllyHitContext {
   at: number;
@@ -23,15 +24,44 @@ export interface SquadActionContext {
   healWeakestAlly: (amount: number, label: string) => void;
 }
 
+export interface WeaponSkillContext {
+  useCount: number;
+  actorUseCount: number;
+  multiplier: number;
+  criticalChanceBonus: number;
+  mitigationIgnore: number;
+  totalDamage: number;
+  healActor: (amount: number, label: string) => void;
+  damageOtherEnemy: (multiplier: number, label: string) => void;
+  damageOtherEnemies: (multiplier: number, label: string) => void;
+  damageRandomEnemy: (multiplier: number, label: string) => void;
+  repeatSkill: (multiplier: number, label: string) => void;
+}
+
+export interface WeaponHitContext {
+  targetHealthRatio: number;
+  multiplier: number;
+  damageDealt: number;
+  healActor: (amount: number, label: string) => void;
+}
+
 export interface AutoCombatBuffModel {
   id: AutoCombatBuffId;
   requiredSkillTag?: SkillUpgradeTag;
+  requiredClassification?: WeaponClassification;
   applyStats?: (unit: AutoCombatUnit, rank: number) => void;
   onSelected?: (health: Record<string, number>, rank: number) => void;
   onAllyHit?: (context: AllyHitContext, rank: number) => void;
   onSquadAction?: (context: SquadActionContext, rank: number) => void;
   onDamageSkill?: (context: DamageSkillContext, rank: number) => void;
   onHealSkill?: (context: HealSkillContext, rank: number) => void;
+  onWeaponSkillStart?: (context: WeaponSkillContext, rank: number) => void;
+  onWeaponSkillEnd?: (context: WeaponSkillContext, rank: number) => void;
+  onWeaponHitBefore?: (context: WeaponHitContext, rank: number) => void;
+  onWeaponHitAfter?: (context: WeaponHitContext, rank: number) => void;
+  onEnemyDefeated?: (healWeakestAlly: (amount: number, label: string) => void, rank: number) => void;
+  onVictory?: (healAllLiving: (amount: number, label: string) => void, rank: number) => void;
+  onFatalHit?: (rank: number) => number;
 }
 
 export const autoCombatBuffModels: Record<AutoCombatBuffId, AutoCombatBuffModel> = {
@@ -84,6 +114,47 @@ export const autoCombatBuffModels: Record<AutoCombatBuffId, AutoCombatBuffModel>
     id: 'restoration-echo', requiredSkillTag: 'healing',
     onHealSkill: (context, rank) => context.healOtherAlly(rank * 0.4, 'Restoration Echo'),
   },
+  'heavy-hit': { id: 'heavy-hit', requiredClassification: 'physical',
+    onWeaponHitBefore: (hit, rank) => { if (hit.targetHealthRatio > 0.7) hit.multiplier += rank * 0.2; } },
+  executioner: { id: 'executioner', requiredClassification: 'physical',
+    onWeaponHitBefore: (hit, rank) => { if (hit.targetHealthRatio < 0.3) hit.multiplier += rank * 0.2; } },
+  'arcane-echo': { id: 'arcane-echo', requiredClassification: 'magic',
+    onWeaponSkillEnd: (skill, rank) => {
+      if (skill.useCount % 3 === 0) skill.repeatSkill(rank * 0.25, 'Arcane Echo');
+    } },
+  'spell-surge': { id: 'spell-surge', requiredClassification: 'magic',
+    onWeaponSkillStart: (skill, rank) => {
+      if (skill.useCount % 3 === 0) skill.multiplier += rank * 0.25;
+    } },
+  'leeching-strike': { id: 'leeching-strike', requiredClassification: 'melee',
+    onWeaponHitAfter: (hit, rank) => hit.healActor(Math.round(hit.damageDealt * rank * 0.1), 'Leeching Strike') },
+  cleave: { id: 'cleave', requiredClassification: 'melee',
+    onWeaponSkillEnd: (skill, rank) => skill.damageOtherEnemies(rank * 0.2, 'Cleave') },
+  deadeye: { id: 'deadeye', requiredClassification: 'ranged',
+    onWeaponSkillStart: (skill, rank) => { skill.criticalChanceBonus += rank * 0.05; } },
+  'opening-volley': { id: 'opening-volley', requiredClassification: 'ranged',
+    onWeaponSkillStart: (skill, rank) => {
+      if (skill.actorUseCount === 1) skill.multiplier += rank * 0.3;
+    } },
+  pierce: { id: 'pierce', requiredClassification: 'projectile',
+    onWeaponSkillStart: (skill, rank) => { skill.mitigationIgnore = Math.min(1, skill.mitigationIgnore + rank * 0.2); } },
+  ricochet: { id: 'ricochet', requiredClassification: 'projectile',
+    onWeaponSkillEnd: (skill, rank) => skill.damageOtherEnemy(rank * 0.3, 'Ricochet') },
+  'shield-slam': { id: 'shield-slam', requiredClassification: 'defensive',
+    onWeaponSkillEnd: (skill, rank) => skill.damageRandomEnemy(rank * 0.3, 'Shield Slam') },
+  bulwark: { id: 'bulwark', requiredClassification: 'defensive',
+    onWeaponSkillEnd: (skill, rank) => skill.healActor(rank * 2, 'Bulwark') },
+  might: { id: 'might', applyStats: (unit, rank) => { unit.attack += rank * 2; } },
+  spellcraft: { id: 'spellcraft', applyStats: (unit, rank) => { unit.magic += rank * 2; } },
+  'iron-skin': { id: 'iron-skin', applyStats: (unit, rank) => { unit.defense += rank * 2; } },
+  warding: { id: 'warding', applyStats: (unit, rank) => { unit.resistance += rank * 2; } },
+  ferocity: { id: 'ferocity', applyStats: (unit, rank) => { unit.criticalDamage += rank * 0.15; } },
+  steadfast: { id: 'steadfast', applyStats: (unit, rank) => {
+    unit.blockChance = Math.min(0.75, unit.blockChance + rank * 0.05);
+  } },
+  aftercare: { id: 'aftercare', onVictory: (heal, rank) => heal(rank * 5, 'Aftercare') },
+  'second-wind': { id: 'second-wind', onEnemyDefeated: (heal, rank) => heal(rank * 3, 'Second Wind') },
+  'death-defiance': { id: 'death-defiance', onFatalHit: (rank) => rank * 5 },
 };
 
 export function activeAutoCombatBuffs(ranks: AutoCombatBuffRanks): Array<{ model: AutoCombatBuffModel; rank: number }> {

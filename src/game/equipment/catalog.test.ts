@@ -29,6 +29,24 @@ describe('equipment catalog', () => {
     });
   });
 
+  it('classifies weapon lines so matching buffs can follow either equipped skill', () => {
+    const expected = {
+      'wooden-short-sword': ['physical', 'melee'],
+      'cask-lid-buckler': ['defensive'],
+      'gnarled-branch': ['magic'],
+      'yew-bow': ['physical', 'ranged', 'projectile'],
+      'stone-hammer': ['physical', 'melee'],
+      'reed-wand': ['magic', 'ranged', 'projectile'],
+      'flint-throwing-knives': ['physical', 'ranged', 'projectile'],
+    } as const;
+    for (const [id, classifications] of Object.entries(expected)) {
+      expect(prototypeEquipmentRegistry.get(id).classifications).toEqual(classifications);
+    }
+    expect(prototypeEquipmentRegistry.get('leather-tunic').classifications).toEqual([]);
+    expect(prototypeEquipmentRegistry.get('vendor-wooden-short-sword').classifications)
+      .toEqual(['physical', 'melee']);
+  });
+
   it('filters drop pools by rarity, inclusive level range, and theme overlap', () => {
     const epicFrontier = prototypeEquipmentRegistry.getDropPool({
       rarity: 'epic',

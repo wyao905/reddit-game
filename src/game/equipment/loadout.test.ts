@@ -75,6 +75,7 @@ describe('equipment loadouts', () => {
       allowedSlots: ['accessory'],
       bonuses: {},
       skillIds: ['missing-skill'],
+      classifications: [],
     };
 
     expect(
@@ -94,6 +95,7 @@ describe('equipment loadouts', () => {
       allowedSlots: ['accessory'],
       bonuses: { speed: 2 },
       skillIds: [],
+      classifications: [],
     };
     const registry = new EquipmentRegistry(
       [swiftAccessory],
