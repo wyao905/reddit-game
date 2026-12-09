@@ -649,6 +649,16 @@ async function loadOrCreateFactionProgress(factionId: FactionId): Promise<Factio
   const equipment = await loadOrCreateEquipmentProfile();
   await loadOrCreateProgressionProfile(equipment);
   const profileKey = progressionProfileKey();
+  const storedProfile = await redis.get(profileKey);
+  if (!storedProfile) throw new Error('Progression profile is missing.');
+  const profile = parseProgressionProfile(storedProfile, equipment);
+  if (!profile.legacySharedAccess || profile.legacyDonationsRefunded) {
+    // First-play requests may arrive together. NX creates one shared record without a WATCH conflict.
+    await redis.set(key, JSON.stringify(createPersonalProgress(profile)), { nx: true });
+    const storedProgress = await redis.get(key);
+    if (!storedProgress) throw new Error('Settlement progress is unavailable.');
+    return migrateFactionProgress(JSON.parse(storedProgress), factionId);
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const transaction = await redis.watch(key, profileKey);
     try {
